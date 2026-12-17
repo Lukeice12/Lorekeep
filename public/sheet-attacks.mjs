@@ -1,7 +1,8 @@
 import { parseDice } from './dice-model.mjs';
+import { validMeta } from './sheet-links.mjs';
 
 // The same bounds apply to manual entry, PDF imports and both save endpoints.
-export const attackLimit = 24;
+export const attackLimit = 100;
 export const attackLengths = { name: 120, range: 80, notes: 400 };
 const columns = ['name', 'hit', 'damage', 'range', 'notes', 'dc'];
 const integer = (n, min, max) => Number.isSafeInteger(n) && n >= min && n <= max;
@@ -21,7 +22,8 @@ export function attackError(rows) {
   if (!Array.isArray(rows) || rows.length > attackLimit) return 'Keep up to ' + attackLimit + ' attacks.';
   for (const row of rows) {
     if (!row || typeof row !== 'object' || Array.isArray(row) ||
-        Object.keys(row).length !== columns.length || !columns.every(k => Object.hasOwn(row, k)) ||
+        Object.keys(row).length !== columns.length + Number(Object.hasOwn(row,'meta')) ||
+        !columns.every(k => Object.hasOwn(row, k)) || ('meta' in row && !validMeta(row.meta)) ||
         !Object.entries(attackLengths).every(([k, limit]) => plain(row[k], limit)))
       return 'Check the attack fields and shorten any long descriptions.';
     if (!row.name.trim()) return 'Give each attack a name.';

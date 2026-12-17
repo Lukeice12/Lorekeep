@@ -1,5 +1,5 @@
 import { h, input, area, icon, id } from '../shared.mjs';
-import { faceIndex, sprite, playerFace, allFaces } from '../faces.mjs';
+import { faceIndex, sprite, playerFace, allFaces, characterImage } from '../faces.mjs';
 import { speciesInput, raceField, raceByName } from '../species.mjs';
 import { presets } from './npc-presets.mjs';
 import { activeActor } from '../adventure.mjs';
@@ -20,14 +20,15 @@ export function makeNPC(index, locationId = null) {
     tags: [p.role],
   };
 }
-export { faceIndex };
+export { faceIndex, characterImage };
 export function portrait(e, cls = '') {
   const tile = sprite(e);
+  const picture=characterImage(e);
   const attr =
-    !e.portrait && tile
+    !picture && tile
       ? ` style="background-image:url(${tile.src});background-size:${tile.count * 100}% ${tile.count * 100}%;background-position:${(tile.x * 100) / (tile.count - 1)}% ${(tile.y * 100) / (tile.count - 1)}%"`
       : '';
-  return `<i class="tokenpic ${cls}"${attr}>${e.portrait ? `<img src="${h(e.portrait)}" alt="">` : tile ? '' : icon('UserRound', 22)}</i>`;
+  return `<i class="tokenpic ${cls}"${attr}>${picture ? `<img src="${h(picture)}" alt="">` : tile ? '' : icon('UserRound', 22)}</i>`;
 }
 export function faceChoices(e, npc = false, open = false) {
   const face = faceIndex(e);

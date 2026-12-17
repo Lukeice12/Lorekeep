@@ -1,6 +1,7 @@
 import { field, h, icon, input, opt, select } from './shared.mjs';
 import { abilities } from './table-share.mjs';
 import { d20, signed } from './dice-model.mjs';
+import { validMeta } from './sheet-links.mjs';
 
 // These fields belong to the private sheet. Personal languages, background and
 // coins never grant handout access, change a DM note or fund a market purchase.
@@ -41,7 +42,7 @@ const lists = {
 };
 const keys = [
   ...Object.keys(texts), ...Object.keys(checks), ...Object.keys(lists),
-  'coins', 'slots', 'xp', 'inspiration', 'spellAbility', 'spellDc', 'spellAttack',
+  'coins', 'slots', 'xp', 'inspiration', 'spellAbility', 'spellDc', 'spellAttack', 'attacksPerAction',
 ];
 const allowed = (v, names) => v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype &&
   Object.keys(v).every(key => names.includes(key));
@@ -59,6 +60,7 @@ export function detailError(d) {
       return 'Check ' + label + ' and use up to ' + textLimit(k) + ' characters.';
   }
   if ('inspiration' in d && typeof d.inspiration !== 'boolean') return 'Check inspiration.';
+  if ('attacksPerAction' in d && !integer(d.attacksPerAction,[1,99])) return 'Use 1 to 99 attacks per action.';
   if ('xp' in d && !integer(d.xp, numbers.xp)) return 'Use a whole, non-negative XP total.';
   if (('spellAbility' in d && (typeof d.spellAbility !== 'string' || !Object.hasOwn(saves, d.spellAbility))) ||
       ('spellAttack' in d && !integer(d.spellAttack, numbers.spellAttack)) ||
@@ -86,7 +88,8 @@ export function detailError(d) {
     if (!Array.isArray(d[key]) || d[key].length > list.limit)
       return 'Keep up to ' + list.limit + ' entries in ' + list.title + '.';
     for (const row of d[key]) {
-      if (!allowed(row, ['name', 'notes', ...list.numbers, ...list.flags]) ||
+      if (!allowed(row, ['name', 'notes','meta', ...list.numbers, ...list.flags]) ||
+          ('meta' in row && !validMeta(row.meta)) ||
           !plain(row.name, 120) || !row.name.trim() || ('notes' in row && !plain(row.notes, 1000, true)) ||
           list.numbers.some(k => k in row && !integer(row[k], numbers[k])) ||
           list.flags.some(k => k in row && typeof row[k] !== 'boolean') ||
@@ -127,7 +130,7 @@ export function detailsFrom(v) {
     if (get(prefix + key) || get(prefix + key + '.empty')) target[key] = get(prefix + key) || '';
   };
   for (const key of Object.keys(texts)) readText(result, key);
-  for (const key of ['xp', 'spellDc', 'spellAttack']) readNumber(result, key);
+  for (const key of ['xp', 'spellDc', 'spellAttack','attacksPerAction']) readNumber(result, key);
   readText(result, 'spellAbility');
   readFlag(result, 'inspiration');
   const purse = {};
@@ -152,6 +155,7 @@ export function detailsFrom(v) {
       for (const k of list.numbers) readNumber(row, k, prefix);
       for (const k of list.flags) readFlag(row, k, prefix);
       readText(row, 'notes', prefix);
+      if (get(prefix+'meta')) row.meta=JSON.parse(get(prefix+'meta'));
       rows.push(row);
     }
     if (get(key) || rows.length) result[key] = rows;
@@ -213,6 +217,7 @@ function listRow(key, row, i, open = false) {
     <summary><b>${h(row.name || 'New ' + list.noun)}</b><small>${h(rowInfo(key, row))}</small></summary>
     <div class="sd-body">
       ${input(path(prefix + 'name'), label(list.noun) + ' name', row.name, 'required maxlength="120"')}
+      ${row.meta ? '<input type="hidden" name="'+path(prefix+'meta')+'" value="'+h(JSON.stringify(row.meta))+'">' : ''}
       ${grid(list.numbers.map(k => field(titles[k], numeric(prefix + k, row[k], titles[k]))).join('') +
         list.flags.map(k => flag(prefix + k, label(k), row[k])).join(''))}
       ${row.notes === '' ? marker(prefix + 'notes.empty') : ''}
@@ -252,6 +257,7 @@ export function detailFields(e) {
     ${section('WandSparkles', 'Spellcasting & spellbook', spellFields(d))}
     ${section('Backpack', 'Equipment & coins', gearFields(d))}
     ${section('ShieldCheck', 'Features & training', `
+      ${input(path('attacksPerAction'),'Attacks per action',d.attacksPerAction,'type="number" min="1" max="99" placeholder="1"')}
       ${grid(input(path('hitDice'), 'Hit dice', d.hitDice, 'maxlength="250" placeholder="3 / 4 d8"') +
         field('Experience points', numeric('xp', d.xp, 'Experience points')))}
       ${d.hitDice === '' ? marker('hitDice.empty') : ''}${flag('inspiration', 'Inspiration', d.inspiration)}

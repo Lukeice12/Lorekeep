@@ -55,6 +55,16 @@ try {
   console.log('PASS Host Online, cancel, phone layout, published scene and personal invitation');
 
   const requests=[];
+  const relays=new Map();
+  await guest.addInitScript(()=>{
+    const interval=window.setInterval.bind(window);
+    window.setInterval=(cb,ms,...a)=>ms===2400?0:interval(cb,ms,...a);
+  });
+  const disconnect=()=>{
+    for (const controller of relays.values()) controller.abort();
+    relays.clear();
+  };
+  guest.on('requestfailed',req=>relays.get(req)?.abort());
   await guest.route('**/*',async route=>{
     const req=route.request(), u=new URL(req.url());
     if(u.origin!==origin)return route.abort();
@@ -62,11 +72,23 @@ try {
     requests.push([req.url(),req.postData(),headers]);
     delete headers.host;
     delete headers['content-length'];
-    const res=await fetch(local+u.pathname+u.search,{
-      method:req.method(),headers,body:req.postDataBuffer()||undefined,
-    });
-    const data=Buffer.from(await res.arrayBuffer());
-    await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:data});
+    const waiting=u.pathname==='/api/sheet/events';
+    const controller=new AbortController();
+    if (waiting) {
+      assert.equal(headers['x-lorekeep-wait'],'1');
+      relays.set(req,controller);
+    }
+    try {
+      const res=await fetch(local+u.pathname+u.search,{
+        method:req.method(),headers,body:req.postDataBuffer()||undefined,signal:controller.signal,
+      });
+      // The stand-in waits for the entire body like a buffering proxy.
+      const data=Buffer.from(await res.arrayBuffer());
+      if (waiting && res.ok) assert.match(data.toString(),/^(changed|idle)$/);
+      await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:data});
+    } catch (error) {
+      if (!controller.signal.aborted) throw error;
+    } finally {relays.delete(req);}
   });
   await guest.goto(url);
   await guest.locator('#accept').tap();
@@ -74,10 +96,20 @@ try {
   assert(!guest.url().includes('#join'));
   assert.doesNotMatch(await guest.content(),/PRIVATE LORE|Secret Ruler|PRIVATE ALIAS/);
   assert.equal(await guest.locator('[data-room=online],.npc-roster').count(),0);
+  disconnect();
+  const listening=guest.waitForRequest(req=>req.url().endsWith('/api/sheet/events'));
   await guest.reload();
+  await listening;
   await guest.locator('#table-map canvas[tabindex]').waitFor();
   const session=(await guest.context().cookies()).find(c=>c.name==='__Host-lorekeep');
   assert(session?.secure&&session.httpOnly);
+  await guest.locator('.guest-nav [data-id=sheet]').tap();
+  await guest.locator('[data-hp-input=hp]').waitFor();
+  const state=table.store.read();
+  state.campaigns[0].entries.find(e=>e.id==='b').resources={hp:7};
+  table.store.write(state);
+  await guest.waitForFunction(()=>document.querySelector('[data-hp-input=hp]')?.value==='7');
+  console.log('PASS Live sheet updates across a buffering HTTPS relay with periodic reads disabled');
   const codex=async()=>guest.locator('.guest-nav [data-id=codex]').tap();
   const names=()=>guest.locator('.private-names summary').tap();
   await codex();
@@ -88,6 +120,7 @@ try {
   const downloaded=guest.waitForEvent('download');
   await guest.locator('#names-download').tap();
   const file=await readFile(await (await downloaded).path());
+  disconnect();
   await guest.goto('about:blank');
   await room('stop').click();
   await host.locator('dialog button[type=submit]').click();
@@ -113,6 +146,7 @@ try {
   assert.doesNotMatch(JSON.stringify(requests),/Pine-Cardinal/);
   assert.doesNotMatch(JSON.stringify(table.store.read()),/Pine-Cardinal/);
   assert.deepEqual(errors,[]);
+  disconnect();
   console.log('PASS New address, remembered seat and browser-only private name transfer');
 } catch(error) {
   console.error(errors,(await guest.locator('body').innerText({timeout:500}).catch(()=>'' )).slice(0,200));

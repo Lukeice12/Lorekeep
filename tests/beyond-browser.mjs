@@ -7,12 +7,14 @@ import {join} from 'node:path';
 import {createCampaignServer} from '../server.mjs';
 import {openStore, InputError} from '../lib/state.mjs';
 import {createBeyondService} from '../lib/beyond.mjs';
+import {image} from './table-fixture.mjs';
+import {checkUpload} from '../lib/portraits.mjs';
 
 const dir=await mkdtemp(join(tmpdir(),'lorekeep-beyond-'));
 const store=await openStore({file:join(dir,'test.sqlite')});
 let strength=17;
 const calls=[];
-const provider={fetchCharacter: async id=>{
+const provider={readPortrait:async()=>image,fetchCharacter: async id=>{
   calls.push(id);
   if(id==='404') throw new InputError('Private sheet',403);
   return {id:Number(id),name:id==='701'?'Elara Willow':'Perrin Thorn', currentXp:900,
@@ -50,6 +52,8 @@ async function load(p,url) {
   assert.equal(await field(p,'stat0').inputValue(),String(strength));
   assert.equal(await field(p,'detail.coins.gp').inputValue(),'37');
   assert.equal(await field(p,'detail.inventory.0.name').inputValue(),'Moonstone');
+  await p.locator('[data-beyond-avatar] img').waitFor();
+  assert.equal(await field(p,'linkPortrait').inputValue(),image);
   assert.equal(await field(p,'vital.temporary').inputValue(),'2');
   assert(await field(p,'autoBeyond').isChecked());
   assert(await p.locator('#modal .modal-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -72,6 +76,7 @@ try {
   const elara=find('701');
   assert(elara && elara.scores[1]===19 && elara.resources.temporary===2);
   assert.equal(elara.beyond,'https://www.dndbeyond.com/characters/701');
+  assert.equal(elara.beyondPortrait,checkUpload(image));
   assert.doesNotMatch(JSON.stringify(elara),/SECRET_ACCOUNT|UNSAFE_PRIVATE_DMA|ignore=me|shortCode/);
   await shot(dm,'characters-page');
   await click(dm,'[data-do=detail][data-id="'+elara.id+'"]');
@@ -100,6 +105,8 @@ try {
   await submit(player);
   await player.locator('.hs-sync').waitFor();
   assert.equal(find('702').details.notes,'Find the archivist');
+  assert.equal(find('702').beyondPortrait,checkUpload(image));
+  await player.locator('.hs-face img[src="'+checkUpload(image)+'"]').waitFor();
   assert.equal(find('702').resources.hp,12);
   await shot(player,'mobile-linked');
   const before=store.revision();

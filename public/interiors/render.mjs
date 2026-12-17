@@ -8,7 +8,7 @@ import { isAddress } from './large-towns.mjs';
 import { hasUnlitArt, paintNight, releaseLighting } from './lighting.mjs';
 import { usesNightSight } from './explore.mjs';
 import { isBroken, layerRanks, layerOfObject, layersOf } from './construction.mjs';
-import { sprite } from '../faces.mjs';
+import { sprite, characterImage } from '../faces.mjs';
 import { clamp } from '../shared.mjs';
 
 const uriCache = new Map(),
@@ -610,15 +610,15 @@ function circleAt(g,x,y,r,color) {
   g.fill();
 }
 function drawFace(g, e, size, redraw) {
-  const tile = sprite(e),
-    img = getImage(e.portrait || tile?.src || '', redraw);
+  const tile = sprite(e), picture=characterImage(e),
+    img = getImage(picture || tile?.src || '', redraw);
   const r = size / 2;
   circle(g, r + 0.04, '#1b211e', '#1c1914', 0.09);
   if (img) {
     g.save();
     circle(g, r - 0.025);
     g.clip();
-    if (e.portrait) {
+    if (picture) {
       const d = Math.min(img.width, img.height);
       g.drawImage(img, (img.width - d) / 2, (img.height - d) / 2, d, d, -r, -r, size, size);
     } else {

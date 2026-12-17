@@ -3,6 +3,7 @@
 const sheets = ['kin', 'animals', 'monsters', 'wonders', 'homestead', 'lineages'];
 export const playerFace = (n) => Number.isInteger(n) && ((n >= 0 && n < 52) || (n >= 196 && n < 232));
 export const allFaces = 16 + sheets.length * 36;
+export const characterImage=e=>e.sheetPortrait || e.portrait || e.beyondPortrait;
 export const faceIndex = (e) =>
   Number.isInteger(e?.face) && e.face >= 0 && e.face < allFaces ? e.face : null;
 export function sprite(e) {

@@ -78,10 +78,21 @@ async function checkSheet(page) {
   await checkPopup('character sheet',target=>target===url,async evaluate=>{
     await wait(()=>evaluate('!!document.querySelector(".hero-sheet")?.getClientRects().length'),'visible sheet');
     assert((await evaluate('document.querySelector(".hero-sheet").textContent')).includes(name));
+    await evaluate('document.querySelector("[data-hero=theme]").click()');
+    await page.locator('.dark-sheet .hero-sheet').waitFor();
+    await evaluate('document.querySelector("[data-hero=manage]").click()');
+    await evaluate('document.querySelector("[data-new=spell]").click()');
+    await evaluate('document.querySelector(".hc-dialog [name=name]").value="Torchlight"');
+    await evaluate('document.querySelector(".hc-dialog [name=hit]").value="3"');
+    await evaluate('document.querySelector(".hc-dialog [name=pin]").checked=true');
+    await evaluate('document.querySelector(".hc-dialog button[type=submit]").click()');
+    await page.locator('.sheet-attack:has-text("Torchlight") [data-id="1d20+3"]').waitFor();
+    await evaluate('document.querySelector("[data-hero=theme]").click()');
+    await page.locator('.dark-sheet').waitFor({state:'detached'});
   });
   if (await page.locator('#modal').isVisible()) await page.locator('#modal [data-hero=close]').click();
   await card.waitFor();
-  console.log('PASS Manual character opens in a separate WebView and closes independently');
+  console.log('PASS Independent character WebView, dark mode and a custom spell synchronized to the main window');
 }
 async function run(){
   child=start();

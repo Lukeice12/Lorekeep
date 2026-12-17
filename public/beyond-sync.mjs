@@ -1,3 +1,4 @@
+import {refreshBonuses} from './sheet-links.mjs';
 // Public links only. Strip profile names, share codes and query strings before saving or sending.
 export function beyondURL(value) {
   const raw = String(value || '').trim();
@@ -50,7 +51,7 @@ export function syncValid(s, url) {
 }
 // Local change detection only. Keep compact fingerprints, never a second copy of the
 // raw sheet. The order of object properties can differ after a form round trip.
-function mark(value) {
+export function mark(value) {
   const str = JSON.stringify(value,(_,v) => v && typeof v === 'object' && !Array.isArray(v)
     ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v) ?? 'undefined';
   let a = 0x811c9dc5, b = 5381;
@@ -63,7 +64,7 @@ function mark(value) {
 function keyed(rows, prefix) {
   const result = new Map(), counts = new Map();
   for (const row of rows || []) {
-    const name = mark(row.name.trim().toLowerCase());
+    const name = row.meta?.ref ? 'id:'+row.meta.ref : mark(row.name.trim().toLowerCase());
     const index = counts.get(name) || 0;
     counts.set(name,index+1);
     result.set(prefix+':'+name+':'+index,row);
@@ -77,10 +78,11 @@ export function mergeBeyond(source, incoming, url, {replace=false, inCombat=fals
   const id = beyondId(url);
   if (!id || !incoming?.name) throw Error('Choose a public D&D Beyond character.');
   const previous = source.beyondSync;
-  const prior = previous?.id===id ? previous.base : {};
+  const prior = previous?.id===id ? {...previous.base} : {};
   const base = {...prior};
   const next = {...source, beyond:beyondURL(url)};
   const kept = [];
+  const bases = new Map((incoming.details?.inventory||[]).map(row=>[row.meta?.ref,row.meta?.base]));
   function take(path,current,value) {
     const saved = prior[path];
     base[path] = mark(value);
@@ -90,12 +92,42 @@ export function mergeBeyond(source, incoming, url, {replace=false, inCombat=fals
   }
   function rows(path,local,remote) {
     const current=keyed(local,path), fresh=keyed(remote,path), result=[];
+    // Older versions keyed by the visible name. Match each occurrence once,
+    // including renamed copies of a weapon, then switch to its stable identity.
+    const order=new Map(), seen=new Map(), originalKeys=[...current.keys()], aliases=new Map();
+    for (const [k,row] of fresh) {
+      const ref=row.meta?.ref;
+      if (!ref) continue;
+      order.set(ref,order.size);
+      const original=path==='attacks'?bases.get(ref):row.meta.base;
+      for (const name of new Set([original,row.name].filter(Boolean))) {
+        const key=path+':'+mark(name.trim().toLowerCase());
+        const i=seen.get(key)||0;
+        seen.set(key,i+1);
+        const old=key+':'+i;
+        if (prior[k] || current.has(k) || (!prior[old] && !current.has(old))) continue;
+        if (prior[old]) {
+          prior[k]=prior[old];
+          delete prior[old];
+          delete base[old];
+        }
+        if (current.has(old)) {
+          aliases.set(old,k);
+          current.set(k,current.get(old));
+          current.delete(old);
+        }
+      }
+    }
     // Drop old fingerprints when neither side has the row any more.
     for (const k of Object.keys(prior))
       if (k.startsWith(path+':') && !current.has(k) && !fresh.has(k)) delete base[k];
-    for (const [k,row] of current) {
+    for (const key of originalKeys) {
+      const k=aliases.get(key)||key;
+      const row=current.get(k);
       if (fresh.has(k)) {
-        result.push(take(k,row,fresh.get(k)));
+        const incomingRow=fresh.get(k);
+        const merged=take(k,row,incomingRow);
+        result.push(!merged.meta && incomingRow.meta ? {...merged,meta:incomingRow.meta}:merged);
         fresh.delete(k);
       } else if (!prior[k] || (!replace && mark(row)!==prior[k])) result.push(row);
       else delete base[k];
@@ -104,6 +136,8 @@ export function mergeBeyond(source, incoming, url, {replace=false, inCombat=fals
       const value=take(k,undefined,row);
       if (value) result.push(value);
     }
+    if (path==='attacks' && order.size)
+      result.sort((a,b)=>(order.get(a.meta?.ref)??Infinity)-(order.get(b.meta?.ref)??Infinity));
     return result;
   }
   function fields(path, local, remote) {
@@ -135,6 +169,7 @@ export function mergeBeyond(source, incoming, url, {replace=false, inCombat=fals
       if (merged !== undefined) next[key]=merged;
     }
   }
+  refreshBonuses(next);
   next.beyondSync = {id,base,paused:false,at:previous?.at || now};
   if (previous?.id!==id || previous?.issue || JSON.stringify(prior)!==JSON.stringify(base))
     next.beyondSync.at=now;

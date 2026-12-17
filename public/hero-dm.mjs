@@ -15,6 +15,8 @@ export function dmSheets(host) {
   function missing() {
     controller=null;
     closeDice(true);
+    document.querySelector('.hc-dialog')?.close();
+    document.querySelector('.rest-review')?.close();
     if (!route) {host.dismiss();return;}
     standalone=null;
     document.title='Character unavailable · Lorekeep';

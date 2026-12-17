@@ -224,14 +224,29 @@ DMs open **Characters** and select a character. Players open **Character** after
 
 - Type a number between **Heal** and **Damage**, then choose the effect. A blank amount counts as one. Damage uses temporary HP first. To correct a value, type directly in **Current** or **Temp** and press Enter or click away. Set maximum HP in **Edit sheet**. During shared combat, HP changes go to the live combatant.
 - Open **Actions** or **Spells**. Click an empty spell slot to spend one, or a filled slot to restore one. Set the maximum slots for each level in **Edit sheet → Spellcasting & spellbook**. Track limited-use features and inspiration directly on the sheet too.
-- **Short rest** accepts the healing you rolled and leaves spell slots alone. **Long rest** restores HP and spell slots, clears temporary HP and death saves, and reduces exhaustion by one. Both end concentration for this character. Adjust Hit Dice and class-specific resources separately.
+- Select **Cast** beside a levelled spell, then choose a slot to spend. Roll damage separately and adjust the dice for an upcast when needed.
+- **Short rest** accepts the healing you rolled and leaves spell slots alone. **Long rest** restores HP and spell slots, clears temporary HP and death saves, and reduces exhaustion by one. Both end concentration for this character. Tracked actions recover on their selected rest. Adjust Hit Dice and other class-specific resources separately.
+- Select the moon or sun in the top bar to switch sheet themes. The preference is shared across sheet windows on this device. Each player can choose their own theme.
+- Click the portrait to upload a PNG, JPEG or WebP from your device. Lorekeep stores a smaller copy with the campaign. It takes priority over future Beyond updates. Select the default portrait in the same menu to switch back.
 - Use **Extras** for PDF refresh and the DM's notes and relationships. A shared table never grants players access to DM notes.
+
+### Customize an attack, item or spell
+
+Open **Actions → Manage custom** to create a weapon, item, spell or action. Click a name in **Actions**, **Spells**, **Inventory** or **Features & traits** to edit it directly. For a renamed weapon, leave its original type in **Base item**. Change the name, range, damage dice, mastery and notes as needed.
+
+Select **Show in Attacks** to give an entry a roll button or save DC in the attack list. Clear it to leave the entry in its original tab. Use **Calculate to hit** for a modifier based on the chosen ability, proficiency and an optional bonus, or choose **Manual** to set a fixed number. For a feature that has limited uses, set its maximum, uses spent and recovery rule.
+
+For conditional damage, put dice such as **2d8+4** and **1d8** in the notes. Click each underlined roll when the effect applies. Your usual damage button keeps its original formula.
+
+The assigned player and DMs see saved changes in their open sheets. If a connection blocks live updates, Lorekeep refreshes periodically. If someone else changed the same entry while you were editing, reopen it to see their changes before saving.
 
 ## Use D&D Beyond
 
 **DMs** can choose **Import character** near the top of the sidebar. **Players** can open **Character → Import character** after joining. For an existing hero, open the sheet and choose **Link Beyond**. Paste the public character URL or enter an ID and select **Load sheet**. Review the values and save. Older bookmark links stay inactive until you load and save them.
 
 The host reads the public character using its numeric ID. No Beyond password, session cookie, share code or extra account is needed. The [character service is unofficial](https://www.dndbeyond.com/forums/d-d-beyond-general/general-discussion/192944-api-questions) and may change or refuse access. If you prefer to keep the sheet private, use a PDF or a manual character. The last saved sheet stays usable when Beyond is offline.
+
+The link imports the public character portrait when available, item customizations and custom spells marked for the attack list. Spells that only require a saving throw stay under **Spells** unless explicitly added to **Attacks**. A customized weapon and its attack share an entry, so renaming it updates both tabs.
 
 While the host is running, linked characters refresh about every two minutes. Very large libraries rotate in batches of 30. Select **Sync now** to review changes immediately. Local changes take priority when a value differs from the last import. **Use Beyond values for edited fields** lets you review the source values again before saving. Local-only items and personal notes stay in place. Open **Edit → D&D Beyond · Manage sync** to pause automatic updates or clear the link to disconnect. Lorekeep never writes back to D&D Beyond.
 

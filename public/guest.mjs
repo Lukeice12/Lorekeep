@@ -221,6 +221,7 @@ async function refresh() {
       closeDice(true);
       myHero=null;
       document.querySelector('.rest-review')?.close();
+      document.querySelector('.hc-dialog')?.close();
       if (tab==='sheet') $('.guest-body')?.replaceChildren();
       if (modal.open) close();
     }
@@ -670,6 +671,7 @@ function sheetEditor(showFile,linkMode='') {
       sheet.attacks = attacksFrom(values);
       sheet.details = detailsFrom(values);
       sheet.beyondSync = linkFrom(values);
+      if (sheet.beyondSync && values.linkPortrait) sheet.beyondPortrait=values.linkPortrait;
       if (f.has('vital.hp')) {
         const stats=vitalsFrom(values);
         if (JSON.stringify(stats)!==JSON.stringify(s.vitals || {})) sheet.vitals=stats;

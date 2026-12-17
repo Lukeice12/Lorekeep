@@ -46,10 +46,10 @@ export function seedTable() {
   return c;
 }
 
-export async function tableServer(assistant={ask(){throw Error('Unexpected assistant request in isolated test.');},close(){}}, quickTunnel) {
+export async function tableServer(assistant={ask(){throw Error('Unexpected assistant request in isolated test.');},close(){}}, quickTunnel, beyond) {
   const dir=await mkdtemp(join(tmpdir(),'lorekeep-table-expansion-'));
   const store=await openStore({file:join(dir,'table.sqlite'),seed:seedTable});
-  const server=await createCampaignServer(store,undefined,assistant,{guestPort:0,quickTunnel});
+  const server=await createCampaignServer(store,undefined,assistant,{guestPort:0,quickTunnel,beyond});
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
   const base='http://127.0.0.1:'+server.address().port;

@@ -27,6 +27,7 @@ import {
 } from './shared.mjs';
 import { request, persist, draftLibrary, readChanges } from './store.mjs';
 import {dmSheets} from './hero-dm.mjs';
+import {pictureFile} from './hero-editor.mjs';
 import {sheetLocation,listenToSheets,sheetsChanged} from './hero-runtime.mjs';
 import { openDice, sheetThrow } from './dice-tray.mjs';
 import { camera, locations, atlas, bindAtlas } from './atlas.mjs';
@@ -604,7 +605,7 @@ async function sync() {
       (modal.open && !heroes.active()) ||
       ui.place ||
       $('#assistant-input')?.value ||
-      document.activeElement?.matches('input,textarea,select') ||
+      (document.activeElement?.matches('input,textarea,select') && !heroes.active()) ||
       builderAPI?.busy() ||
       $('.dragging')
     ) {
@@ -1366,8 +1367,14 @@ function editEntry(old, draft = {}, chooseType = false, notice = '', fromAI = fa
       if (type === 'character') saveSheet(e, v);
       if (type === 'npc') saveNPC(e, v);
       if (type === 'npc' || type === 'character') {
-        if (v.noPortrait) delete e.portrait;
-        if (v.image?.size) e.portrait = await asFile(v.image);
+        if (v.noPortrait) {
+          delete e.portrait;
+          delete e.sheetPortrait;
+        }
+        if (v.image?.size) {
+          if (type==='character') e.sheetPortrait=await pictureFile(v.image);
+          else e.portrait=await asFile(v.image);
+        }
         for (const stat of ['maxHp', 'ac'])
           if (v[stat]) e[stat] = Number(v[stat]);
           else delete e[stat];

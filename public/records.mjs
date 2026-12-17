@@ -19,7 +19,7 @@ import {
   marker,
 } from './shared.mjs';
 
-import { npcFields, statBlock, portrait } from './interiors/people.mjs';
+import { npcFields, statBlock, portrait, characterImage } from './interiors/people.mjs';
 import { characterInputs, sheetSummary } from './characters.mjs';
 import { activeActor } from './adventure.mjs';
 import { knownToParty, fogFor, reached } from './exploration.mjs';
@@ -65,7 +65,7 @@ export function listResults(c, u) {
   return `<div class="cards">${entries
     .map(
       (e) => `<button class="card" data-do="detail" data-id="${e.id}">
- <div class="row">${e.portrait ? `<img class="portrait" src="${h(e.portrait)}" alt="">` : e.face != null ? portrait(e) : badge(e)}<div class="grow"><small class="caps">${h(e.status || types[e.type][0])}${e.date ? ' · ' + h(e.date) : ''}</small><h3>${h(e.name)}</h3></div>${icon(knownToParty(c, e) ? 'Eye' : 'Lock', 15)}</div>
+ <div class="row">${characterImage(e) ? `<img class="portrait" src="${h(characterImage(e))}" alt="">` : e.face != null ? portrait(e) : badge(e)}<div class="grow"><small class="caps">${h(e.status || types[e.type][0])}${e.date ? ' · ' + h(e.date) : ''}</small><h3>${h(e.name)}</h3></div>${icon(knownToParty(c, e) ? 'Eye' : 'Lock', 15)}</div>
  ${e.type === 'character' ? `<small>${h([e.player, e.classLevel, e.species].filter(Boolean).join(' · '))}</small><div class="tags">${tagList(['HP ' + (e.maxHp ?? '—'), 'AC ' + (e.ac ?? '—'), 'Passive ' + (e.passive ?? '—'), ...(e.beyond ? ['D&D Beyond'] : [])])}</div>` : ''}
  ${e.summary || e.notes ? `<p>${h(e.summary || e.notes)}</p>` : ''}
  ${e.objectives?.length ? `<small>${e.objectives.filter((o) => o.done).length} of ${e.objectives.length} objectives complete</small>` : ''}
@@ -104,7 +104,7 @@ export function editor(c, e, existing, changing = false) {
   if (e.type === 'npc')
     extras += `<div class="split">${input('maxHp', 'Max HP', e.maxHp ?? '', 'type="number" min="1" max="99999"')}${input('ac', 'Armor class', e.ac ?? '', 'type="number" min="0" max="999"')}</div>`;
   if (['npc','character'].includes(e.type))
-    extras += fileField('Portrait · optional') + (e.portrait ? check('noPortrait', 'Remove portrait', false) : '');
+    extras += fileField('Portrait · optional') + (e.portrait || e.sheetPortrait ? check('noPortrait', 'Remove portrait', false) : '');
   const locs = c.entries.filter((a) => a.type === 'location' && a.id !== e.id);
   return `${existing ? '' : select('type', 'Entry type', choices)}
  ${input('name', 'Name', e.name, 'required maxlength="300" autofocus placeholder="Give this entry a name"')}

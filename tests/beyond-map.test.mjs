@@ -9,6 +9,7 @@ const stats = (...values) => values.map((value, i) => ({ id: i + 1, value }));
 const item = (name, def = {}, extra = {}) => ({ definition: { name, ...def }, quantity: 1, equipped: true, ...extra });
 const bonus = (subType, value) => ({ type: 'bonus', subType, value });
 const proficient = subType => ({ type: 'proficiency', subType });
+const fields = ({meta,...row}) => row;
 function map(input) {
   const sheet = mapBeyondCharacter(input);
   if (sheet.details) assert.equal(detailError(sheet.details), '');
@@ -107,13 +108,15 @@ test('equipped armor, shield, finesse, magic, ranged and thrown weapons use diff
   };
   const s = map(hero);
   assert.equal(s.ac, 19);
-  assert.deepEqual(s.attacks, [
-    { name: 'Rapier +1', hit: 8, dc: null, damage: '1d8+5', range: '5 ft.', notes: 'Piercing · Finesse' },
-    { name: 'Longbow', hit: 9, dc: null, damage: '1d8+4', range: '150/600 ft.', notes: '' },
-    { name: 'Spear', hit: 5, dc: null, damage: '1d6+2', range: '5 ft. / thrown 20/60 ft.', notes: 'Thrown' },
+  assert.deepEqual(s.attacks.map(fields), [
+    { name: 'Rapier +1', hit: 8, dc: null, damage: '1d8+5', range: '5 ft.', notes: 'Martial, Finesse' },
+    { name: 'Longbow', hit: 9, dc: null, damage: '1d8+4', range: '150/600 ft.', notes: 'Martial' },
+    { name: 'Spear', hit: 5, dc: null, damage: '1d6+2', range: '5 ft. / thrown 20/60 ft.', notes: 'Simple, Thrown' },
   ]);
+  assert.equal(s.details.inventory[3].meta.damageType,'Piercing');
+  assert.equal(s.attacks[0].meta.ref,s.details.inventory[3].meta.ref);
   assert.equal(s.details.inventory.length, 8);
-  assert.deepEqual(s.details.inventory[6], { name: 'Stowed sword', quantity: 1, equipped: false });
+  assert.deepEqual(fields(s.details.inventory[6]), { name: 'Stowed sword', quantity: 1, equipped: false, notes:'Martial' });
   assert.equal(s.details.inventory[7].notes, '2/5 charges');
   hero.inventory[2].equipped = true;
   assert.equal(map(hero).ac, 21);
@@ -148,15 +151,16 @@ test('spell sources, preparation, slots, class features, action counters and sav
   assert.equal(s.details.spellDc, 15);
   assert.equal(s.details.spellAttack, 6);
   assert.deepEqual(s.details.slots, { 1: { max: 4, used: 2 }, 2: { max: 2, used: 0 } });
-  assert.deepEqual(s.details.spellbook, [{ name: 'Light', level: 0, prepared: true },
+  assert.deepEqual(s.details.spellbook.map(fields), [{ name: 'Light', level: 0, prepared: true },
     { name: 'Frost cone', level: 2, prepared: true, notes: 'Evocation · 30 ft.' },
     { name: 'Fog', level: 1, notes: 'Concentration' }]);
-  assert.deepEqual(s.details.features, [
+  assert.deepEqual(s.details.features.map(fields), [
     { name: 'Arcane Recovery', uses: 0, max: 1 }, { name: 'Shock', uses: 1, max: 2 }, { name: 'Keen Mind' },
   ]);
-  assert.deepEqual(s.attacks, [
+  const {dc,damage,save,damageType}=s.details.spellbook[1].meta;
+  assert.deepEqual({dc,damage,save,damageType},{dc:15,damage:'3d6',save:'dexterity',damageType:'Cold'});
+  assert.deepEqual(s.attacks.map(fields), [
     { name: 'Shock', hit: 5, damage: '1d4-1', dc: null, range: '15 ft.', notes: '' },
-    { name: 'Frost cone', hit: null, dc: 15, damage: '3d6', range: '30 ft.', notes: 'dexterity · Cold' },
   ]);
 });
 
@@ -211,7 +215,9 @@ test('private data, credentials, full descriptions and permission fields never e
     customActions: [{ name: 'Jump', description: secret, notes: secret }],
     characterValues: [{ typeId: 45, value: secret, notes: secret }],
   });
-  assert.deepEqual(s, { name: 'Ari', attacks: [], details: {
+  const plain=structuredClone(s);
+  for (const list of ['spellbook','inventory','features']) plain.details[list]=plain.details[list].map(fields);
+  assert.deepEqual(plain, { name: 'Ari', attacks: [], details: {
     background: 'Acolyte', spellbook: [{ name: 'Ward', level: 1 }], features: [{ name: 'Jump' }],
     inventory: [{ name: 'Arrow', quantity: 1, equipped: true }],
   } });

@@ -2,14 +2,75 @@ import {h, icon, input} from './shared.mjs';
 import {portrait} from './interiors/people.mjs';
 import {sheetExpected} from './hero-actions.mjs';
 import {heroSheet} from './hero-sheet.mjs';
+import {manageCustom,editCustom,editPortrait,castSpell,quickChange} from './hero-editor.mjs';
+
+const themeKey='lorekeep-sheet-theme';
+function darkSheet() {
+  try {return localStorage.getItem(themeKey)==='dark';} catch {return false;}
+}
+function setTheme(dark) {
+  document.documentElement.classList.toggle('dark-sheet',dark);
+  for (const button of document.querySelectorAll('[data-hero=theme]')) {
+    const text=dark?'Light mode':'Dark mode';
+    button.title=text;
+    button.setAttribute('aria-label',text);
+    button.innerHTML=icon(dark?'Sun':'Moon',16);
+  }
+}
+if (typeof window!=='undefined') {
+  setTheme(darkSheet());
+  window.addEventListener('storage',e=>{if (e.key===themeKey) setTheme(darkSheet());});
+}
 
 // Windows exchange invalidation signals only. Each one must be authorized on
 // its own connection before it can read any character or combat data.
 let channel;
 export function listenToSheets(refresh) {
-  if (typeof BroadcastChannel==='undefined') return;
-  channel=new BroadcastChannel('lorekeep-sheet-change');
-  channel.onmessage=event=>{ if (event.data==='changed') refresh(); };
+  let scheduled;
+  const queue=()=>{clearTimeout(scheduled);scheduled=setTimeout(refresh,40);};
+  if (typeof BroadcastChannel!=='undefined') {
+    channel=new BroadcastChannel('lorekeep-sheet-change');
+    channel.onmessage=event=>{ if (event.data==='changed') queue(); };
+  }
+  // Share one connection across same-origin windows where Web Locks are available.
+  // An HTTPS relay may buffer a stream. In that case finish a held request
+  // on the first change, so the proxy can deliver the whole reply at once.
+  let stopped=false,release;
+  const changed=()=>{queue();sheetsChanged();};
+  async function watch() {
+    const session=new AbortController();
+    release=()=>session.abort();
+    while (!stopped) {
+      try {
+        const response=await fetch('/api/sheet/events',{headers:{'X-Lorekeep-Wait':'1'},cache:'no-store',
+          signal:AbortSignal.any([session.signal,AbortSignal.timeout(30000)])});
+        if (!response.ok) return;
+        const message=await response.text();
+        if (stopped || (message!=='changed' && message!=='idle')) return;
+        if (message==='changed') changed();
+      } catch {
+        if (stopped) return;
+        await new Promise(resolve=>setTimeout(resolve,3000));
+      }
+    }
+  }
+  const stream=()=>{
+    if (stopped) return;
+    if (location.protocol==='https:' || typeof EventSource==='undefined') return watch();
+    const source=new EventSource('/api/sheet/events');
+    source.onmessage=changed;
+    source.onopen=queue;
+    return new Promise(resolve=>{release=()=>{source.close();resolve();};});
+  };
+  if (channel && navigator.locks) navigator.locks.request('lorekeep-sheet-stream',stream).catch(()=>stream());
+  else stream();
+  window.addEventListener('pagehide',()=>{
+    stopped=true;
+    clearTimeout(scheduled);
+    release?.();
+    channel?.close();
+    channel=undefined;
+  },{once:true});
 }
 export function sheetsChanged() { channel?.postMessage('changed'); }
 export function sheetLocation(hash,player=false) {
@@ -40,7 +101,7 @@ function reviewRest(name,long,apply) {
     (long ? '<p>Restore HP and spell slots, clear temporary HP and death saves, and reduce exhaustion by one.</p>' :
     input('heal','HP recovered from Hit Dice',0,'type="number" autofocus required min="0" max="9999999"')+
     '<p>Enter the total healing you rolled. Short rests leave your spell slots unchanged.</p>')+
-    '<small>This ends concentration for this character only. Adjust Hit Dice and class features separately.</small></div>'+
+    '<small>This ends concentration and restores features set to recover on this rest. Adjust Hit Dice and manual counters separately.</small></div>'+
     '<div class="modal-foot"><button type="button">Cancel</button><button type="submit" class="gold">Finish rest</button></div></form>';
   document.body.append(dialog);
   for (const button of dialog.querySelectorAll('button[type=button]')) button.onclick=()=>dialog.close();
@@ -83,7 +144,7 @@ export function mountHero(root, adapter) {
     const fingerprint=JSON.stringify([sheet,actor,extra,combatAction,tab]);
     if (!force && fingerprint===signature) return;
     const editing=document.activeElement;
-    if (!force && stage.contains(editing) && editing.matches('input[data-hp-input]') && editing.value!==editing.defaultValue) {
+    if (!force && stage.contains(editing) && editing.matches('input[data-hp-input]:not([data-hp-input=amount])') && editing.value!==editing.defaultValue) {
       deferred=true;return;
     }
     const focusKey=stage.contains(editing) ? editing.dataset.hpInput : '';
@@ -100,7 +161,7 @@ export function mountHero(root, adapter) {
     stage.innerHTML=heroSheet(sheet,{
       ...pool,hp:pool.hp ?? maxHp,maxHp,temporary:pool.temporary??0,ac:actor?.ac??sheet.ac,
       live:!!actor,preview,locked:!!next.locked,player,popped,portrait:portrait(sheet),
-      tab,extra,combatAction,
+      tab,extra,combatAction,filter,dark:document.documentElement.classList.contains('dark-sheet'),
     });
     if (popped) document.title=sheet.name+' · Lorekeep';
     const adjust=findInput(stage,'amount');
@@ -119,15 +180,19 @@ export function mountHero(root, adapter) {
     }
   }
   async function send(action,source=model) {
-    if (!current() || preview) return;
-    if (busy) return tell('Saving your last change…');
+    const dialog=document.querySelector('.hc-dialog[open]');
+    if (!current() || preview) throw Error('This character is no longer available.');
+    if (busy) {
+      if (dialog) throw Error('Wait for your last change to finish saving.');
+      return tell('Saving your last change…');
+    }
     const {sheet,actor}=source;
-    if (sheet.id!==model?.sheet.id) return;
+    if (sheet.id!==model?.sheet.id) throw Error('This character is no longer available.');
     busy=true;
     stage.setAttribute('aria-busy','true');
     const pending=setTimeout(()=>tell('Saving…'),300);
     try {
-      await adapter.request('/api/sheet/play','POST',{
+      await adapter.request(action.action==='portrait'?'/api/sheet/portrait':'/api/sheet/play','POST',{
         ...(player?{}:{campaignId}),characterId:sheet.id,...action,expected:sheetExpected(sheet,action,actor),
       });
       sheetsChanged();
@@ -136,12 +201,16 @@ export function mountHero(root, adapter) {
       if (!current()) return;
       paint(true);
       if (action.action.endsWith('Rest')) tell('Rest completed');
+      else if (action.action==='portrait') tell('Portrait updated');
+      else if (action.action==='custom') tell(action.value?'Saved to the sheet':'Removed from the sheet');
+      else if (dialog && action.action==='slot') tell('Level '+action.level+' slot used');
       else status.textContent='';
     } catch (error) {
       if (!current()) return;
       try { await adapter.refresh(); } catch { /* Keep the last confirmed state. */ }
       if (!current()) return;
       paint(true);
+      if (dialog?.open) throw error;
       tell(error.message==='Failed to fetch'?'Connection lost. Check the sheet before trying again.':error.message,true);
     } finally {clearTimeout(pending);busy=false;stage.removeAttribute('aria-busy');}
   }
@@ -150,6 +219,17 @@ export function mountHero(root, adapter) {
     if (action==='tab') {tab=value;paint(true,true);return;}
     if (preview || !current()) return;
     const {sheet}=model;
+    if (action==='theme') {
+      const dark=!document.documentElement.classList.contains('dark-sheet');
+      setTheme(dark);
+      try {localStorage.setItem(themeKey,dark?'dark':'light');} catch { /* Per-window preference. */ }
+      return;
+    }
+    if (action==='portrait') return editPortrait(model,send);
+    if (action==='manage') return manageCustom(model,send);
+    if (action==='custom') return editCustom(model,send,button.dataset.list,Number(button.dataset.row),value);
+    if (action==='toggle') return quickChange(model,send,button.dataset.list,Number(button.dataset.row),value);
+    if (action==='cast') return castSpell(model,send,Number(button.dataset.row));
     if (action==='close') return adapter.close();
     if (action==='pop') return popSheet(campaignId,sheet.id);
     if (action==='edit' || action==='beyond') return adapter.edit(action);
@@ -204,11 +284,16 @@ export function mountHero(root, adapter) {
   });
   stage.onchange=event=>{
     const el=event.target, key=el.dataset.hpInput;
+    if (el.matches('.hs-filters input')) {
+      paint(true);
+      stage.querySelector('.hs-filters input:checked')?.focus({preventScroll:true});
+      return;
+    }
     if (preview || !Object.hasOwn(hpKey,key) || el.value===el.defaultValue) return;
     try {
       const value=number(el,key==='temporary'?0:undefined);
       if (busy) {el.value=el.defaultValue;tell('Saving your last change…');return;}
-      void send({action:hpKey[key],value});
+      void send({action:hpKey[key],value}).catch(error=>tell(error.message,true));
     } catch { el.value=el.defaultValue;tell('Enter a whole number between 0 and '+el.max+'.',true); }
   };
   paint();

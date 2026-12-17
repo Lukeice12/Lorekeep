@@ -1,9 +1,10 @@
-import { icon, input } from './shared.mjs';
+import { h, icon, input } from './shared.mjs';
 import { attackDamage, attackError, attackLengths, attackLimit, mergeAttacks } from './sheet-attacks.mjs';
 
 const bonus = value => value == null ? '' : (value >= 0 ? '+' : '') + value;
 const rowFields = (row, i) => `<div class="row">
   ${input('attackName' + i, 'Attack name', row.name, 'required maxlength="' + attackLengths.name + '"')}
+  ${row.meta ? '<input type="hidden" name="attackMeta'+i+'" value="'+h(JSON.stringify(row.meta))+'">' : ''}
   ${input('attackRange' + i, 'Range', row.range, 'placeholder="Melee 5 ft." maxlength="' + attackLengths.range + '"')}
 </div><div class="row">
   ${input('attackHit' + i, 'To hit', bonus(row.hit), 'maxlength="5" placeholder="+7"')}
@@ -37,6 +38,7 @@ export function attacksFrom(values) {
       damage: attackDamage(damage) || damage, range: read('Range'), notes: read('Notes'),
       dc: dc ? Number(dc) : null,
     };
+    if (read('Meta')) row.meta=JSON.parse(read('Meta'));
     rows.push(row);
   }
   const error = attackError(rows);

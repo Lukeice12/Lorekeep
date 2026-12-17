@@ -1,6 +1,7 @@
 import { h, input, btn, icon, field, area } from './shared.mjs';
 import { abilities } from './table-share.mjs';
 import { mergeAttacks, readAttacks } from './sheet-attacks.mjs';
+import { reconcileLinks, refreshBonuses } from './sheet-links.mjs';
 import { attackFields, attacksFrom, reviewAttacks } from './attack-fields.mjs';
 import { abilityRolls, attackRolls } from './dice-tray.mjs';
 
@@ -245,17 +246,21 @@ export const characterInputs = (
  ${input('originStory','Background',e.originStory,'maxlength="250"')}
  <small>Only DMs can change these two fields. They control who can read language and background handouts.</small>`;
 export function saveSheet(e, v) {
+  const before={...e};
   const url = beyondURL(v.beyond);
   if (v.beyond && !url) throw Error('Use a D&D Beyond character link or a numeric character ID.');
   e.beyond = url;
+  if (before.beyond!==url) delete e.beyondPortrait;
   if (v.linkState) {
     const link=linkFrom(v);
     if (link) e.beyondSync=link;
     else delete e.beyondSync;
+    if (link && v.linkPortrait) e.beyondPortrait=v.linkPortrait;
   }
   if ('vital.hp' in v) writeVitals(e,vitalsFrom(v));
   if (v.detailFields) e.details=detailsFrom(v);
   if ('attackFields' in v) e.attacks = attacksFrom(v);
+  if (v.detailFields && 'attackFields' in v) reconcileLinks(before,e);
   if ('spells' in v) e.playbook = playbookFrom(v);
   for (const k of ['knownLanguages', 'originStory']) if (k in v) e[k] = v[k];
   if (v.face != null && v.face !== '') e.face = +v.face;
@@ -265,6 +270,7 @@ export function saveSheet(e, v) {
     if (v[key]) e[key] = +v[key];
     else delete e[key];
   }
+  refreshBonuses(e);
 }
 const mod = (value) => (value == null ? '—' : (value >= 0 ? '+' : '') + value);
 export function sheetSummary(e, actor) {

@@ -1,20 +1,22 @@
 ## Lorekeep for Windows x64
 
-### Play from the sheet
+### Custom attacks, dark mode and live character sheets
 
-Open a character under **Characters** as a DM or **Character** as a player. Abilities and HP are across the top. Saves, skills, attacks, spells, equipment and notes are together on the sheet. Use **Pop out** to resize the sheet or move it to a second monitor while keeping your map open.
+Open **Characters** as a DM or **Character** as a player. The next Beyond refresh picks up renamed weapons, custom spell attacks and the character portrait. You can also choose **Sync now**. Save-only spells stay under **Spells** unless you put them in **Attacks**. Actions from unavailable class features no longer appear on the sheet.
 
-Enter an amount and select **Heal** or **Damage**. You can also type directly in **Current** and **Temp**. Visible combat HP stays in sync. In **Actions** or **Spells**, select an empty slot to spend one or a filled slot to restore one. Limited uses and inspiration are clickable too.
+Use **Actions → Manage custom** to add weapons, items, spells and actions. Click an entry's name to edit it. Choose **Show in Attacks**, set the bonus directly or calculate it from an ability, and add damage, range and notes. A weapon stays linked to its inventory entry. Changes appear in the player's and DMs' open sheets and stay in Lorekeep.
 
-Rests apply to one character. Enter your own Hit Dice healing on a short rest. A long rest restores HP and spell slots. Track Hit Dice and class-specific recovery separately.
+Click an underlined dice roll in notes to roll conditional damage separately. Click the moon to switch to dark mode. Click your portrait to choose a picture from your PC or switch back to the default. Your chosen picture survives automatic sync. **Pop out** keeps your sheet on a second monitor.
+
+Choose **Cast** beside a spell to spend a slot. Use the boxes on an action to track limited uses. Actions with a short or long rest recovery rule reset on the appropriate rest.
 
 **Import character** is still near the top of the sidebar and under **Character** for players. Use **Link Beyond** for an existing hero, or **Extras → Refresh from PDF** for a private sheet. Changes stay in Lorekeep and never write back to D&D Beyond.
 
 AI starts off. To use the optional assistant, check your Codex sign-in and enable it under **Settings → AI features** on the host. The rest of Lorekeep works without it.
 
-Download **Lorekeep-0.1.5-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
+Download **Lorekeep-0.1.6-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
 
-For the portable version, extract **Lorekeep-0.1.5-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
+For the portable version, extract **Lorekeep-0.1.6-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
 
 ### Automatic updates
 

@@ -12,6 +12,8 @@ export function beyondFields(e) {
     <div class="beyond-input">${input('beyond','Sheet link or character ID',e.beyond,'autocomplete="off" maxlength="500" placeholder="Paste your character link…"')}
       <button type="button" data-load-beyond>${icon('RefreshCw',15)}${active?'Sync now':'Load sheet'}</button></div>
     <input type="hidden" name="linkState" value="${h(JSON.stringify(active||null))}">
+    <input type="hidden" name="linkPortrait">
+    <div class="row" data-beyond-avatar hidden><img alt="D&D Beyond portrait" width="48" height="48" style="border-radius:50%;object-fit:cover"><small>Beyond portrait · A picture you choose on the sheet takes priority.</small></div>
     <div class="stack" data-sync-options ${active?'':'hidden'}>
       ${check('autoBeyond','Sync from Beyond every 2 minutes',!active?.paused)}
       <small>Changes you make here stay in Lorekeep and take priority. ${active ? 'Clear the link to disconnect.' : ''}</small>
@@ -116,6 +118,11 @@ export function bindBeyond(form,request,mode='') {
       {replace,inCombat:!form.querySelector('[data-sheet-vitals]')});
     if (source.beyondSync?.id===response.id) next.beyondSync.paused=!form.elements.autoBeyond.checked;
     populate(form,next);
+    const picture=response.sheet.beyondPortrait || '';
+    form.elements.linkPortrait.value=picture;
+    const preview=section.querySelector('[data-beyond-avatar]');
+    preview.hidden=!picture;
+    if (picture) preview.querySelector('img').src=picture;
     latest=response;
     reset.hidden=kept.length===0;
     refresh();

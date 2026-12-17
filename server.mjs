@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { check, checkRevision, InputError, isObject, openStore } from './lib/state.mjs';
 import { applyChanges } from './public/changes.mjs';
 import { MAX_REQUEST_BYTES } from './lib/assets.mjs';
+import { portraitBodyLimit } from './lib/portraits.mjs';
+import { sheetEvents } from './lib/sheet-events.mjs';
 import { createHosting } from './lib/hosting.mjs';
 import { playSheet, sheetWindow } from './lib/hero-actions.mjs';
 import { assistantAccess, createAssistant } from './lib/assistant.mjs';
@@ -116,7 +118,8 @@ export async function createCampaignServer(store, directory = PUBLIC, assistant 
   const guestPort=options.guestPort??Number(process.env.LOREKEEP_GUEST_PORT||4174);
   check(Number.isInteger(guestPort)&&guestPort>=0&&guestPort<=65535,'Invalid guest port.');
   const beyond=createBeyondService(store,()=>room.changed(),options.beyond);
-  const room=createHosting(store,root,{body,method,serveFile,json,headers,beyond},guestPort,options.quickTunnel);
+  const events=sheetEvents(store);
+  const room=createHosting(store,root,{body,method,serveFile,json,headers,beyond,events},guestPort,options.quickTunnel);
   const server = createServer(async (req, res) => {
     headers(res);
     try {
@@ -141,10 +144,15 @@ export async function createCampaignServer(store, directory = PUBLIC, assistant 
         if (!res.destroyed) return json(res,200,result);
         return;
       }
-      if (path === '/api/sheet/play' || path === '/api/sheet/window') {
+      if (path==='/api/sheet/events') {
+        method(req,res,['GET']);
+        return events.connect(res,null,req.headers['x-lorekeep-wait']==='1');
+      }
+      if (path === '/api/sheet/play' || path === '/api/sheet/window' || path === '/api/sheet/portrait') {
         method(req, res, ['POST']);
         check(req.headers.origin === 'http://' + req.headers.host, 'Use the host window to access this sheet.', 403);
-        const command = await body(req, 4096);
+        const command = await body(req, path==='/api/sheet/portrait'?portraitBodyLimit:24576);
+        if (path==='/api/sheet/portrait') check(command?.action==='portrait','Choose a portrait.');
         const state = store.read();
         if (path === '/api/sheet/window') return json(res, 200, sheetWindow(state, command));
         const result = playSheet(store, state, command);
@@ -274,6 +282,7 @@ export async function createCampaignServer(store, directory = PUBLIC, assistant 
   const close = server.close.bind(server);
   server.once('listening',beyond.start);
   server.close = callback => {
+    events.close();
     beyond.close();
     room.stop();
     ai.close();
