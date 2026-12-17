@@ -4,7 +4,7 @@ A local workspace for preparing and running tabletop campaigns on Windows. The g
 
 ## Windows desktop
 
-[Download Lorekeep for Windows x64](https://github.com/Lukeice12/Lorekeep/releases/latest). Install the MSI and open **Lorekeep** from Start, or extract the ZIP and run **Lorekeep.exe**. Press **F11** for full screen. Players can keep using their invite links in a browser.
+[Download Lorekeep for Windows x64](https://github.com/Lukeice12/Lorekeep/releases/latest). The MSI adds **Lorekeep** to your desktop and Start menu. For the portable version, extract the ZIP and run **Lorekeep.exe**. Press **F11** for full screen. Players can keep using their invite links in a browser.
 
 To keep using an existing library, close the browser host and choose **Manage campaigns → Local data → Use existing library** in the campaign menu. Select `data\campaigns.sqlite` and reopen Lorekeep. [Installation notes](desktop/RELEASE.md) cover data locations and requirements. [Build instructions](desktop/README.md) cover creating the Windows packages from source.
 

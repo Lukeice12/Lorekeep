@@ -46,6 +46,10 @@ writeFileSync(source,`<?xml version="1.0" encoding="UTF-8"?>
       <Directory Id="LocalAppDataFolder"><Directory Id="Programs" Name="Programs">
         <Directory Id="INSTALLFOLDER" Name="Lorekeep">
           ${tree}
+          <Component Id="DesktopLink" Guid="81E4D7B3-2E1E-49DA-B9D2-527B2CAFA607" Win64="yes">
+            <Shortcut Id="LaunchLorekeepDesktop" Directory="DesktopFolder" Name="Lorekeep" Description="Open Lorekeep" Target="[INSTALLFOLDER]Lorekeep.exe" WorkingDirectory="INSTALLFOLDER" Icon="Lorekeep.exe" />
+            <RegistryValue Root="HKCU" Key="Software\\Lorekeep" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes"/>
+          </Component>
           <Component Id="StartLink" Guid="4E60916F-139E-4102-91BB-EF1B52C82B26" Win64="yes">
             <Shortcut Id="LaunchLorekeep" Directory="ProgramMenuFolder" Name="Lorekeep" Target="[INSTALLFOLDER]Lorekeep.exe" WorkingDirectory="INSTALLFOLDER" Icon="Lorekeep.exe" />
             <RegistryValue Root="HKCU" Key="Software\\Lorekeep" Name="Installed" Type="string" Value="${version}" KeyPath="yes"/>
@@ -55,8 +59,10 @@ writeFileSync(source,`<?xml version="1.0" encoding="UTF-8"?>
         </Directory>
       </Directory></Directory>
       <Directory Id="ProgramMenuFolder" />
+      <Directory Id="DesktopFolder" />
     </Directory>
     <Feature Id="Application" Title="Lorekeep" Level="1"><ComponentRef Id="StartLink"/>
+      <ComponentRef Id="DesktopLink"/>
       ${[...tree.matchAll(/<Component Id="(C\w+)"/g)].map(m=>'<ComponentRef Id="'+m[1]+'"/>').join('\n')}
     </Feature>
   </Product>
