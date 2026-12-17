@@ -128,8 +128,11 @@ async function ship(retry) {
   writeFileSync(stamp,commit);
   await assertPrivateOrigin();
   git('push','origin',commit+':refs/heads/main');
-  node('desktop/publish.mjs');
-  const receipt={commit,version:current,release:'https://github.com/Lukeice12/Lorekeep/releases/tag/v'+current};
+  node('desktop/publish.mjs',...(retry?['--resume']:[]));
+  const receipt={commit,version:current,
+    release:'https://github.com/Lukeice12/Lorekeep/releases/tag/v'+current,
+    downloads:'https://github.com/Lukeice12/Lorekeep-Downloads/releases/tag/v'+current,
+    installer:'https://github.com/Lukeice12/Lorekeep-Downloads/releases/latest/download/Lorekeep-Setup-x64.msi'};
   writeFileSync(join(root,'dist','published.json'),JSON.stringify(receipt,null,2)+'\n');
 }
 async function main(mode) {

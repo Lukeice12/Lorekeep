@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-test('Windows updater validates signed releases and cached installers offline', {
+test('Windows updater checks anonymous public releases and validates signed and cached installers offline', {
   skip: process.platform !== 'win32'
 }, t => {
   const root = mkdtempSync(join(tmpdir(), 'lorekeep-update-test-'));
@@ -28,7 +28,7 @@ test('Windows updater validates signed releases and cached installers offline', 
   write('valid.sig', signature('1.2.3'));
   write('wrong-version.sig', signature('1.2.2'));
 
-  const name = 'Lorekeep-1.2.3-win-x64.msi';
+  const name = 'Lorekeep-Setup-x64.msi';
   const release = { tag_name: 'v1.2.3', draft: false, prerelease: false, assets: [
     { id: 11, state: 'uploaded', name, size: installer.length, digest: 'sha256:' + hash },
     { id: 12, state: 'uploaded', name: name + '.sig', size: 384 }

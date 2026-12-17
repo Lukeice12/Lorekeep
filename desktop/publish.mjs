@@ -7,6 +7,10 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const owner = 'Lukeice12', slug = owner + '/Lorekeep', repoPath = '/repos/' + slug;
+const downloadSlug = owner + '/Lorekeep-Downloads', downloadPath = '/repos/' + downloadSlug;
+// The only public commit contains the download README. No private Git refs are copied.
+const downloadRepoId = 1501297009;
+const downloadCommit = '021888a3f6b9f02596e5f5b9941b4a3569e7e43c';
 const gitHome = 'C:\\Program Files\\Git';
 
 function check(ok, message) {
@@ -93,14 +97,45 @@ function github() {
   };
 }
 
-// An automatic source push must pass the same privacy check as an upload.
+async function verifyRepository(request, me, downloads) {
+  check(me.login === owner && Number.isSafeInteger(me.id), 'Unexpected GitHub account.');
+  const repo = await request(downloads ? downloadPath : repoPath);
+  const target = downloads ? downloadSlug : slug;
+  const visibility = downloads ? 'public' : 'private';
+  check(repo.full_name === target && repo.owner.id === me.id && repo.private === !downloads &&
+    repo.visibility === visibility && repo.default_branch === 'main' && repo.permissions?.push &&
+    (!downloads || repo.id === downloadRepoId), 'Expected the ' + visibility + ' ' + target + ' repository with push permission.');
+  if (downloads) {
+    const main = await request(downloadPath + '/git/ref/heads/main');
+    check(main.object.type === 'commit' && main.object.sha === downloadCommit,
+      'The public download page changed. Review the public tree before updating its pinned commit.');
+  }
+}
+
+// Check both destinations before pushing anything. Only the private origin receives source.
 export async function assertPrivateOrigin() {
   const request = github();
   const me = await request('/user');
-  const repo = await request(repoPath);
-  check(me.login === owner && repo.owner.id === me.id && repo.full_name === slug &&
-    repo.private === true && repo.visibility === 'private' && repo.default_branch === 'main' && repo.permissions?.push,
-    'Automatic publishing requires the private ' + slug + ' repository.');
+  await verifyRepository(request, me, false);
+  await verifyRepository(request, me, true);
+}
+
+function publicRelease({version, assets}) {
+  check(/^\d+\.\d+\.\d+$/.test(version) && assets.length === 4, 'Unexpected public release input.');
+  const prefix = 'Lorekeep-' + version;
+  const rename = (suffix, name) => {
+    const original = assets.find(a => a.name === prefix + suffix);
+    check(original && Buffer.isBuffer(original.bytes) && original.bytes.length &&
+      createHash('sha256').update(original.bytes).digest('hex') === original.sha, 'Invalid public asset ' + name + '.');
+    return { name, bytes: original.bytes, sha: original.sha };
+  };
+  const msi = rename('-win-x64.msi', 'Lorekeep-Setup-x64.msi');
+  const sig = rename('-win-x64.msi.sig', msi.name + '.sig');
+  const zip = rename('-win-x64.zip', 'Lorekeep-win-x64.zip');
+  check(assets.some(a => a.name === prefix + '-SHA256.txt'), 'Unexpected public release input.');
+  const bytes = Buffer.from([msi, zip].map(a => a.sha + '  ' + a.name + '\n').join(''));
+  const sums = { name: 'Lorekeep-SHA256.txt', bytes, sha: createHash('sha256').update(bytes).digest('hex') };
+  return {version, assets: [msi, sig, zip, sums]};
 }
 
 function verifyAsset(remote, local) {
@@ -110,28 +145,47 @@ function verifyAsset(remote, local) {
 }
 
 // The request function is supplied by the CLI or an offline release test.
-export async function publishDraft({ version, assets }, commit, notes, request) {
+export function publishDraft(release, commit, notes, request, resume = false) {
+  return publishTarget(release, commit, notes, request, false, resume);
+}
+
+// This entry point accepts no target, commit, file path or release text from the private checkout.
+export function publishDownloads(release, request, resume = false) {
+  const files = publicRelease(release);
+  const link = 'https://github.com/' + downloadSlug + '/releases/download/v' + files.version + '/';
+  const notes = [
+    '## Lorekeep for Windows 10 and 11 (x64)',
+    '[**Download the Windows installer**](' + link + files.assets[0].name + ') · [Portable ZIP](' + link + files.assets[2].name + ')',
+    'Close Lorekeep before upgrading. The installed app checks for signed updates with no GitHub login. To update a portable copy, download and extract the ZIP.',
+    ...(files.version === '0.1.10' ? ['### In this release',
+      'Share the installer from **Settings → App updates → Copy download link**. Open a linked character’s **Background** tab to see their origin, training, traits and backstory. Choose **Sync now** to refresh an older import.'] : []),
+    '[Installation and joining a game](https://github.com/' + downloadSlug + '#readme) · [SHA-256 checksums](' + link + files.assets[3].name + ')',
+    'The .msi.sig file is for the in-app updater. Windows may show **Unknown publisher** because the installer has no Authenticode certificate.',
+  ].join('\n\n');
+  return publishTarget(files, downloadCommit, notes, request, true, resume);
+}
+
+async function publishTarget({ version, assets }, commit, notes, request, downloads, resume) {
   const tag = 'v' + version, title = 'Lorekeep ' + version + ' for Windows';
   const me = await request('/user');
-  check(me.login.toLowerCase() === owner.toLowerCase() && Number.isSafeInteger(me.id), 'Unexpected GitHub account.');
+  const base = downloads ? downloadPath : repoPath;
   async function checkTarget(published = false) {
-    const repo = await request(repoPath);
-    check(repo.full_name.toLowerCase() === slug.toLowerCase() && repo.owner.id === me.id && repo.private === true &&
-      repo.visibility === 'private' && repo.default_branch === 'main' && repo.permissions?.push,
-      'Expected the private ' + slug + ' repository with push permission.');
-    const main = await request(repoPath + '/git/ref/heads/main');
-    check(main.object.type === 'commit' && main.object.sha === commit, 'Push local main before publishing.');
+    await verifyRepository(request, me, downloads);
+    if (!downloads) {
+      const main = await request(base + '/git/ref/heads/main');
+      check(main.object.type === 'commit' && main.object.sha === commit, 'Push local main before publishing.');
+    }
     // GitHub ignores target_commitish if a tag already exists.
-    const ref = await request(repoPath + '/git/ref/tags/' + tag, 'GET', undefined, !published);
+    const ref = await request(base + '/git/ref/tags/' + tag, 'GET', undefined, !published);
     check((!published && !ref) || (ref?.object.type === 'commit' && ref.object.sha === commit), 'Unexpected target for ' + tag + '.');
   }
   await checkTarget();
-  const releases = repoPath + '/releases';
+  const releases = base + '/releases';
   let release;
   for (let page = 1; ; page++) {
     const items = await request(releases + '?per_page=100&page=' + page);
     for (const item of items.filter(r => r.tag_name === tag)) {
-      check(!release && item.draft, 'A release already exists for ' + tag + '.');
+      check(!release && (item.draft || resume), 'A release already exists for ' + tag + '.');
       release = item;
     }
     if (items.length < 100) break;
@@ -157,6 +211,17 @@ export async function publishDraft({ version, assets }, commit, notes, request) 
     if (complete) check(names.size === assets.length, 'Incomplete GitHub release.');
     return names;
   }
+  async function verifyPublished() {
+    verifyRelease(await request(releases + '/tags/' + tag), false, true);
+    await checkTarget(true);
+    if (downloads) verifyRelease(await request(releases + '/latest'), false, true);
+  }
+  // An interrupted second upload may have left the first release live.
+  // Never modify an existing release or accept different bytes on retry.
+  if (resume && release.draft === false) {
+    verifyRelease(release, false, true);
+    return verifyPublished();
+  }
   const uploaded = verifyRelease(release, true, false);
   for (const asset of assets) {
     if (uploaded.has(asset.name)) continue;
@@ -165,22 +230,28 @@ export async function publishDraft({ version, assets }, commit, notes, request) 
   }
   await checkTarget();
   verifyRelease(await request(path), true, true);
-  await request(path, 'PATCH', { draft: false });
-  verifyRelease(await request(releases + '/tags/' + tag), false, true);
-  await checkTarget(true);
+  await request(path, 'PATCH', downloads ? {draft: false, make_latest: 'true'} : {draft: false});
+  await verifyPublished();
 }
 
 async function main(args) {
-  check(!args.length || (args.length === 1 && args[0] === '--verify-only'), 'Usage: node desktop/publish.mjs [--verify-only]');
+  check(!args.length || (args.length === 1 && ['--verify-only', '--resume'].includes(args[0])),
+    'Usage: node desktop/publish.mjs [--verify-only | --resume]');
   const release = verifyLocalRelease();
+  publicRelease(release);
   console.log('Verified MSI signature and package checksums for Lorekeep ' + release.version + '.');
-  if (args.length) return;
+  if (args[0] === '--verify-only') return;
+  const resume = args[0] === '--resume';
   check(process.platform === 'win32', 'Publish from the Windows signing machine.');
   const commit = localCommit();
   const notes = readFileSync(join(root, 'desktop/RELEASE.md'), 'utf8');
   check(notes.includes(release.assets[0].name) && notes.includes(release.assets[2].name), 'Update desktop/RELEASE.md first.');
-  await publishDraft(release, commit, notes, github());
+  const request = github();
+  await verifyRepository(request, await request('/user'), true);
+  await publishDraft(release, commit, notes, request, resume);
   console.log('Published and verified https://github.com/' + slug + '/releases/tag/v' + release.version);
+  await publishDownloads(release, request, resume);
+  console.log('Published and verified https://github.com/' + downloadSlug + '/releases/tag/v' + release.version);
 }
 
 if (import.meta.main) main(process.argv.slice(2)).catch(error => {

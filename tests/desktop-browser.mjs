@@ -211,8 +211,26 @@ try{
   await updates.getByText(/Portable version.*\.msi/).waitFor();
   const version=JSON.parse(readFileSync(new URL('../desktop/package.json',import.meta.url),'utf8')).version;
   assert.equal(await updates.locator('[data-version]').textContent(),'Lorekeep '+version);
-  assert.equal(await updates.locator('button,input').count(),0);
+  assert.equal(await updates.locator('[data-update-controls] button,[data-update-controls] input').count(),0);
   console.log('PASS Portable update status shows the running version and installer guidance without update controls');
+  const share=updates.getByRole('button',{name:'Copy download link'});
+  const link='https://github.com/Lukeice12/Lorekeep-Downloads';
+  // Keep the user's clipboard intact and exercise the manual fallback too.
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+    writeText:async text=>{window.copiedDownload=text;},
+  }}));
+  try {
+    await share.click();
+    assert.equal(await page.evaluate(()=>window.copiedDownload),link);
+    await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('denied');};});
+    await share.click();
+    const manual=page.locator('dialog[open] [name=downloadPage]');
+    assert.equal(await manual.inputValue(),link);
+    assert.equal(await manual.isEditable(),false);
+    await page.keyboard.press('Escape');
+    await manual.waitFor({state:'hidden'});
+  } finally {await page.evaluate(()=>{delete navigator.clipboard;delete window.copiedDownload;});}
+  console.log('PASS Sharing copies only the public download page and works without clipboard permission');
   await page.locator('[data-do=backup]').click();
   await page.locator('dialog[open]').getByText('Backup saved').waitFor();
   assert(readdirSync(join(folder,'data','backups')).some(s=>s.endsWith('.json')));

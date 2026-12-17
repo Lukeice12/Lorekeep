@@ -1,5 +1,9 @@
 ## Lorekeep for Windows x64
 
+### Share Lorekeep with your group
+
+Send friends the [public download page](https://github.com/Lukeice12/Lorekeep-Downloads) or use **Settings → App updates → Copy download link**. Anyone can get the Windows installer and portable ZIP without signing in. The download includes starter content. Access to your table requires a separate invite.
+
 ### See your imported background
 
 Click the background beside your class to see the chosen ability increases, skills, tools and origin feat or feature. Click the origin name for more details. Use **Characteristics**, **Appearance** and **Backstory** to jump to personal details. Backstory edits appear under **Notes** too.
@@ -40,9 +44,9 @@ Choose **Cast** beside a spell to spend a slot. Use the boxes on an action to tr
 
 AI starts off. To use the optional assistant, check your Codex sign-in and enable it under **Settings → AI features** on the host. The rest of Lorekeep works without it.
 
-Download **Lorekeep-0.1.9-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
+Download **Lorekeep-0.1.10-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
 
-For the portable version, extract **Lorekeep-0.1.9-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
+For the portable version, extract **Lorekeep-0.1.10-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
 
 ### Automatic updates
 
@@ -50,7 +54,7 @@ The installed app checks for stable releases on startup and every four hours. It
 
 Go to **Settings → App updates** to see your version, check now or turn automatic updates off. Offline play still works when GitHub is unavailable.
 
-This repository is private. Lorekeep tries your existing Git for Windows sign-in without opening a prompt. If you see **Connect GitHub**, use a [fine-grained token](https://github.com/settings/personal-access-tokens/new) limited to this repository with **Contents** set to **Read-only**. Your GitHub account must have repository access. Enter it only in the native Lorekeep window. Windows encrypts it for this account. Save an empty value under **Manage GitHub access** to remove it. Players using invite links don't need GitHub.
+The installed app now checks signed public releases without a GitHub login. If an earlier version asks you to connect GitHub, close Lorekeep and run the [latest installer](https://github.com/Lukeice12/Lorekeep-Downloads/releases/latest/download/Lorekeep-Setup-x64.msi) once. If Lorekeep saved an old token, **Remove old GitHub token** lets you remove that local copy.
 
 - Windows 10 or 11 x64 with .NET Framework 4.8 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) is required. Lorekeep offers the Microsoft download page if the runtime is missing.
 - The updater verifies the attached **.msi.sig** automatically. The installer has no Windows Authenticode certificate, so Windows may show an unknown publisher warning on manual installation. You can compare the download's SHA-256 with the attached checksum file using `Get-FileHash` in PowerShell.

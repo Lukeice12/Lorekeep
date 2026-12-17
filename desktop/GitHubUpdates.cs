@@ -1,78 +1,22 @@
 using System;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-internal sealed class UpdateAccessException : Exception {}
+internal sealed class UpdateLimitException : Exception {}
 
-internal static class GitHubAccess {
-    private static readonly string Token = Path.Combine(UpdatePackage.DirectoryPath, "github.dpapi");
-    internal static bool HasSavedToken { get { return File.Exists(Token); } }
-    private static readonly byte[] Purpose = Encoding.UTF8.GetBytes("Lukeice12/Lorekeep releases");
-
-    internal static void Set(string input) {
-        if (input.Length == 0) { File.Delete(Token); return; }
-        if (input.Length > 512 || input.Any(c => c <= 32 || c >= 127)) throw new UpdateAccessException();
-        Directory.CreateDirectory(UpdatePackage.DirectoryPath);
-        var bytes = Encoding.UTF8.GetBytes(input);
-        try { File.WriteAllBytes(Token, ProtectedData.Protect(bytes, Purpose, DataProtectionScope.CurrentUser)); }
-        finally { Array.Clear(bytes, 0, bytes.Length); }
-    }
-
-    internal static string Read() {
-        if (HasSavedToken) {
-            try {
-                if (new FileInfo(Token).Length > 4096) throw new UpdateAccessException();
-                var bytes = ProtectedData.Unprotect(File.ReadAllBytes(Token), Purpose, DataProtectionScope.CurrentUser);
-                try { return Encoding.UTF8.GetString(bytes); }
-                finally { Array.Clear(bytes, 0, bytes.Length); }
-            } catch (CryptographicException) { throw new UpdateAccessException(); }
-        }
-        // Only use the installed Git for Windows helper. Never run a
-        // credential helper specified by a checkout, the shell or PATH.
-        string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Git");
-        string helper = Path.Combine(root, "mingw64", "bin", "git-credential-manager.exe");
-        if (!File.Exists(helper)) throw new UpdateAccessException();
-        var psi = new ProcessStartInfo(helper, "get") {
-            WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
-        };
-        psi.EnvironmentVariables.Clear();
-        foreach (var name in new [] { "APPDATA","LOCALAPPDATA","USERPROFILE","TEMP","TMP","SystemRoot","ProgramData" })
-            psi.EnvironmentVariables[name] = Environment.GetEnvironmentVariable(name);
-        psi.EnvironmentVariables["PATH"] = Path.Combine(root, "cmd") + ";" + Environment.SystemDirectory;
-        psi.EnvironmentVariables["GIT_CONFIG_NOSYSTEM"] = "1";
-        psi.EnvironmentVariables["GIT_CONFIG_GLOBAL"] = "NUL";
-        psi.EnvironmentVariables["GCM_INTERACTIVE"] = "0";
-        psi.EnvironmentVariables["GIT_TERMINAL_PROMPT"] = "0";
-        using (var proc = Process.Start(psi)) {
-            proc.BeginErrorReadLine();
-            var output = proc.StandardOutput.ReadToEndAsync();
-            proc.StandardInput.Write("protocol=https\nhost=github.com\n\n");
-            proc.StandardInput.Close();
-            if (!proc.WaitForExit(15000)) { proc.Kill(); throw new UpdateAccessException(); }
-            if (proc.ExitCode == 0) {
-                foreach (string line in output.GetAwaiter().GetResult().Split('\n'))
-                    if (line.StartsWith("password=", StringComparison.Ordinal) && line.Trim().Length > 9)
-                        return line.Substring(9).Trim();
-            }
-        }
-        throw new UpdateAccessException();
-    }
-}
-
+// Public releases only. The client never reads a GitHub token or invokes Git.
+// The embedded signing key, version and digest authenticate the installer.
 internal sealed class GitHubUpdates : IDisposable {
-    private const string Root = "https://api.github.com/repos/Lukeice12/Lorekeep/releases/";
+    private const string Root = "https://api.github.com/repos/Lukeice12/Lorekeep-Downloads/releases/";
+    private const string Installer = "Lorekeep-Setup-x64.msi";
     private readonly HttpClient client;
     [DataContract] internal sealed class Asset {
         [DataMember(IsRequired=true)] public string name { get; set; }
@@ -96,22 +40,20 @@ internal sealed class GitHubUpdates : IDisposable {
     }
     public void Dispose() { client.Dispose(); }
 
-    private async Task<HttpResponseMessage> Get(string path, string token, bool asset, CancellationToken cancel) {
+    private async Task<HttpResponseMessage> Get(string path, bool asset, CancellationToken cancel) {
         using (var request = new HttpRequestMessage(HttpMethod.Get, Root + path)) {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             request.Headers.Accept.ParseAdd(asset ? "application/octet-stream" : "application/vnd.github+json");
             var result = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel);
             if (result.StatusCode == HttpStatusCode.OK) return result;
             using (result) {
-                if (result.StatusCode == HttpStatusCode.Unauthorized || result.StatusCode == HttpStatusCode.NotFound ||
-                    result.StatusCode == HttpStatusCode.Forbidden) throw new UpdateAccessException();
+                if ((int)result.StatusCode == 429 || result.StatusCode == HttpStatusCode.Forbidden)
+                    throw new UpdateLimitException();
                 var to = result.Headers.Location;
                 if (!asset || result.StatusCode != HttpStatusCode.Found || to == null || !to.IsAbsoluteUri ||
                     to.Scheme != "https" || !to.IsDefaultPort || to.UserInfo.Length != 0 ||
                     (to.Host != "release-assets.githubusercontent.com" && to.Host != "objects.githubusercontent.com"))
                     throw new InvalidDataException("Unexpected release response.");
                 // Use a clean request for the signed, short-lived storage URL.
-                // The GitHub credential is only ever attached to api.github.com.
                 var download = await client.GetAsync(to, HttpCompletionOption.ResponseHeadersRead, cancel);
                 if (download.StatusCode == HttpStatusCode.OK) return download;
                 download.Dispose();
@@ -120,10 +62,10 @@ internal sealed class GitHubUpdates : IDisposable {
         }
     }
 
-    private async Task Copy(string token, Asset asset, Stream output, Action<int> progress, CancellationToken cancel) {
+    private async Task Copy(Asset asset, Stream output, Action<int> progress, CancellationToken cancel) {
         long limit = asset == null ? 1024 * 1024 : asset.size;
         string path = asset == null ? "latest" : "assets/" + asset.id.ToString(CultureInfo.InvariantCulture);
-        using (var reply = await Get(path, token, asset != null, cancel))
+        using (var reply = await Get(path, asset != null, cancel))
         using (cancel.Register(reply.Dispose))
         using (var body = await reply.Content.ReadAsStreamAsync()) {
             if (reply.Content.Headers.ContentLength > limit) throw new InvalidDataException();
@@ -142,32 +84,31 @@ internal sealed class GitHubUpdates : IDisposable {
     }
 
     private static Asset Find(Release release, string name) {
-        var item = release.assets.SingleOrDefault(a => a.name == name);
+        var item = release.assets.SingleOrDefault(a => a != null && a.name == name);
         if (item == null || item.id <= 0 || item.state != "uploaded" || item.size < 1 || item.size > UpdatePackage.MaxBytes)
             throw new InvalidDataException("Missing release asset.");
         return item;
     }
 
-    internal async Task<Version> Check(string token, Version current, string folder, Action<Version,int> progress, CancellationToken cancel) {
-        if (String.IsNullOrWhiteSpace(token)) throw new UpdateAccessException();
+    internal async Task<Version> Check(Version current, string folder, Action<Version,int> progress, CancellationToken cancel) {
         Release release;
         using (var memory = new MemoryStream()) {
-            await Copy(token, null, memory, null, cancel);
+            await Copy(null, memory, null, cancel);
             memory.Position = 0;
             release = (Release)new DataContractJsonSerializer(typeof(Release)).ReadObject(memory);
         }
-        if (release.draft || release.prerelease || release.tag_name == null || !release.tag_name.StartsWith("v", StringComparison.Ordinal))
+        if (release == null || release.assets == null || release.draft || release.prerelease || release.tag_name == null || !release.tag_name.StartsWith("v", StringComparison.Ordinal))
             throw new InvalidDataException();
         var next = UpdatePackage.Parse(release.tag_name.Substring(1));
         if (next <= current) return null;
         var name = UpdatePackage.Name(next);
-        var installer = Find(release, name);
-        var signature = Find(release, name + ".sig");
+        var installer = Find(release, Installer);
+        var signature = Find(release, Installer + ".sig");
         if (installer.digest == null || !installer.digest.StartsWith("sha256:", StringComparison.Ordinal) ||
             signature.size != UpdatePackage.SignatureBytes) throw new InvalidDataException();
         byte[] sig;
         using (var memory = new MemoryStream()) {
-            await Copy(token, signature, memory, null, cancel);
+            await Copy(signature, memory, null, cancel);
             sig = memory.ToArray();
         }
         UpdatePackage.VerifySignature(next, installer.size, installer.digest.Substring(7), sig);
@@ -187,7 +128,7 @@ internal sealed class GitHubUpdates : IDisposable {
         try {
             progress(next, 0);
             using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, true)) {
-                await Copy(token, installer, file, value => progress(next, value), cancel);
+                await Copy(installer, file, value => progress(next, value), cancel);
                 await file.FlushAsync(cancel);
                 UpdatePackage.VerifyFile(file, next, sig);
             }

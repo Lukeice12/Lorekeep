@@ -9,9 +9,8 @@ using System.Threading.Tasks;
 
 // The Node test runs this executable in a fresh directory with synthetic fixtures.
 internal static class UpdateClientTest {
-    private const string Api = "https://api.github.com/repos/Lukeice12/Lorekeep/releases/";
+    private const string Api = "https://api.github.com/repos/Lukeice12/Lorekeep-Downloads/releases/";
     private const string Storage = "https://release-assets.githubusercontent.com/download?ticket=temporary";
-    private const string Token = "offline-test-token";
     private const string Name = "Lorekeep-1.2.3-win-x64.msi";
     private static readonly Version Next = new Version("1.2.3");
     private static readonly Version Current = new Version("1.2.2");
@@ -37,15 +36,12 @@ internal static class UpdateClientTest {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel) {
             Calls++;
             Assert(request.Method == HttpMethod.Get, "Expected GET");
+            Assert(request.Headers.Authorization == null && !request.Headers.Contains("Cookie"), "Public checks must be anonymous");
             string url = request.RequestUri.AbsoluteUri;
             if (url == Storage) {
-                Assert(request.Headers.Authorization == null && !request.ToString().Contains(Token),
-                    "GitHub token exposed to asset storage");
                 return Bytes(Payload);
             }
             Assert(url.StartsWith(Api, StringComparison.Ordinal), "Unexpected destination " + url);
-            Assert(request.Headers.Authorization != null && request.Headers.Authorization.ToString() == "Bearer " + Token,
-                "Missing API authorization");
             if (url == Api + "latest") {
                 if (Status != HttpStatusCode.OK) return Task.FromResult(new HttpResponseMessage(Status));
                 return Bytes(File.ReadAllBytes(Metadata));
@@ -66,7 +62,7 @@ internal static class UpdateClientTest {
         internal Version Check(string folder, Version current, Action<Version, int> progress = null,
             CancellationToken cancel = default(CancellationToken)) {
             using (var updates = new GitHubUpdates(this)) {
-                return updates.Check(Token, current, folder, progress ?? delegate {}, cancel)
+                return updates.Check(current, folder, progress ?? delegate {}, cancel)
                     .GetAwaiter().GetResult();
             }
         }
@@ -121,8 +117,10 @@ internal static class UpdateClientTest {
             Assert(github.Check("unchanged", installed) == null && github.Calls == 1, "Attempted downgrade or reinstall");
             Assert(!Directory.Exists("unchanged"), "Staged an unnecessary update");
         }
-        foreach (var status in new [] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden, HttpStatusCode.NotFound })
-            RejectRelease<UpdateAccessException>(new GitHub { Status = status }, 1);
+        foreach (var status in new [] { HttpStatusCode.Unauthorized, HttpStatusCode.NotFound })
+            RejectRelease<InvalidDataException>(new GitHub { Status = status }, 1);
+        foreach (var status in new [] { HttpStatusCode.Forbidden, (HttpStatusCode)429 })
+            RejectRelease<UpdateLimitException>(new GitHub { Status = status }, 1);
         RejectRelease<InvalidDataException>(new GitHub { Metadata = "unsigned.json" }, 1);
         RejectRelease<CryptographicException>(new GitHub { Signature = "wrong-version.sig" }, 2);
         foreach (var redirect in new [] {

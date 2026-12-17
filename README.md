@@ -4,9 +4,9 @@ A local workspace for preparing and running tabletop campaigns on Windows. The g
 
 ## Windows desktop
 
-[Download Lorekeep for Windows x64](https://github.com/Lukeice12/Lorekeep/releases/latest). The MSI adds **Lorekeep** to your desktop and Start menu. For the portable version, extract the ZIP and run **Lorekeep.exe**. Press **F11** for full screen. Players can keep using their invite links in a browser.
+[Download Lorekeep for Windows x64](https://github.com/Lukeice12/Lorekeep-Downloads/releases/latest/download/Lorekeep-Setup-x64.msi) or [share the public download page](https://github.com/Lukeice12/Lorekeep-Downloads). The MSI adds **Lorekeep** to your desktop and Start menu. For the portable version, extract the ZIP and run **Lorekeep.exe**. Press **F11** for full screen. Players can join in a browser using a separate table invite.
 
-**Automatic updates** are on by default for Windows installations starting with 0.1.2. Lorekeep checks private GitHub releases when it opens and every four hours. A verified upgrade installs after you close Lorekeep. Open **Manage campaigns → App updates** to check now, connect GitHub or disable automatic updates. The ZIP is portable and leaves installed apps alone.
+**Automatic updates** are on by default in the installed app. Starting with 0.1.10, Lorekeep checks public GitHub releases when it opens and every four hours. A verified upgrade installs after you close Lorekeep. Open **Settings → App updates** to check now, turn automatic updates off or copy the download link. If an earlier version asks you to connect GitHub, run the current MSI once. The ZIP updates manually.
 
 To keep using an existing library, close the browser host and choose **Manage campaigns → Local data → Use existing library** in the campaign menu. Select `data\campaigns.sqlite` and reopen Lorekeep. [Installation notes](desktop/RELEASE.md) cover data locations and requirements. [Build instructions](desktop/README.md) cover creating the Windows packages from source.
 

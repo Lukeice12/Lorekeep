@@ -5,7 +5,7 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { publishDraft } from '../desktop/publish.mjs';
+import { publishDraft, publishDownloads } from '../desktop/publish.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -105,5 +105,99 @@ test('publishing resumes a verified draft and refuses conflicting GitHub metadat
   assert.equal(release.draft, false);
   assert.equal(writes.filter(w => w.endsWith('name=msi')).length, 1);
   await assert.rejects(publish(), /already exists/);
+  await publishDraft(local, commit, 'notes', github, true);
+  await assert.rejects(publishDraft(local, commit, 'different notes', github, true), /release details/);
+  release.assets[0].digest = 'sha256:' + hash('wrong installer');
+  await assert.rejects(publishDraft(local, commit, 'notes', github, true), /asset verification/);
+  assert.equal(writes.length, 7);
+});
+
+test('public releases pin the README, upload only the four download files and recover from an interruption', async () => {
+  const me = { login: 'Lukeice12', id: 1 };
+  const repo = { id: 1501297009, full_name: 'Lukeice12/Lorekeep-Downloads', owner: me, private: false,
+    visibility: 'public', default_branch: 'main', permissions: {push: true} };
+  const head = '021888a3f6b9f02596e5f5b9941b4a3569e7e43c';
+  const main = { object: {type: 'commit', sha: head} };
+  const base = '/repos/' + repo.full_name, path = base + '/releases';
+  const assets = ['-win-x64.msi', '-win-x64.msi.sig', '-win-x64.zip', '-SHA256.txt'].map((suffix, index) => {
+    const bytes = Buffer.from(['installer', 'signature', 'archive', 'private filenames'][index]);
+    return { name: 'Lorekeep-0.1.10' + suffix, bytes, sha: hash(bytes) };
+  });
+  const local = {version: '0.1.10', assets, notes: 'private notes', commit: 'a'.repeat(40)};
+  const expected = new Map([
+    ['Lorekeep-Setup-x64.msi', assets[0].bytes],
+    ['Lorekeep-Setup-x64.msi.sig', assets[1].bytes],
+    ['Lorekeep-win-x64.zip', assets[2].bytes],
+    ['Lorekeep-SHA256.txt', Buffer.from(assets[0].sha + '  Lorekeep-Setup-x64.msi\n' + assets[2].sha + '  Lorekeep-win-x64.zip\n')],
+  ]);
+  const uploaded = new Set(), writes = [];
+  let release, tag, interrupt = true, latest;
+  async function github(endpoint, method = 'GET', data) {
+    if (method !== 'GET') writes.push(method + ' ' + endpoint);
+    if (endpoint === '/user') return me;
+    assert(endpoint === base || endpoint.startsWith(base + '/'));
+    if (endpoint === base) return repo;
+    if (endpoint === base + '/git/ref/heads/main') return main;
+    if (endpoint === base + '/git/ref/tags/v0.1.10') return tag;
+    if (endpoint === path + '?per_page=100&page=1') return release ? [release] : [];
+    if (endpoint === path && method === 'POST') {
+      assert.equal(data.target_commitish, head);
+      assert.equal(data.draft, true);
+      assert.equal(data.tag_name, 'v0.1.10');
+      assert(data.body.includes('https://github.com/Lukeice12/Lorekeep-Downloads/releases/download/v0.1.10/Lorekeep-Setup-x64.msi'));
+      assert(!JSON.stringify(data).includes(local.commit));
+      assert.doesNotMatch(data.body, /private|Lukeice12\/Lorekeep\//i);
+      return release = {...data, id: 41, assets: []};
+    }
+    if (endpoint.startsWith(path + '/41/assets?name=') && method === 'POST') {
+      const name = endpoint.split('=')[1];
+      assert(!uploaded.has(name));
+      assert.deepEqual(data, expected.get(name));
+      if (interrupt && name.endsWith('.zip')) throw Error('interrupted');
+      uploaded.add(name);
+      const asset = {name, size: data.length, digest: 'sha256:' + hash(data), state: 'uploaded'};
+      release.assets.push(asset);
+      return asset;
+    }
+    if (endpoint === path + '/41' && method === 'PATCH') {
+      assert.deepEqual(data, {draft: false, make_latest: 'true'});
+      assert.deepEqual(uploaded, new Set(expected.keys()));
+      tag = main;
+      release.draft = false;
+      latest = release;
+      return release;
+    }
+    if (endpoint === path + '/latest' && method === 'GET') return latest;
+    if ([path + '/41', path + '/tags/v0.1.10'].includes(endpoint) && method === 'GET') return release;
+    assert.fail('Unexpected GitHub request ' + method + ' ' + endpoint);
+  }
+  const publish = (resume = false) => publishDownloads(local, github, resume);
+  assert.throws(() => publishDownloads({...local, assets: [...assets, {name: 'notes.txt'}]}, github), /Unexpected public/);
+  assert.throws(() => publishDownloads({...local, assets: [{...assets[0], bytes: Buffer.from('tampered')}, ...assets.slice(1)]}, github), /Invalid public/);
+  assert.throws(() => publishDownloads({...local, assets: [...assets.slice(0, 3), {name: 'notes.txt'}]}, github), /Unexpected public/);
+  for (const [key, bad] of Object.entries({id: 42, visibility: 'private', private: true, owner: {id: 5}, full_name: 'Lukeice12/Lorekeep'})) {
+    const good = repo[key];
+    repo[key] = bad;
+    await assert.rejects(publish(), /Expected the public/);
+    repo[key] = good;
+  }
+  main.object.sha = local.commit;
+  await assert.rejects(publish(), /pinned commit/);
+  main.object.sha = head;
+  assert.deepEqual(writes, []);
+  await assert.rejects(publish(), /interrupted/);
+  assert.equal(release.draft, true);
+  assert.equal(uploaded.size, 2);
+  interrupt = false;
+  await publish(true);
+  assert.equal(release.draft, false);
+  assert.equal(writes.length, 7);
+  await assert.rejects(publish(), /already exists/);
+  await publish(true);
+  latest = {...release, id: 123};
+  await assert.rejects(publish(true), /release details/);
+  latest = release;
+  release.assets[1].size++;
+  await assert.rejects(publish(true), /asset verification/);
   assert.equal(writes.length, 7);
 });
