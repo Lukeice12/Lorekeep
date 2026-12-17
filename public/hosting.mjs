@@ -1,6 +1,7 @@
 import { $, h, btn, icon, input, select, opt, check, mapsOf } from './shared.mjs';
 import { request } from './store.mjs';
 import { sharingDialog, sharingPanel, separateControls, readySummary } from './host-sharing.mjs';
+import { lobbyCard, waitingList, reviewSeat } from './host-lobby.mjs';
 
 export const roomRequest = (payload) => request('/api/room', 'POST', payload);
 let cameraOn = '', cameraTimer, cameraStamp, latestCamera;
@@ -88,7 +89,7 @@ const statusText = (m) =>
     ? Date.now() - m.lastSeen < 18000
       ? 'Online'
       : 'Away'
-    : { invited: 'Invited', remembered:'Needs link', expired: 'Expired', 'signed-out': 'Signed out' }[m.status];
+    : { invited: 'Invited', remembered:'Seat saved', expired: 'Expired', 'signed-out': 'Signed out' }[m.status];
 const hostImage = (name, title, copy) =>
   `<div class="table-hero"><div><div class="caps">${h(name)}</div><h2>${h(title)}</h2><p>${h(copy)}</p></div></div>`;
 export function mountHosting(root, host) {
@@ -106,11 +107,14 @@ export function mountHosting(root, host) {
     dialog(
       'Connecting your party',
       `<h3>Playing from different houses</h3>
-   <p>Choose the first scene, or leave it hidden. Click <b>Host Online</b> and wait for the connection. Click <b>Invite</b> for each friend and send them their own link in a Discord DM. They open it in a browser and select <b>Join table</b>.</p>
-   <p>Cloudflare gives the guest page a temporary HTTPS address. Anyone who knows that address can open the join page. Entering the campaign requires a personal invitation. Keep Lorekeep running and click <b>Close table</b> when you finish.</p>
-   <p>Reopening creates a new address. For returning players choose their remembered seat and <b>New invitation</b>. Players can download private tags in <b>Codex → My private NPC names</b> before you close, then restore them on the new link.</p>
+   <p>Choose a scene or leave it hidden. Click <b>Host Online</b>, then <b>Copy code</b>. Send the code to your group privately. In Lorekeep, friends click <b>Join game</b>, enter the code and their name, then click <b>Request to join</b>.</p>
+   <p>Open <b>Review</b> and compare the four digits with your friend. Choose their previous seat or assign a new role and character. Click <b>Approve &amp; join</b>. Lock the code after everyone arrives.</p>
+   <p>For a direct invitation, click <b>Invite</b> and send one personal link per person. They can paste it into <b>Join game</b> or open it in a browser.</p>
+   <p>Cloudflare gives the guest page a temporary HTTPS address. Keep Lorekeep running and click <b>Close table</b> when you finish.</p>
+   <p>Players can close the guest window and use <b>Join game → Rejoin last table</b> while their session is active. Signing out ends the session.</p>
+   <p>Reopening creates a new address. Share the new code and select a returning player’s saved seat during review, or send a <b>New invitation</b>. Players can download private tags in <b>Codex → My private NPC names</b> before you close, then restore them at the new table.</p>
    <h3>Friends on the same network</h3>
-   <p>Choose your private network or VPN address. Open the table and create a separate invitation for each friend. They open their link in a browser and select <b>Join table</b>.</p>
+   <p>Choose your private network or VPN address and click <b>Open table</b>. Use the group code or personal invitations the same way. Local HTTP is unencrypted.</p>
    <h3>Using a fixed address</h3>
    <p>If everyone already uses the same private VPN, choose that adapter. You can also choose <b>HTTPS via reverse proxy</b> and use a dedicated HTTPS address you control.</p>
    <p>With Tailscale installed and your friends allowed on your network, run this in PowerShell and keep it open during the game.</p>
@@ -125,7 +129,7 @@ export function mountHosting(root, host) {
     dialog(
       'Invite ' + name,
       `<div class="invite-seal">${icon('KeyRound', 30)}</div>
-   <p>Send this one-time link privately to <b>${h(name)}</b>. Whoever uses it first gets the assigned role.</p>
+   <p>Send this one-time link privately to <b>${h(name)}</b>. They can paste it into <b>Join game</b> in Lorekeep or open it in a browser. Whoever uses it first gets the assigned role.</p>
    ${input('inviteLink', 'Invitation link', link, 'readonly id="invite-link"')}
    ${btn('roomCopy', 'Copy', 'Copy invitation', '', 'gold')}
    <small>Expires in 15 minutes. A replacement link signs this member out and cancels the previous link.</small>
@@ -168,8 +172,8 @@ export function mountHosting(root, host) {
     if (remote || info.onlineAvailable === undefined) return '';
     return `<div class="online-host">
       <h2>${icon('Compass',22)} Play from anywhere</h2>
-      <p>Invite friends through Discord. They join in their browser without installing anything.</p>
-      <small>Cloudflare gives the guest page a temporary public address. Each player needs a private invitation.</small>
+      <p>Share one code with your group. Review who’s joining and choose each person’s role.</p>
+      <small>Cloudflare gives your table a temporary address. Friends can also use personal links in the app or a browser.</small>
       ${info.onlineAvailable
         ? '<button type="button" class="gold" data-room="online">'+icon('Link',17)+' Host Online</button>'
         : '<small>On the host PC, run this once in the Lorekeep folder, then refresh.</small><code class="server-command">npm run setup:online</code>'}
@@ -229,7 +233,7 @@ export function mountHosting(root, host) {
           opt('', 'Let them create their own', member?.characterId) +
             available.map((e) => opt(e.id, e.name, member?.characterId)).join(''),
         ) +
-        check('remember','Remember this seat for a fresh invitation next session',member?.remember ?? true) +
+        check('remember','Remember this seat for next session',member?.remember ?? true) +
         (member && role!=='dm' ? separateControls(member,scenes(c)) : '') +
         (member
           ? `<div class="row wrap member-extra">${btn('roomReissue', 'RefreshCw', 'New invitation', member.id)}${btn('roomRemove', 'Trash2', 'Remove access', member.id, 'danger')}</div>`
@@ -298,26 +302,49 @@ export function mountHosting(root, host) {
       };
     }
   }
+  const memberDetails=new WeakMap();
   function roster() {
-    if (remote || !$('#member-list', root)) return;
+    const list=$('#member-list', root);
+    if (remote || !list) return;
+    waitingList(root,info);
     const members = info.members || [];
     readySummary(root,info);
     $('#member-total', root).textContent =
-      members.filter((m) => statusText(m) === 'Online').length + ' online · ' + members.length + ' invited';
-    $('#member-list', root).innerHTML =
-      members
-        .map((m) => {
-          const char = c.entries.find((e) => e.id === m.characterId);
-          return `<button type="button" class="member-row" data-room="member" data-id="${h(m.id)}">
-       <i>${icon(m.role === 'dm' ? 'Crown' : 'UserRound', 20)}</i>
+      members.filter((m) => statusText(m) === 'Online').length + ' online · ' + members.length + (members.length===1?' seat':' seats');
+    if (!members.length) {
+      if (!$('.room-empty',list))
+        list.innerHTML='<p class="room-empty">Share the join code or send a personal invite. Friends can bring a Beyond sheet or use an assigned character.</p>';
+      return;
+    }
+    // Keep focus and pointer targets stable while join requests and member
+    // presence refresh in the background. Server order is seat creation order.
+    $('.room-empty',list)?.remove();
+    const rows=new Map(Array.from(list.children,row=>[row.dataset.id,row]));
+    for (const m of members) {
+      let row=rows.get(m.id);
+      if (row) rows.delete(m.id);
+      else {
+        row=document.createElement('button');
+        row.type='button';
+        row.className='member-row';
+        row.dataset.room='member';
+        row.dataset.id=m.id;
+        list.append(row);
+      }
+      const char=c.entries.find(e=>e.id===m.characterId);
+      const status=statusText(m);
+      const stamp=JSON.stringify([m.name,m.role,char?.name,m.split!==undefined,status]);
+      if (memberDetails.get(row)===stamp) continue;
+      memberDetails.set(row,stamp);
+      row.innerHTML=`<i>${icon(m.role === 'dm' ? 'Crown' : 'UserRound', 20)}</i>
        <span><b>${h(m.name)}</b><small>${roleText(m.role)}${m.role === 'player' ? ' · ' + h(char?.name || 'No sheet yet') : ''}${m.split!==undefined ? ' · Separate scene' : ''}</small></span>
-       <small class="member-state ${statusText(m) === 'Online' ? 'online' : ''}">${statusText(m)}</small>${icon('ChevronRight', 16)}</button>`;
-        })
-        .join('') ||
-      '<p class="room-empty">Create a separate invitation for each friend. They can bring a Beyond sheet or use an assigned party member.</p>';
+       <small class="member-state ${status==='Online'?'online':''}">${status}</small>${icon('ChevronRight', 16)}`;
+    }
+    for (const stale of rows.values()) stale.remove();
   }
   function render() {
     if (disposed) return;
+    if (!remote) host.hostLobby?.(info);
     const other = info.running && info.campaignId !== c.id;
     const text = remote
       ? 'You are a co-DM. You can run this campaign and choose what appears on player screens.'
@@ -327,7 +354,7 @@ export function mountHosting(root, host) {
     const title = info.online ? 'Your table is online' : info.running ? 'Table is open' : 'Bring your party together';
     const sceneName = info.running ? scenes(c)[currentScene(scenes(c), info.settings)]?.name : '';
     root.innerHTML = `<article class="wide hosting">
-    <div class="page-title"><h1>Play together</h1><div class="row">${!remote && !info.running ? '<button data-room="guide">' + icon('CircleHelp', 17) + 'Connection guide</button>' : ''}${info.running && !other && !remote ? '<button data-room="stop" type="button" class="danger">' + icon('CircleStop') + 'Close table</button>' : ''}</div></div>
+    <div class="page-title"><h1>Play together</h1><div class="row wrap">${host.desktop && !remote ? btn('joinGame','DoorOpen','Join game','','gold') : ''}${!remote && !info.running ? '<button data-room="guide">' + icon('CircleHelp', 17) + 'Connection guide</button>' : ''}${info.running && !other && !remote ? '<button data-room="stop" type="button" class="danger">' + icon('CircleStop') + 'Close table</button>' : ''}</div></div>
     ${
       other
         ? hostImage(
@@ -338,7 +365,7 @@ export function mountHosting(root, host) {
           '<button data-room="switch">Open ' +
           h(info.campaignName) +
           '</button>'
-        : hostImage(c.name, title, text) +
+        : (info.running && !remote && info.lobby ? lobbyCard(info) : hostImage(c.name, title, text)) +
           `<div class="hosting-columns">
       <section class="panel stack">
        ${
@@ -346,8 +373,8 @@ export function mountHosting(root, host) {
            ? remote
              ? `<h2>${icon('Crown')} Co-DM</h2><p>${h(remote.name)} · ${h(c.name)}</p><p>Only the host can assign roles or manage invitations.</p><button data-room="leave">${icon('DoorOpen')} Sign out</button>`
              : `<div class="row wrap"><h2>Members</h2><button class="gold push" data-room="invite">${icon('UserRoundPlus')} Invite</button></div><small id="member-total"></small><div id="member-list"></div>
-       ${info.online ? '<div class="online-live"><strong>'+icon('ShieldCheck',18)+' Online via Cloudflare</strong><small>Use Invite for each friend. Send each link in a private message. Closing the table ends this connection and all invitations.</small></div>' :
-       '<div class="server-address"><small>Guest address</small><code>'+h(info.origin)+'</code><small>'+(info.origin.startsWith('http://127.') ? 'Preview on this computer only.' : 'Send individual invitations to join.')+' Sessions last up to 12 hours and end when the table closes.</small></div>'}`
+       ${info.online ? '<div class="online-live"><strong>'+icon('ShieldCheck',18)+' Your table is online</strong><small>Use Invite for a personal link that skips the waiting list. Closing the table ends the Cloudflare connection and all invitations.</small></div>' :
+       '<div class="server-address"><small>Guest address</small><code>'+h(info.origin)+'</code><small>'+(info.origin.startsWith('http://127.') ? 'Preview on this computer only.' : 'Share your group code or send personal invitations.')+' Sessions last up to 12 hours and end when the table closes.</small></div>'}`
            : `${onlinePanel()}${sessionOptions()}
        <button type="button" data-room="submit">${icon('Network',17)} Open table</button>
        <div class="access-info"><b>${icon('UserRound', 17)} Player</b><p>Brings a character, checks live stats and sees only shared content.</p>
@@ -378,11 +405,14 @@ export function mountHosting(root, host) {
       if (disposed || ticket!==sequence) return;
       const update = info && info.running === data.running && info.campaignId === data.campaignId &&
         info.opening === data.opening && info.onlineAvailable === data.onlineAvailable &&
-        info.onlineIssue === data.onlineIssue && info.origin === data.origin;
+        info.onlineIssue === data.onlineIssue && info.origin === data.origin && info.lobby?.pin===data.lobby?.pin;
       const settingsChanged = JSON.stringify([info?.settings,info?.ready]) !== JSON.stringify([data.settings,data.ready]);
       info = data;
       if (!update || settingsChanged) render();
-      else if (data.running && data.campaignId === c.id) roster();
+      else if (data.running) {
+        host.hostLobby?.(data);
+        if (data.campaignId === c.id) roster();
+      }
     } catch (error) {
       if (disposed || ticket!==sequence) return;
       root.innerHTML = `<div class="empty"><p>${h(error.message)}</p><button data-room="reload">Try again</button></div>`;
@@ -392,10 +422,12 @@ export function mountHosting(root, host) {
     }
   }
   async function run(action,fields={}) {
+    sequence++;
     info=await call(action,fields);
     dismiss();
     render();
-    notify(({split:'Scene updated',handout:'Handout sent',reunite:'Party reunited',ready:'Ready check started'})[action]||'Table updated');
+    notify(({split:'Scene updated',handout:'Handout sent',reunite:'Party reunited',ready:'Ready check started',
+      decline:'Request declined',admit:'Seat approved',joinCode:fields.open?'New join code ready':'Join code locked'})[action]||'Table updated');
   }
   async function click(e) {
     const b = e.target.closest('[data-room]');
@@ -403,6 +435,29 @@ export function mountHosting(root, host) {
     const k = b.dataset.room;
     if (k === 'reload') return refresh();
     if (k === 'guide') return instructions();
+    if (k==='copyCode') {
+      const code=$('[data-group-code]',root);
+      if (!code) return;
+      if (await clipboard(code.textContent)) notify('Join code copied. Send it to your group.');
+      else {
+        const range=document.createRange();
+        range.selectNodeContents(code);
+        const selection=window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        notify('Press Ctrl+C to copy the join code.');
+      }
+      return;
+    }
+    if (k==='lockCode' || k==='renewCode') {
+      const open=k==='renewCode';
+      const change=()=>run('joinCode',{open});
+      if (!info.lobby.pin && !info.lobby.waiting.length) return change();
+      return confirm(open?'Create a new join code?':'Lock the join code?',
+        'The current code and waiting requests will stop working. Friends you approved keep their seats.',change,open?'New code':'Lock');
+    }
+    if (k==='review') return reviewSeat(info.lobby.waiting.find(r=>r.id===b.dataset.id),info,c,dialog,run);
+    if (k==='decline') return run('decline',{id:b.dataset.id});
     if (k === 'cancelOnline') {
       b.disabled=true;
       try { await call('cancelOnline'); }
@@ -455,8 +510,9 @@ export function mountHosting(root, host) {
     b.disabled = true;
     try {
       info = await call(info.running ? 'publish' : 'start', options);
+      if (disposed && !remote && info.running) host.hostLobby?.(info);
       render();
-      notify(online ? 'Table online. Invite your friends.' : 'Table is live');
+      notify(online ? 'Table online. Copy the join code for your friends.' : 'Table is live');
     } catch (error) {
       if (!online || disposed) throw error;
       if ($('.online-issue',root)) $('.online-issue',root).textContent=error.message;
@@ -478,7 +534,7 @@ export function mountHosting(root, host) {
     }
   }
   refresh();
-  clock = setInterval(refresh, 4500);
+  clock = setInterval(refresh, remote ? 4500 : 2400);
   return () => {
     disposed = true;
     clearInterval(clock);

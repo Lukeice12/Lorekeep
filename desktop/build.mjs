@@ -6,6 +6,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeF
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyCloudflared } from '../lib/cloudflared-binary.mjs';
+import { guestModule } from '../lib/guest-assets.mjs';
 
 if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('Run on Windows x64.');
 const root = fileURLToPath(new URL('../',import.meta.url));
@@ -70,6 +71,39 @@ html=html.replace(links,()=>first?(first=false,'<link rel="stylesheet" href="/de
 writeFileSync(join(shell,'index.html'),html);
 console.log('Compiled',Object.keys(bundle.metafile.inputs).length,'modules and',readdirSync(dest).length,'static files including lazy features.');
 
+// The guest window loads trusted, installed UI at the table's origin. Only
+// the approved data routes go over the network. The guest bundle mirrors
+// substitutions made by the guest HTTP server even before authentication.
+const guest = join(shell,'guest');
+const playerBundle = await build({entryPoints:['public/guest.mjs'],bundle:true,format:'esm',splitting:true,
+  target:'chrome120',outdir:guest,entryNames:'guest-[hash]',chunkNames:'part-[hash]',
+  minify:true,metafile:true,legalComments:'inline',outExtension:{'.js':'.mjs'},
+  plugins:[{name:'table',setup(ctx){
+    ctx.onResolve({filter:/\.mjs$/},args=>{
+      if (args.kind==='entry-point') return;
+      const path='/'+relative(resolve('public'),resolve(args.resolveDir,args.path)).replaceAll('\\','/');
+      if (path==='/app.mjs') return {path:'/desktop/'+script,external:true};
+      if (path==='/vendor/pdf.min.mjs') return {path,external:true};
+      const resource=guestModule(path);
+      if (!resource) {
+        if (args.kind==='dynamic-import') return {path:'/guest/unavailable.mjs',external:true};
+        throw Error('Private reference imported by the guest client: '+path);
+      }
+      if (resource!==path) return {path:resolve('public',resource.slice(1))};
+    });
+  }}]});
+const guestScript=readdirSync(guest).find(n=>/^guest-.*\.mjs$/.test(n));
+if (!guestScript || !script) throw Error('Missing desktop client.');
+first=true;
+const guestHtml=text('public/join.html')
+  .replace(links,()=>first?(first=false,'<link rel="stylesheet" href="/desktop/'+style+'">'):'')
+  .replace('<body data-guest="welcome">','<body data-guest="welcome" data-table-app>')
+  .replace('src="/guest.mjs"','src="/guest/'+guestScript+'"');
+if (!guestHtml.includes('data-table-app') || !guestHtml.includes('/guest/'+guestScript))
+  throw Error('Missing in-app guest entry point.');
+writeFileSync(join(guest,'index.html'),guestHtml);
+console.log('Compiled the isolated guest client from',Object.keys(playerBundle.metafile.inputs).length,'modules.');
+
 // Resource conversion of the existing vector mark for Explorer, taskbar and Alt+Tab.
 const sizes = [16,24,32,48,64,128,256];
 const images = sizes.map(size=>new Resvg(text('public/mark.svg').replace('viewBox="0 0 64 68"','viewBox="-2 0 68 68"'),
@@ -98,6 +132,6 @@ execFileSync(compiler,[...common,
   '/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.dll','/r:System.Core.dll',
   '/r:'+join(out,'Microsoft.Web.WebView2.Core.dll'),'/r:'+join(out,'Microsoft.Web.WebView2.WinForms.dll'),
   resolve('desktop/UpdatePackage.cs'),resolve('desktop/Updates.cs'),resolve('desktop/GitHubUpdates.cs'),
-  resolve('desktop/Lorekeep.cs')],{stdio:'inherit',windowsHide:true});
+  resolve('desktop/TableWindow.cs'),resolve('desktop/Lorekeep.cs')],{stdio:'inherit',windowsHide:true});
 writeFileSync(join(target,'latest.txt'),relative(target,stage));
 console.log(out);

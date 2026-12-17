@@ -1,8 +1,16 @@
 ## Lorekeep for Windows x64
 
+### Join a campaign in the app
+
+**Host** — Open **Play together → Host Online → Copy code**. Send the whole code to your group privately. Choose **Review** for each friend and compare the four digits with them. Assign a role and character or choose their saved seat, then click **Approve & join**. Dungeon Masters have access to campaign secrets.
+
+**Friends** — Click **Join game** in the sidebar, paste the code, enter your name and select **Request to join**. Leave the window open for approval. You can paste a one-time personal invitation into the same box to go straight to an assigned seat. Personal invitations still work in browsers.
+
+Codes expire in 15 minutes. **Lock** and **New code** dismiss pending requests and leave approved friends connected. Closing a guest window keeps its session available under **Join game → Rejoin last table** for up to 12 hours from admission. **Sign out**, **Remove access** or **Close table** ends access sooner. Send a new code after reopening the table.
+
 ### Share Lorekeep with your group
 
-Send friends the [public download page](https://github.com/Lukeice12/Lorekeep-Downloads) or use **Settings → App updates → Copy download link**. Anyone can get the Windows installer and portable ZIP without signing in. The download includes starter content. Access to your table requires a separate invite.
+Send friends the [public download page](https://github.com/Lukeice12/Lorekeep-Downloads) or use **Settings → App updates → Copy download link**. Anyone can get the Windows installer and portable ZIP without signing in. The download includes starter content. Friends need your approval or a personal invitation to access your table.
 
 ### See your imported background
 
@@ -44,9 +52,9 @@ Choose **Cast** beside a spell to spend a slot. Use the boxes on an action to tr
 
 AI starts off. To use the optional assistant, check your Codex sign-in and enable it under **Settings → AI features** on the host. The rest of Lorekeep works without it.
 
-Download **Lorekeep-0.1.10-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
+Download **Lorekeep-0.1.11-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
 
-For the portable version, extract **Lorekeep-0.1.10-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
+For the portable version, extract **Lorekeep-0.1.11-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
 
 ### Automatic updates
 

@@ -8,9 +8,9 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const owner = 'Lukeice12', slug = owner + '/Lorekeep', repoPath = '/repos/' + slug;
 const downloadSlug = owner + '/Lorekeep-Downloads', downloadPath = '/repos/' + downloadSlug;
-// The only public commit contains the download README. No private Git refs are copied.
+// The pinned public commit contains only the download README. No private Git refs are copied.
 const downloadRepoId = 1501297009;
-const downloadCommit = '021888a3f6b9f02596e5f5b9941b4a3569e7e43c';
+const downloadCommit = '8ed302582e265cfb48b931068452adfee58ff175';
 const gitHome = 'C:\\Program Files\\Git';
 
 function check(ok, message) {
@@ -159,6 +159,9 @@ export function publishDownloads(release, request, resume = false) {
     'Close Lorekeep before upgrading. The installed app checks for signed updates with no GitHub login. To update a portable copy, download and extract the ZIP.',
     ...(files.version === '0.1.10' ? ['### In this release',
       'Share the installer from **Settings → App updates → Copy download link**. Open a linked character’s **Background** tab to see their origin, training, traits and backstory. Choose **Sync now** to refresh an older import.'] : []),
+    ...(files.version === '0.1.11' ? ['### Join a campaign in the app',
+      'Hosts can copy a group code from **Play together → Host Online**. Friends choose **Join game** in the sidebar, paste the code and enter a name. Review the matching digits, role and character before approving each friend.',
+      'Personal links also work in **Join game**. Return to an active session with **Rejoin last table**.'] : []),
     '[Installation and joining a game](https://github.com/' + downloadSlug + '#readme) · [SHA-256 checksums](' + link + files.assets[3].name + ')',
     'The .msi.sig file is for the in-app updater. Windows may show **Unknown publisher** because the installer has no Authenticode certificate.',
   ].join('\n\n');

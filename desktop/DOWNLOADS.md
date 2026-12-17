@@ -15,11 +15,17 @@ Run **Lorekeep-Setup-x64.msi** to install or upgrade. It adds a desktop shortcut
 
 ### Joining a game
 
-If your DM sent you a table invite, open **that invite in your browser** to join. You can play without installing Lorekeep. The download gives you the app and starter content. Your DM shares access to their own table separately.
+In **Lorekeep 0.1.11 or later**, click **Join game** in the sidebar. Paste the entire code your host sent you, enter your display name and click **Request to join**. Compare the four digits on your screen with your host. When they approve you, the table opens in the app.
+
+If you close the guest window, choose **Join game → Rejoin last table** while your session is active. If the host reopens the table, ask for a fresh code.
+
+Got a personal invitation link instead? Paste it into **Join game** to take the seat your host assigned you. You can also open a personal link in a browser without installing Lorekeep.
 
 ### Hosting a game
 
-Open Lorekeep and create a campaign. Use **Play together** to start a table and invite players. Hosting stays off until you start a session.
+Open your campaign and choose **Play together → Host Online → Copy code**. Send the same code to your group privately. For each request, click **Review**, check the four digits, choose the role and character, then click **Approve & join**. Only grant Dungeon Master access to someone you trust with your campaign secrets.
+
+The code expires after 15 minutes. **New code** replaces it and **Lock** stops new requests. Friends you approved stay connected. Keep Lorekeep running while you play and use **Close table** to end the session.
 
 ### Updates and requirements
 

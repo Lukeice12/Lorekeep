@@ -3,6 +3,7 @@ import { request } from './store.mjs';
 import { openDice, sheetThrow, closeDice } from './dice-tray.mjs';
 import { mountHero, sheetLocation, listenToSheets, sheetsChanged } from './hero-runtime.mjs';
 import { clipboard } from './hosting.mjs';
+import { connectToTable, inTableApp, returnToApp } from './app-guest.mjs';
 import { beyondLink, beyondURL, scoreFields, readSheet, abilities, quickFields,
   quickSummary, playbookFrom, bindPDFReview } from './characters.mjs';
 import { applyChanges } from './changes.mjs';
@@ -101,6 +102,16 @@ function panel(title, content, submit = '') {
 
 function welcome(invite, message = '') {
   document.body.dataset.guest = 'welcome';
+  if (inTableApp) {
+    root.innerHTML=`<article class="welcome lobby-gate"><div class="welcome-art">${brand}</div><div class="stack">
+    <small class="caps">Guest table</small><h1>Can’t open the table</h1>
+    <p role="alert">${h(message || 'Ask your host for the current join code or a new invitation.')}</p>
+    <button type="button" id="again">${icon('RefreshCw')} Try again</button>
+    <button type="button" class="subtle" data-return>${icon('DoorOpen')} Return to Lorekeep</button></div></article>`;
+    $('#again').onclick=()=>location.reload();
+    $('[data-return]',root).onclick=returnToApp;
+    return;
+  }
   root.innerHTML = `<article class="welcome"><div class="welcome-art">${brand}</div><div class="stack">
   <small class="caps">Private table</small><h1>${invite ? 'You’re invited' : 'Join a table'}</h1>
   <p>${h(message || (invite ? 'Join your group with the role your host assigned. You can bring a D&D Beyond character once you’re in.' : 'Ask your host for a personal invitation. Open the link in your browser on this device.'))}</p>
@@ -155,7 +166,11 @@ async function checkSession() {
     if (!$('#offline-notice')) {
       const notice = document.createElement('div');
       notice.id = 'offline-notice';
-      notice.textContent = 'Connection lost. Waiting for the host to reopen the table…';
+      notice.textContent = 'Connection lost. Trying to reconnect…';
+      if (inTableApp) {
+        notice.innerHTML='<div class="stack"><b>Connection lost. Trying to reconnect…</b><small>If the host reopened the table, ask for a new code.</small><button type="button">Return to Lorekeep</button></div>';
+        $('button',notice).onclick=returnToApp;
+      }
       document.body.append(notice);
     }
   } finally {
@@ -396,7 +411,7 @@ function detail(id) {
          <input id="npc-tag" value="${h(draft ?? name)}" maxlength="${nameLimit}" placeholder="Name or nickname"
            autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="npc-tag-note">
        </label>
-       <small id="npc-tag-note">Only you see this name. It stays in this browser for this seat and address.${location.hostname.endsWith('.trycloudflare.com')?' Download your names from Codex before the table closes.':''}</small>
+       <small id="npc-tag-note">Only you see this name. It stays in this ${inTableApp?'app':'browser'} for this seat and address.${location.hostname.endsWith('.trycloudflare.com')?' Download your names from Codex before the table closes.':''}</small>
        <div class="row wrap">
          <button type="submit" class="gold">${icon('Check', 16)} Save name</button>
          ${name ? '<button type="button" class="subtle" id="remove-npc-tag">Remove name</button>' : ''}
@@ -717,7 +732,7 @@ function answerRoll(key) {
   panel(rollKinds[row.kind], `<p>${h(row.prompt)}</p>${copyRow(row.command)}
     ${field('Paste Avrae reply · optional', '<textarea rows="3" name="reply" maxlength="12000"></textarea>')}
     ${input('total', 'Final total', '', 'type="number" step="1" min="-9999999" max="9999999" required')}
-    <small id="roll-hint">Only the number goes to the DM for review. Pasted text stays in this browser.</small>`,
+    <small id="roll-hint">Only the number goes to the DM for review. Pasted text stays on this device.</small>`,
     'Submit result');
   const form = $('form', modal);
   const submit = $('[type=submit]', form);
@@ -923,7 +938,12 @@ async function boot() {
     return welcome(fragment[1]);
   }
   try {
-    if (!preview) me = await request('/api/session');
+    if (inTableApp) {
+      const shell=root.innerHTML;
+      me=await connectToTable();
+      if (!me) return;
+      root.innerHTML=shell;
+    } else if (!preview) me = await request('/api/session');
   } catch (error) {
     return welcome('', error.status === 401 ? '' : 'Unable to reach the table. Check your connection.');
   }

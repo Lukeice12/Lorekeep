@@ -1,12 +1,22 @@
 # Running a multiplayer session
 
-Open **Play together**, choose the scene and click **Host Online**. Once connected, use **Invite** for each new player, spectator or trusted co-DM. Send each person their link in a private message. They open it in a browser and select **Join table**. For LAN or a configured HTTPS proxy, select that connection and use **Open table**. A spectator gets the public codex, shared scene and public turns. Spectators cannot move tokens, write to the party, roll, edit sheets, trade or access player handouts.
+Open **Play together**, choose the scene and click **Host Online**. For LAN or a configured HTTPS proxy, select that connection and use **Open table**. Click **Copy code** and send the code to your group privately.
+
+1. In the Windows app, friends select **Join game**, paste the complete code and enter a display name. **Request to join** opens a waiting screen for up to five minutes.
+2. Open **Review** for each friend. Compare the four digits with the person over voice or in a private message. A name alone cannot identify your friend.
+3. Choose a saved seat or select a new role and character. Use **Approve & join** for a verified friend and **Decline** for an unexpected request. Choose Dungeon Master only for someone you trust with private campaign information.
+
+**Lock** stops new requests and dismisses pending ones. **New code** opens a fresh 15-minute window. Approved seats stay connected. If someone prefers a browser, choose **Invite** and privately send a personal link. They select **Join table** in the browser or paste the link in **Join game** in Lorekeep.
+
+A spectator gets the public codex, shared scene and public turns. Spectators cannot move tokens, write to the party, roll, edit sheets, trade or access player handouts.
 
 **Close table** ends the temporary Cloudflare link. Before closing, remind players to save private NPC names under **Codex → My private NPC names → Download names**. The next online table has a new address. Players can use **Restore names** at their remembered seat. Keep the downloaded file private.
 
 ## Returning guests
 
-**Remember this seat** saves its display name, player or spectator role, stable seat ID and character assignment with the campaign. Closing the table invalidates every link and session. On reopening, select a seat marked **Needs link** and issue a **New invitation**. Send it privately. It works once for 15 minutes. A connected browser can resume after a network interruption while the table and 12-hour session are still open. Replacing the invitation signs that browser out. A forgotten or removed seat cannot reclaim its data by using the same display name. Co-DM grants never persist.
+**Remember this seat** saves its display name, player or spectator role, stable seat ID and character assignment with the campaign. When friends return after closing the guest window, they can choose **Join game → Rejoin last table** during an active session. The shortcut stores only the table address and its expiry. **Forget shortcut** clears the address. **Sign out** ends access.
+
+**Close table** invalidates every link and session. On reopening, have your friends enter the new group code and select their saved seat in **Review**. Alternatively, select a seat marked **Seat saved** and issue a **New invitation**. Send it privately. It works once for 15 minutes. A connected app or browser can resume after a network interruption while the table and 12-hour session are still open. Replacing the invitation signs that guest out. A forgotten or removed seat cannot reclaim its data by using the same display name. Co-DM grants never persist.
 
 Removing an assignment leaves the character and the character’s equipment intact. A remembered seat and the character it controls are different identities. Notes, individual player handouts and personal pins follow the seat. Character handouts, languages, introductions, trades and inventory follow the character. Campaign backups contain this data. Credentials stay in server memory.
 

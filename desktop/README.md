@@ -17,6 +17,8 @@ Each build creates a fresh staging directory in `dist`. Packaging takes the stag
 
 Run `npm test` for the unit suite, including the private server and guest isolation checks. With Playwright available to Node and Chrome installed, run `npm run test:ui` for the browser suite and `node tests/map-performance-browser.mjs` for the dense-map renderer benchmark. Run `node tests/desktop-browser.mjs` to test the staged app, or give it the path to an extracted Lorekeep.exe. This uses a new temporary profile and synthetic campaigns. Run it only on a trusted local machine because the test enables a temporary WebView2 debugging port.
 
+Run `node tests/desktop-join.mjs` after building to exercise two separate Windows app profiles on loopback. This covers host review, player privacy, native sheet pop-outs, rejoining after restart, personal links and live role changes. The optional `--online` flag opens a temporary Cloudflare tunnel to the synthetic guest table and checks the same join path over HTTPS. Both modes use disposable profiles with local debugging ports.
+
 For distribution, update the version in the desktop package manifest and lock, assembly, Windows manifest and release notes together. Keep the WiX UpgradeCode and per-file component identifiers stable. Use [the release notes](RELEASE.md) as the installation guide.
 
 ## Publishing an update

@@ -8,14 +8,15 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using System.Web.Script.Serialization;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("Lorekeep")]
 [assembly: AssemblyProduct("Lorekeep")]
 [assembly: AssemblyDescription("Campaign workspace for Windows")]
-[assembly: AssemblyVersion("0.1.10.0")]
-[assembly: AssemblyFileVersion("0.1.10.0")]
+[assembly: AssemblyVersion("0.1.11.0")]
+[assembly: AssemblyFileVersion("0.1.11.0")]
 
 internal static class Program {
     [STAThread]
@@ -134,6 +135,7 @@ internal sealed class Workspace : Form {
     private readonly bool main;
     private readonly WebView2 view;
     private Updates updates;
+    private TableWindow guest;
     private readonly string popupUrl;
     private readonly bool sheet;
     private bool ready, full;
@@ -162,6 +164,7 @@ internal sealed class Workspace : Form {
         if (main) {
             Shown += Start;
             FormClosed += (s,e) => {
+                if (guest != null && !guest.IsDisposed) guest.Close();
                 if (updates != null) updates.Finish(ready && e.CloseReason == CloseReason.UserClosing);
             };
         }
@@ -201,6 +204,30 @@ internal sealed class Workspace : Form {
 
     private bool Local(string url) {
         return url != null && url.StartsWith(host.Origin + "/", StringComparison.Ordinal);
+    }
+
+    private void TableState(string state, string origin) {
+        if (IsDisposed || !main || !Local(view.CoreWebView2.Source)) return;
+        var message = new JavaScriptSerializer().Serialize(new { type = "lorekeep-guest", state, origin });
+        view.CoreWebView2.PostWebMessageAsJson(message);
+    }
+
+    private void JoinGame(string request) {
+        var launch = TableLaunch.Parse(request, host.Origin);
+        if (launch == null) { TableState("error",""); return; }
+        if (guest != null && !guest.IsDisposed) {
+            if (launch.Origin == guest.Origin && launch.Start == "{}") { guest.FocusTable(); return; }
+            if (MessageBox.Show(this, "Close the current guest window and open this table? Any unsaved edits there will be lost.",
+                    "Join a game", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+            guest.Close();
+        }
+        var table = new TableWindow(host.EnvironmentView, launch, TableState);
+        guest = table;
+        table.FormClosed += (s,e) => {
+            if (guest == table) guest = null;
+        };
+        table.Show();
     }
 
     private async Task Prepare(CoreWebView2NewWindowRequestedEventArgs request = null) {
@@ -243,6 +270,15 @@ internal sealed class Workspace : Form {
             if (!main || !Local(e.Source)) return;
             string action;
             try { action = e.TryGetWebMessageAsString(); } catch (ArgumentException) { return; }
+            if (String.IsNullOrEmpty(action)) return;
+            if (action.StartsWith("join-game:", StringComparison.Ordinal)) {
+                if (e.Source != view.CoreWebView2.Source || e.Source.Split('#')[0] != host.Origin + "/") return;
+                BeginInvoke(new Action(delegate {
+                    if (IsDisposed) return;
+                    try { JoinGame(action.Substring("join-game:".Length)); } catch { TableState("error",""); }
+                }));
+                return;
+            }
             BeginInvoke(new Action(delegate {
                 try {
                     if (action == "data-folder") Program.Open(Path.GetDirectoryName(host.Library));

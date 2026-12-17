@@ -919,3 +919,99 @@ body:is([data-guest='player'], [data-guest='spectator']) #shell {
   .guest-nav [data-id='sheet'] { flex-grow:1.25 }
   .pdf-review > label { gap:6px; font-size:12px }
 }
+
+/* In-app joining and the host's approval list. */
+nav .nav-join {
+  color:var(--gold);
+  border-color:#c8a05b3a;
+  background:linear-gradient(95deg,#c59d5321,#c59d5307);
+}
+nav .nav-join .icon,.game-intro .icon,.lobby-code .caps,.review-person .icon {color:var(--gold)}
+nav .lobby-count {
+  margin-left:auto;
+  padding:1px 7px;
+  min-width:21px;
+  font-size:12px;
+  font-weight:700;
+  text-align:center;
+  border-radius:20px;
+  background:var(--gold);
+  color:var(--base);
+}
+nav .lobby-count[hidden],.join-game [hidden],.review-person ~ * [hidden],[data-seat-options][hidden] {display:none!important}
+dialog.join-game {width:min(490px,calc(100% - 24px))}
+.join-game .modal-body {gap:16px}
+.game-intro {
+  background:linear-gradient(90deg,#0e1816f5,#0e1816be 65%,#0e18165e),url('/art/keep.png') center 52%/cover;
+  border:1px solid #dcb98745;
+  border-radius:12px;
+  padding:19px;
+}
+.game-intro>div,.lobby-code .caps,.review-person,.lobby-queue h2 {display:flex;align-items:center;gap:9px}
+.game-intro b {font:600 23px/1.1 var(--serif);color:var(--gold)}
+.game-intro p {line-height:1.55;font-size:14px;color:#eeeee3;margin:10px 0 0;max-width:320px}
+.join-game small,.lobby-card small,.lobby-queue small,.review-person ~ small {
+  color:var(--sub);font-size:13px;line-height:1.5;
+}
+.join-game [name=joinInput] {font-size:15px}
+.join-recent {display:grid;gap:8px;border-top:1px solid var(--hair);padding-top:16px}
+.join-recent [data-rejoin] {padding:12px 14px;text-align:left;justify-content:space-between}
+.join-recent [data-forget] {padding:3px 4px;font-size:12px}
+.join-recent button span {display:grid;flex:1;min-width:0;gap:3px}
+.join-recent button small {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.join-recent .icon {color:var(--mint)}
+.lobby-card {
+  display:grid;
+  grid-template-columns:minmax(0,1.7fr) minmax(220px,1fr);
+  align-items:center;
+  gap:23px;
+  border:1px solid #dcb98754;
+  border-radius:14px;
+  padding:clamp(16px,2.4vw,27px);
+  background:linear-gradient(90deg,#0c1616fa,#132120de 55%,#111914b8),url('/art/keep.png') center 43%/cover;
+}
+.lobby-code,.lobby-options {display:grid;gap:12px;min-width:0}
+.lobby-card small {color:#ced6cc}
+.lobby-code [data-code-life] {font-size:12px;color:#e3c796;padding-left:4px}
+.lobby-copy {display:flex;flex-flow:row wrap;gap:12px;align-items:center}
+.lobby-copy code,.review-person code,.lobby-request code,.app-match {
+  font:600 19px/1.42 ui-monospace,Consolas,monospace;color:#f8d699;
+  overflow-wrap:anywhere;user-select:all;white-space:pre-wrap;
+}
+.lobby-copy code {font-size:clamp(17px,1.55vw,22px)}
+.lobby-options {border-left:1px solid #dcc9a647;padding-left:24px}
+.lobby-options button {font-size:13px;background:#15201dd9}
+.lobby-queue:empty {display:none}
+.lobby-queue {border:1px solid #8cc4a96b;border-radius:12px;background:#21342b75;padding:15px 20px}
+.lobby-queue h2 {font-size:21px}
+.lobby-queue h2 span,.lobby-request code,.review-person code {color:var(--mint)}
+.lobby-queue>.row,.lobby-request {justify-content:space-between;gap:12px}
+.lobby-request {display:flex;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--hair)}
+.lobby-request strong,.review-person b {overflow-wrap:anywhere;margin-right:auto}
+.lobby-request code,.review-person code {letter-spacing:.11em}
+.review-person {padding:15px;border:1px solid #dcb98747;border-radius:11px;background:#dfb36709}
+.review-person b {font-size:18px}
+[data-trust] p {margin-bottom:10px}
+.lobby-gate .app-match {
+  font-size:32px;letter-spacing:.24em;text-align:center;padding:11px 0;
+  border:1px solid #ebc2874a;border-radius:10px;background:#e6bc740b;
+}
+.lobby-gate .role-message {display:flex;align-items:center;gap:8px;color:var(--mint);font-size:14px}
+.lobby-gate h1 {font-size:30px}
+.lobby-gate p {line-height:1.5;overflow-wrap:anywhere}
+.lobby-gate .stack {gap:12px}
+.lobby-gate small {overflow-wrap:anywhere}
+@media (max-width:960px) {
+  .lobby-card {grid-template-columns:1fr;gap:15px}
+  .lobby-options {padding:13px 0 0;border:0;border-top:1px solid #dcc9a647}
+}
+@media (max-width:590px) {
+  .lobby-request {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px}
+  .lobby-queue {padding:14px}
+  .lobby-request code {text-align:right}
+  .lobby-copy button {width:100%}
+}
+@media (max-height:690px) {
+  .lobby-gate .welcome-art {height:95px}
+  .lobby-gate .stack {padding:18px 22px 22px}
+}

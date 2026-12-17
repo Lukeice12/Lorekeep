@@ -99,6 +99,7 @@ import { saveNPC } from './interiors/people.mjs';
 import { highlightNPC, mountNpcRoster, npcRosterActions } from './npc-roster.mjs';
 import { projectInterior } from './interiors/schema.mjs';
 import { mountHosting, roomRequest, scenes } from './hosting.mjs';
+import { joinGame, tableMessage } from './desktop-join.mjs';
 import {
   bestiaryState,
   renderBestiary,
@@ -309,6 +310,33 @@ function pop(target, content) {
 function confirmAction(title, text, callback, label = 'Delete') {
   dialog(title, `<p class="prose">${h(text)}</p>`, callback, label, { danger: true });
 }
+let waitingCount=0, lobbyTimer, lobbyVersion=0;
+function hostLobby(info) {
+  if (remote || tableKey || sheetRoute) return;
+  const version=++lobbyVersion;
+  clearTimeout(lobbyTimer);
+  const count=info.lobby?.waiting.length ?? info.count ?? 0;
+  if (count>waitingCount && ui.page!=='players' && !ui.player && !modal.open)
+    notify('Someone is waiting to join. Review their request in Play together.');
+  waitingCount=count;
+  const badge=$('aside .lobby-count');
+  if (badge) {badge.textContent=String(count);badge.hidden=!count;}
+  if (!info.running && !info.campaignId) return;
+  // Keep the host informed when they're running an encounter elsewhere.
+  // The full roster is already being refreshed on Play together.
+  const poll=async()=>{
+    if (version!==lobbyVersion) return;
+    if (!document.hidden && !ui.player && ui.page!=='players') {
+      try {
+        const status=await roomRequest({action:'waiting'});
+        if (version===lobbyVersion) hostLobby(status);
+        return;
+      } catch { /* Retry without interrupting the DM's work. */ }
+    }
+    if (version===lobbyVersion) lobbyTimer=setTimeout(poll,4500);
+  };
+  lobbyTimer=setTimeout(poll,4500);
+}
 function sidebar(c) {
   // The atlas image is an authenticated campaign upload even on hosts
   // that predate the separate Four Reaches cover.
@@ -318,11 +346,15 @@ function sidebar(c) {
   const nav = (keys) =>
     keys
       .split(' ')
-      .map((k) => btn('nav', ...navItems[k], k, ui.page === k ? 'active' : ''))
+      .map((k) => {
+        const item=btn('nav', ...navItems[k], k, ui.page === k ? 'active' : '');
+        return k==='players' && !remote ? item.replace('</button>',`<span class="lobby-count" ${waitingCount?'':'hidden'}>${waitingCount}</span></button>`) : item;
+      })
       .join('');
   return `<div class="brand"><img src="/mark.svg" alt="" width="34"><b>Lorekeep</b>${btn('sidebar', 'X', '', '', 'on-mobile subtle', 'Close menu')}</div>
  <div class="scroll"><button type="button" class="cover${isReaches(c,ui.mapId) ? ' cover-reaches' : isSteam(c,ui.mapId) ? ' cover-steam' : ''}"${backdrop} data-do="${remote ? 'nav' : 'campaigns'}" data-id="players"><div><small class="caps">${remote ? 'Co-DM' : 'Campaign'}</small><strong>${h(c.name)}</strong></div>${icon('ChevronsUpDown', 16)}</button>
  <nav>${btn('runSession','Play',c.run?.started?'Resume session':'Run session','','run-start')}
+ ${desktop ? btn('joinGame','DoorOpen','Join game','','nav-join') : ''}
  ${nav('atlas character')}${btn('beyond','FileUp','Import character','','nav-import')}${nav('players combat')}${btn('dice', 'Dices', 'Dice tray')}
  <small class="caps">Campaign</small>${nav('builder library bestiary tracker quest session dm')}
  ${remote ? '' : nav(ui.aiEnabled ? 'assistant studio' : 'studio')}
@@ -489,6 +521,8 @@ function draw(keepScroll = true) {
   else if (ui.page === 'players') {
     closeHosting = mountHosting(page, {
       campaign: c,
+      desktop: !!desktop,
+      hostLobby,
       remote,
       dialog,
       confirm: confirmAction,
@@ -1817,6 +1851,11 @@ Object.assign(actions, {
       },
     ),
   dataFolder: () => desktop?.postMessage?.('data-folder'),
+  joinGame: () => {
+    if (!desktop || ui.player || remote) return;
+    shell.classList.remove('opened');
+    joinGame(desktop,dialog,dismiss);
+  },
   useLibrary: () => desktop?.postMessage?.('choose-library'),
   updateCheck: () => requestUpdate('updates-check'),
   updateForget: () => requestUpdate('updates-forget'),
@@ -2157,8 +2196,16 @@ try {
     if (location.hash === '#bestiary') ui.page = 'bestiary';
     if (Object.hasOwn(workspaces, location.hash.slice(1))) ui.page = location.hash.slice(1);
     draw();
+    // The guest listener can outlive a workspace reload. Resume its badge
+    // without opening Play together or polling when no table is running.
+    if (!remote && !tableKey && !sheetRoute && !ui.player && ui.page!=='players') {
+      void roomRequest({action:'waiting'}).then(info=>{
+        if (!lobbyVersion && info.campaignId) hostLobby(info);
+      }).catch(()=>{});
+    }
     if (desktop) {
       desktop.addEventListener('message', ({ data }) => {
+        if (data?.type === 'lorekeep-guest') return tableMessage(data,notify);
         if (data?.type !== 'lorekeep-updates') return;
         appUpdates = data;
         showUpdateStatus();

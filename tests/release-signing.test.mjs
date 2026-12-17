@@ -116,7 +116,7 @@ test('public releases pin the README, upload only the four download files and re
   const me = { login: 'Lukeice12', id: 1 };
   const repo = { id: 1501297009, full_name: 'Lukeice12/Lorekeep-Downloads', owner: me, private: false,
     visibility: 'public', default_branch: 'main', permissions: {push: true} };
-  const head = '021888a3f6b9f02596e5f5b9941b4a3569e7e43c';
+  const head = '8ed302582e265cfb48b931068452adfee58ff175';
   const main = { object: {type: 'commit', sha: head} };
   const base = '/repos/' + repo.full_name, path = base + '/releases';
   const assets = ['-win-x64.msi', '-win-x64.msi.sig', '-win-x64.zip', '-SHA256.txt'].map((suffix, index) => {
