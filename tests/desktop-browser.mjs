@@ -94,9 +94,9 @@ try{
   await page.locator('#modal [name=beyond]').waitFor();
   await page.locator('.sheet-jumps button').filter({hasText:'Gear'}).click();
   await page.locator('#modal [name="detail.coins.gp"]').waitFor();
-  await page.locator('#modal [data-do=close]').click();
+  await page.locator('#modal .modal-head [data-do=close]').click();
   await page.locator('aside [data-id=atlas]').click();
-  await page.locator('.atlas').waitFor();
+  await page.locator('#page div.atlas').waitFor();
   console.log('PASS Bundled character import shortcut and editable inventory');
   console.log('PASS Native startup, isolated profile and private server');
   const second=start();
