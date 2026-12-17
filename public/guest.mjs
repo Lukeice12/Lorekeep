@@ -1,5 +1,6 @@
 import { $, h, btn, icon, input, field, opt, select, types, findEntries, empty } from './shared.mjs';
 import { request } from './store.mjs';
+import { abilityRolls, attackRolls, openDice, sheetThrow, closeDice } from './dice-tray.mjs';
 import { clipboard } from './hosting.mjs';
 import { beyondLink, beyondURL, scoreFields, scoreSummary, readSheet, abilities, quickFields,
   quickSummary, playbookFrom, bindPDFReview } from './characters.mjs';
@@ -7,6 +8,7 @@ import { applyChanges } from './changes.mjs';
 import { legacyCards } from './legacy-cards.mjs';
 import { partyPage, partyDialog, paintMarks, mapDialog, readyCard, objectives } from './guest-party.mjs';
 import { speciesInput, raceField, bindSpecies, raceReference } from './species.mjs';
+import { attackFields, attacksFrom, bindAttackFields } from './attack-fields.mjs';
 import { portrait, faceChoices } from './interiors/people.mjs';
 import { atlas, bindAtlas, camera } from './atlas.mjs';
 import { builderState, mountBuilder } from './interiors/editor.mjs';
@@ -116,6 +118,7 @@ function welcome(invite, message = '') {
 }
 function expire() {
   if (terminal) return;
+  closeDice(true);
   terminal = true;
   showAtmosphere(null);
   clearInterval(timer);
@@ -209,7 +212,10 @@ async function refresh() {
     const changed = (...fields) => fields.some(key=>previous?.[key]!==incoming[key] &&
       JSON.stringify(previous?.[key])!==JSON.stringify(incoming[key]));
     if (first) tab = incoming.sheet || spectating() ? 'table' : 'sheet';
-    if (data && data.sheet?.id !== incoming.sheet?.id && modal.open) close();
+    if (data && data.sheet?.id !== incoming.sheet?.id) {
+      closeDice(true);
+      if (modal.open) close();
+    }
     if (!first && incoming.ready && incoming.ready.id!==data.ready?.id) tell(incoming.ready.prompt+' · Open Party to respond');
     if (!first && incoming.handouts[0]?.id && incoming.handouts[0].id!==data.handouts[0]?.id)
       tell('New handout · '+incoming.handouts[0].title);
@@ -251,7 +257,7 @@ const tabs = [
 function layout() {
   document.title = data.campaign + ' · Lorekeep';
   root.innerHTML = `<div class="guest-head">${brand}<div class="seat"><b>${h(me.name)}</b><small>${preview?'Read-only preview · ':''}${spectating()?'Spectator':'Player'}</small></div><small class="visitor-status">Live</small>${preview?'':btn('logout', 'DoorOpen', '', '', 'subtle', 'Sign out')}</div>
-  <div class="guest-nav">${tabs.filter(([k])=>!spectating() || ['table','codex'].includes(k)).map(([k, ic, title]) => btn('tab', ic, title, k)).join('')}</div>
+  <div class="guest-nav">${tabs.filter(([k])=>!spectating() || ['table','codex'].includes(k)).map(([k, ic, title]) => btn('tab', ic, title, k)).join('')}${spectating() || preview ? '' : btn('dice','Dices','Dice')}</div>
   <div class="guest-body"></div>`;
   showTab(tab);
 }
@@ -527,7 +533,7 @@ function showSheet() {
  <div class="player-overline"><small class="caps">${h(data.campaign)}</small><h1>My character</h1></div>
  ${
    s
-     ? `<section class="panel stack hero-card"><div class="row spread wrap">${hero()}${btn('edit', 'Pencil', 'Edit sheet')}</div>${stats()}${scoreSummary(s)}${raceReference(s.species)}
+     ? `<section class="panel stack hero-card"><div class="row spread wrap">${hero()}${btn('edit', 'Pencil', 'Edit sheet')}</div>${stats()}${preview ? scoreSummary(s) : abilityRolls(s,abilities)+attackRolls(s)}${raceReference(s.species)}
  <div class="row wrap">${beyondLink(s) || btn('edit', 'Link', 'Link D&D Beyond')}${btn('edit', 'FileUp', 'Refresh from PDF', 'pdf')}</div>
  ${s.knownLanguages || s.originStory ? `<small>${h([s.originStory,s.knownLanguages].filter(Boolean).join(' · '))}</small>`:''}
  ${quickSummary(s)}
@@ -549,7 +555,7 @@ function sheetEditor(showFile) {
     data.sheet ? 'Edit my sheet' : 'Add my character',
     `<div class="import-box stack">
   ${input('beyond', 'D&D Beyond sheet link or character ID', s.beyond, 'placeholder="https://www.dndbeyond.com/characters/…" maxlength="500"')}
-  <small>Use the link to open Beyond. To bring in stats, choose <b>Manage → Export to PDF</b> on the sheet, then select that file here.</small>
+  <small>Use the link to open Beyond. To bring in stats and attacks, choose <b>Manage → Export to PDF</b> on the sheet, then select that file here.</small>
   ${field('Import a fillable PDF · optional', '<input name="file" type="file" accept=".pdf,application/pdf">')}
   <small id="parsed" role="status">Only the fields below are sent. Review them before saving.</small></div>
   ${input('name', 'Character name', s.name, 'required maxlength="250"')}
@@ -559,6 +565,7 @@ function sheetEditor(showFile) {
   <div class="split">${input('speed', 'Speed', s.speed, 'maxlength="250" placeholder="30 ft."')}${number('proficiency', 'Proficiency bonus', -99, 99)}</div>
   ${scoreFields(s)}
   ${raceField(s)}${faceChoices(s, false, true)}
+  ${attackFields(s)}
   ${quickFields(s)}
   <small>Your DM can share your character’s name, description and token with the party. Only you and DMs get your sheet details.</small>`,
     'Save sheet',
@@ -567,6 +574,7 @@ function sheetEditor(showFile) {
     upload = form.elements.file,
     submit = $('[type=submit]', form);
   bindSpecies(form);
+  bindAttackFields(form);
   let pdf = false;
   if (showFile) upload.focus();
   upload.onchange = async () => {
@@ -578,6 +586,7 @@ function sheetEditor(showFile) {
     try {
       const fields = await readSheet(upload.files[0]);
       delete fields.player;
+      const current = fields.attacks ? { ...s, attacks: attacksFrom(Object.fromEntries(new FormData(form))) } : s;
       for (const [k, v] of Object.entries(fields)) {
         if (k === 'scores')
           v.forEach((value, i) => {
@@ -586,10 +595,12 @@ function sheetEditor(showFile) {
         else if (k !== 'player' && form.elements.namedItem(k)) form.elements.namedItem(k).value = v;
       }
       form.elements.species.dispatchEvent(new Event('input'));
-      bindPDFReview(form,s,fields);
+      bindPDFReview(form,current,fields);
       pdf = true;
       note.textContent =
-        'Stats imported. Review them below before saving.' +
+        'Stats imported. ' +
+        (fields.attacks ? 'Review attacks and stats below before saving.' :
+          'No readable attacks found. Add attacks by hand if needed.') +
         (s.name && fields.name && s.name !== fields.name
           ? ' The name differs from your current character.'
           : '');
@@ -614,6 +625,7 @@ function sheetEditor(showFile) {
     sheet.scores = abilities.map((_, i) => (f.get('stat' + i) ? Number(f.get('stat' + i)) : null));
     submit.disabled = true;
     try {
+      sheet.attacks = attacksFrom(Object.fromEntries(f));
       const next = await write('/api/sheet', 'PUT', { version, sheet, pdf });
       if (terminal) return;
       ++sequence;
@@ -653,6 +665,15 @@ function answerRoll(key) {
     'Submit result');
   const form = $('form', modal);
   const submit = $('[type=submit]', form);
+  if (!preview && !spectating() && row.command.startsWith('!roll ')) {
+    const here = document.createElement('button');
+    here.type = 'button';
+    here.textContent = 'Roll here · ' + row.command.slice(6);
+    here.onclick = () => openDice({scope:me.id, initial:{
+      formula:row.command.slice(6), title:rollKinds[row.kind], person:data.sheet?.name
+    }, useTotal:total=>{ if(form.isConnected) form.elements.total.value=total; }});
+    form.elements.total.closest('label').before(here);
+  }
   form.elements.reply.oninput = () => {
     const total = parseAvrae(form.elements.reply.value);
     form.elements.total.value = total ?? '';
@@ -752,7 +773,12 @@ function updateCommand() {
     ? copyRow(result)
     : '<small>Use a dice expression such as 2d6+3.</small>';
 }
-async function actions(key, value) {
+async function actions(key, value, button, event) {
+  if (key === 'dice' || key === 'sheetRoll') {
+    if (preview || spectating() || terminal || !data) return;
+    return openDice({scope:me.id,initial:key === 'sheetRoll' ? sheetThrow(button,event) : {},
+      share:body=>sendParty({action:'note',body})});
+  }
   if (key === 'logout') {
     await request('/api/logout', 'POST', {});
     return expire();
@@ -852,7 +878,7 @@ async function boot() {
   });
   document.addEventListener('click', (e) => {
     const button = e.target.closest('[data-do]');
-    if (button) actions(button.dataset.do, button.dataset.id).catch((error) => showMessage(error.message));
+    if (button) actions(button.dataset.do, button.dataset.id, button, e).catch((error) => showMessage(error.message));
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !modal.open) $('.maximized')?.classList.remove('maximized');

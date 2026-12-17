@@ -26,6 +26,7 @@ import {
   clamp,
 } from './shared.mjs';
 import { request, persist, draftLibrary, readChanges } from './store.mjs';
+import { openDice, sheetThrow } from './dice-tray.mjs';
 import { camera, locations, atlas, bindAtlas } from './atlas.mjs';
 import {
   knownToParty,
@@ -86,7 +87,7 @@ import { recordBattle } from './battle.mjs';
 import { battleActions } from './battle-dm.mjs';
 import { mechanismActions, moveRoutes, mechanismButton } from './mechanisms-dm.mjs';
 import * as hostTools from './hosting.mjs';
-import { templates, assistant, draftFor, directPrompt, proposal, mapProposal } from './assistant.mjs';
+import { templates, assistant, clearAssistantDrafts, draftFor, directPrompt, proposal, mapProposal } from './assistant.mjs';
 import { present, receive } from './table.mjs';
 import { mountBuilder, builderState, buildingForm, lowMemoryMaps } from './interiors/editor.mjs';
 import { detachDistrict } from './interiors/districts.mjs';
@@ -103,6 +104,7 @@ import {
 } from './bestiary.mjs';
 import { index as bestiary, draftProfile, matching, newCopy, crText } from './bestiary-library.mjs';
 import { bindSpecies } from './species.mjs';
+import { bindAttackFields } from './attack-fields.mjs';
 const remote = document.body.dataset.guest === 'dm' ? { name: document.body.dataset.name } : null;
 const tableKey = location.hash.match(/^#table\/([\da-f-]{36})$/i)?.[1];
 const desktop = !remote && !tableKey && document.body.hasAttribute('data-desktop') && window.chrome?.webview;
@@ -116,6 +118,7 @@ const modal = $('#modal'),
   page = $('#page'),
   shell = $('#shell');
 const ui = {
+  aiEnabled: false,
   cartographer: {},
   rolls: {},
   atmosphere: {},
@@ -148,7 +151,6 @@ let state,
   activePrompt,
   conflict,
   remoteRead = false;
-const history = [];
 const campaign = () => state.campaigns.find((c) => c.id === ui.campaign) || state.campaigns[0];
 const entry = (k) => campaign().entries.find((e) => e.id === k);
 const publicEntry = (e) => (tableKey ? e.visible : knownToParty(campaign(), e));
@@ -285,7 +287,7 @@ function sidebar(c) {
  <div class="scroll"><button type="button" class="cover${isReaches(c,ui.mapId) ? ' cover-reaches' : isSteam(c,ui.mapId) ? ' cover-steam' : ''}"${backdrop} data-do="${remote ? 'nav' : 'campaigns'}" data-id="players"><div><small class="caps">${remote ? 'Co-DM' : 'Campaign'}</small><strong>${h(c.name)}</strong></div>${icon('ChevronsUpDown', 16)}</button>
  <nav>${btn('runSession','Play',c.run?.started?'Resume session':'Run session','','run-start')}<small class="caps">World</small>${nav('atlas builder cartographer library bestiary relations')}
  <small class="caps">Campaign</small>${nav('players world simulation tracker character treasury legacy quest session')}
- <small class="caps">DM tools</small>${nav(remote ? 'combat rolls atmosphere dm' : 'combat rolls atmosphere dm assistant studio')}</nav></div>
+ <small class="caps">DM tools</small>${btn('dice', 'Dices', 'Dice tray')}${nav('combat rolls atmosphere dm')}${remote ? '' : nav(ui.aiEnabled ? 'assistant studio' : 'studio')}</nav></div>
  <div class="bottom-nav"><nav>${remote ? btn('leave', 'DoorOpen', 'Sign out') : nav('settings')}</nav><div class="save-state ${network === 'Offline' ? 'bad' : ''}"><i></i><span id="local">${h(network)}</span></div></div>`;
 }
 function header(c) {
@@ -493,6 +495,7 @@ const workspaces = {
 const routes = ['builder', 'players', 'bestiary', ...Object.keys(workspaces)];
 function go(name) {
   if (ui.player && name !== 'atlas') return;
+  if (name === 'assistant' && !ui.aiEnabled) return;
   if (remote && ['assistant','studio', 'settings'].includes(name)) return;
   if (
     !tableKey &&
@@ -547,9 +550,13 @@ async function commit(change, message = '', after = null) {
 async function sync() {
   if (!state || remoteRead || savePending || (document.hidden && !broadcast)) return;
   remoteRead = true;
-  const original = state;
+  const original = state, priorAI = aiStatus;
   try {
-    const { revision } = await request('/api/health');
+    const { revision, aiEnabled = false } = await request('/api/health');
+    if (!remote && !ui.player && priorAI === aiStatus && !aiStatus.busy && aiEnabled !== ui.aiEnabled) {
+      if (aiEnabled) void changeAI('status');
+      else applyAI({ enabled: false, connected: false });
+    }
     if (network === 'Offline') status(remote ? 'Synced with host' : 'Saved locally');
     if (revision === original.revision || savePending || state !== original) return;
     if (
@@ -1318,6 +1325,7 @@ function editEntry(old, draft = {}, chooseType = false, notice = '', fromAI = fa
     },
     old ? 'Save changes' : 'Create entry',
   );
+  bindAttackFields($('#form', modal));
 }
 function linkForm(key, old) {
   const c = campaign();
@@ -1510,6 +1518,58 @@ function requestUpdate(command) {
   if (desktop && !ui.player && ui.page === 'settings' && appUpdates && appUpdates.state !== 'portable')
     desktop.postMessage(command);
 }
+let aiStatus = { connected: false };
+function aiControls() {
+  const { connected, busy, error } = aiStatus;
+  const caption = busy ? (busy === 'disable' ? 'Turning off…' : 'Checking Codex sign-in…')
+    : error || (connected ? 'Codex is signed in on this computer.' : 'Install Codex and sign in on this computer to connect.');
+  return `<div class="row wrap spread"><h3>AI features</h3><span class="caps">${ui.aiEnabled ? 'On' : 'Off'}</span></div>
+    <p class="muted">The DM assistant and Refine with Codex are optional for this library. You can use all local tools with AI off.</p>
+    <p class="muted">Checking sign-in sends no campaign text. Only requests you review and send go to OpenAI and may count toward your plan.</p>
+    <p role="status">${h(caption)}</p>
+    <div class="row wrap">
+      <button type="button" data-do="aiSetting" data-id="check" ${busy ? 'disabled' : ''}>${icon('RefreshCw')}Check Codex sign-in</button>
+      ${ui.aiEnabled
+        ? btn('aiSetting', 'CircleStop', 'Turn off AI', 'disable')
+        : `<button type="button" class="gold" data-do="aiSetting" data-id="enable" ${!connected || busy ? 'disabled' : ''}>${icon('Sparkles')}Enable AI</button>`}
+    </div>`;
+}
+function applyAI({ enabled, connected, error }) {
+  aiStatus = { connected, error };
+  const changed = ui.aiEnabled !== enabled;
+  ui.aiEnabled = enabled;
+  if (changed && !enabled) {
+    clearAssistantDrafts();
+    if (ui.cartographer.fromAI) ui.cartographer = {};
+    if (ui.page === 'assistant') return go('settings');
+  }
+  if (ui.player) return;
+  const panel = $('#ai-settings', page);
+  if (panel) panel.innerHTML = aiControls();
+  if (!changed) return;
+  if (ui.page === 'studio') return draw();
+  // Keep the active editor and map untouched when another window changes consent.
+  const scroll = $('aside .scroll').scrollTop;
+  $('aside').innerHTML = sidebar(campaign());
+  $('aside .scroll').scrollTop = scroll;
+  if (ui.runMode) attachSession(sessionHost());
+}
+async function changeAI(action) {
+  if (remote || ui.player || tableKey || (action !== 'status' && ui.page !== 'settings')) return;
+  if (aiStatus.busy && action !== 'disable') return;
+  if (action === 'enable' && !aiStatus.connected) return;
+  const pending = aiStatus = { ...aiStatus, busy: action };
+  const panel = $('#ai-settings', page);
+  if (panel) panel.innerHTML = aiControls();
+  try {
+    const result = await request('/api/settings/ai', 'POST', { action });
+    if (pending === aiStatus) applyAI(result);
+  } catch (error) {
+    if (pending !== aiStatus) return;
+    applyAI({ enabled: false, connected: false, error: error.message });
+    if (ui.page !== 'settings' && !ui.player) notify(error.message);
+  }
+}
 function settings(c) {
   return `<article class="wide narrow">${titleBar('Settings', btn('project', 'Plus', 'New campaign', '', 'gold'))}
  <section class="panel"><h3>Campaigns</h3>${state.campaigns
@@ -1524,6 +1584,7 @@ function settings(c) {
  <section class="panel"><h3>World builder</h3>
  ${check('lowMemoryMaps', 'Reduce map memory', lowMemoryMaps())}
  <p class="muted">Uses less graphics memory on this browser. Panning and zooming may be slower on large maps. Takes effect the next time you open the builder.</p></section>
+ <section class="panel" id="ai-settings">${aiControls()}</section>
  <section class="panel"><h3>Local data</h3><p class="muted">${desktop ? 'Campaigns and images stay on this computer.' : 'Stored in data/campaigns.sqlite on this computer.'} The library uses ${(new Blob([JSON.stringify(state)]).size / 1048576).toFixed(2)} of 64 MB for text and references. Uploaded images live separately in the assets folder. Backups include all campaigns, maps and DM secrets.</p>
  ${desktop ? '<div class="row wrap">'+btn('dataFolder','FolderOpen','Open data folder')+btn('useLibrary','Database','Use existing library')+'</div><p class="muted">Open the campaigns.sqlite file from another Lorekeep data folder. Its assets and backups stay alongside it.</p>' : ''}
  <div class="row wrap">${btn('backup', 'DatabaseBackup', 'Back up now', '', 'gold')}${btn('checkpoints','RefreshCw','Checkpoints')}${btn('export', 'Download', 'Export campaign')}${btn('import', 'Upload', 'Import copy')}</div>
@@ -1536,6 +1597,7 @@ function settings(c) {
  <p><kbd>Ctrl K</kbd> Search your campaign &nbsp; <kbd>D</kbd> Roll dice &nbsp; <kbd>Esc</kbd> Close or cancel</p></section></article>`;
 }
 function reviewAI() {
+  if (!ui.aiEnabled || remote || ui.player) return;
   const c = campaign(),
     d = draftFor(c);
   if (d.pending) return;
@@ -1546,6 +1608,7 @@ function reviewAI() {
  <div class="import-notice">${d.safe ? 'Player-visible records and your question. Check your own wording for spoilers.' : 'Private DM context. Check the notes and secrets included below.'}</div>
  <label class="field"><span>Full request</span><textarea readonly rows="13">${h(prompt)}</textarea></label>`,
     async () => {
+      if (!ui.aiEnabled || remote || ui.player) return;
       dismiss();
       d.pending = true;
       d.error = '';
@@ -1559,6 +1622,10 @@ function reviewAI() {
           signal: d.controller.signal,
         });
         const data = await res.json();
+        if (data.disconnected) {
+          applyAI({ enabled: false, connected: false, error: data.error });
+          return;
+        }
         if (!res.ok) throw Error(data.error || 'Codex could not answer.');
         d.answer = data.answer;
       } catch (error) {
@@ -1566,8 +1633,8 @@ function reviewAI() {
       } finally {
         d.pending = false;
         delete d.controller;
-        if (c.id === ui.campaign && ui.page === 'assistant' && !modal.open) draw();
-        else if (!ui.player && c.id === ui.campaign)
+        if (ui.aiEnabled && c.id === ui.campaign && ui.page === 'assistant' && !modal.open) draw();
+        else if (ui.aiEnabled && !ui.player && c.id === ui.campaign)
           notify(d.error ? 'Check DM assistant for details.' : 'Your Codex response is ready.');
       }
     },
@@ -1667,6 +1734,7 @@ Object.assign(actions, {
   useLibrary: () => desktop?.postMessage?.('choose-library'),
   updateCheck: () => requestUpdate('updates-check'),
   updateConnect: () => requestUpdate('updates-connect'),
+  aiSetting: changeAI,
   backup: async () => {
     const { file } = await request('/api/backup', 'POST', {});
     dialog('Backup saved', `<p>All campaigns were backed up to</p><code>${desktop ? '' : 'data/'}${h(file)}</code>${desktop ? btn('dataFolder','FolderOpen','Open data folder') : ''}`);
@@ -1714,9 +1782,10 @@ Object.assign(actions, {
             ? ' The name differs from the current character.'
             : '';
         const hint =
-          '<p class="import-notice">Found ' +
-          Object.keys(parsed).length +
-          ' fields. Verify the name and stats before saving.' +
+          '<p class="import-notice">' +
+          (parsed.attacks
+            ? 'Review the character stats and ' + parsed.attacks.length + ' imported attack' + (parsed.attacks.length === 1 ? '.' : 's.')
+            : 'No readable attacks found. Check the stats and add attacks by hand if needed.') +
           warning +
           (old ? ' Missing fields keep their old values.' : '') +
           '</p>';
@@ -1761,19 +1830,9 @@ Object.assign(actions, {
     }
   },
   preview: () => dialog('Codex prompt', area('prompt', 'Ready to copy', makePrompt(), '', 10)),
-  dice: () => {
-    dialog(
-      'Dice roller',
-      `<div class="dice-types">${[4, 6, 8, 10, 12, 20, 100].map((n) => btn('die', '', 'd' + n, n)).join('')}</div>
- <div id="dice-result"></div>${input('formula', 'Dice formula', '1d20', 'autofocus required maxlength="40"')}<div id="past"></div>`,
-      (v) => doRoll(v.formula),
-      'Roll dice',
-    );
-    renderRolls();
-  },
-  die: (key) => {
-    $('[name="formula"]').value = '1d' + key;
-    doRoll('1d' + key);
+  dice: () => { if (!ui.player) openDice({scope:ui.campaign}); },
+  sheetRoll: (_,button,event) => {
+    if (!ui.player) openDice({scope:ui.campaign,initial:sheetThrow(button,event)});
   },
   fighter: (key) => fighterForm(key ? campaign().combat.combatants.find((a) => a.id === key) : null),
   encounterPlan: async () => {
@@ -1870,23 +1929,6 @@ function hpForm(key, heal) {
     heal ? 'Heal' : 'Apply damage',
   );
 }
-function doRoll(expr) {
-  const r = roll(expr);
-  history.unshift(r);
-  if (history.length > 20) history.pop();
-  renderRolls();
-  $('.form-error', modal).hidden = true;
-}
-function renderRolls() {
-  const r = history[0];
-  $('#dice-result').innerHTML = r
-    ? `<div class="roll"><strong>${r.total}</strong><small>${h(r.dice.join(' + ') + r.mod)}</small></div>`
-    : '';
-  $('#past').innerHTML = history
-    .slice(1, 6)
-    .map((a) => `<div class="line row spread"><span>${h(a.formula)}</span><b>${a.total}</b></div>`)
-    .join('');
-}
 document.addEventListener('click', async (e) => {
   const target = e.target.closest('[data-do]');
   if (!flyout.contains(e.target)) closePop();
@@ -1894,9 +1936,11 @@ document.addEventListener('click', async (e) => {
     shell.classList.remove('opened');
   if (!target || savePending) return;
   const { do: name, id: key } = target.dataset;
+  if (['template', 'ask', 'mapProposal', 'cancelAI', 'clearAI', 'saveAI', 'copy', 'preview'].includes(name)
+    && (!ui.aiEnabled || ui.page !== 'assistant' || remote || ui.player)) return;
   if (!['layer'].includes(name)) closePop();
   try {
-    await actions[name](key || '', target);
+    await actions[name](key || '', target, name === 'sheetRoll' ? e : undefined);
   } catch (error) {
     report(error);
   }
@@ -1922,6 +1966,7 @@ document.addEventListener('change', (e) => {
     $('#specific').innerHTML = $('#specific', temp.content).innerHTML;
     $('#visibility').innerHTML = $('#visibility', temp.content).innerHTML;
     bindSpecies($('#form', modal));
+    bindAttackFields($('#form', modal));
   }
   if (e.target.name === 'focus') actions.focus(e.target.value);
   if (e.target.name === 'depth') {
@@ -2033,6 +2078,7 @@ try {
       builderAPI?.showLibrary(librarySection);
     }
     setInterval(sync, 3500);
+    if (!remote) void sync();
     window.addEventListener('focus', sync);
     document.addEventListener('visibilitychange', sync);
   }

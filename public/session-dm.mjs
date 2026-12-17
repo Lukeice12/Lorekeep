@@ -85,7 +85,7 @@ export function attachSession(host) {
       +panel('party',(slots||hint('Add a character in Party.'))+(combat?'<div class="sr-line">'+btn('nav','Swords',combat.name+' · R'+c.combat.round,'combat')+compact('turn','ArrowRight','Next turn','next')+'</div>':''))
       +panel('quick','<div class="sr-actions">'+btn('srNote','Pencil','Note')+btn('srNpc','UserRound','Improvise')+btn('srTime','Clock','Time')+btn('nav','Dices','Rolls','rolls')+
         btn('nav','Music','Sound','atmosphere')+btn('nav','Swords','Combat','combat')+
-        (host.remote?'':btn('nav','Sparkles','Assistant','assistant')+btn('checkpoints','RefreshCw','Save point'))+'</div>')
+        (host.remote?'':(ui.aiEnabled?btn('nav','Sparkles','Assistant','assistant'):'')+btn('checkpoints','RefreshCw','Save point'))+'</div>')
       +panel('pins',d.pins.map(k=>find(c.entries,k)).filter(Boolean).map(e=>'<div class="sr-line">'+btn('detail','Bookmark',e.name,e.id,'subtle')+compact('srUnpin','X','Unpin',e.id)+'</div>').join('')+btn('srPin','Plus','Pin record','','subtle'))
       +panel('threads',reminders('threads'))
       +panel('agenda',eventQueue(c).slice(0,4).map(e=>'<p>'+timeText(e.at)+' · '+h(e.name)+'</p>').join('')+btn('nav','CalendarDays','Living world','world','subtle'));

@@ -1,5 +1,8 @@
 import { h, input, btn, icon, field, area } from './shared.mjs';
 import { abilities } from './table-share.mjs';
+import { mergeAttacks, readAttacks } from './sheet-attacks.mjs';
+import { attackFields, attacksFrom, reviewAttacks } from './attack-fields.mjs';
+import { abilityRolls, attackRolls } from './dice-tray.mjs';
 
 import { speciesInput, raceField, raceReference } from './species.mjs';
 import { faceChoices } from './interiors/people.mjs';
@@ -67,6 +70,7 @@ const names = {
   ],
   passive: [
     'passiveperception',
+    'passive1',
     'passive',
     'passivewisdomperception',
     'passiveperceptionwis',
@@ -79,8 +83,9 @@ const names = {
 };
 const numberFields = new Set(['maxHp', 'ac', 'initiativeBonus', 'passive', 'proficiency']);
 export function mapBeyondFields(fields) {
+  const pairs = Array.from(fields);
   const all = new Map();
-  for (const [key, value] of fields) {
+  for (const [key, value] of pairs) {
     const norm = key
       .split('.')
       .at(-1)
@@ -115,11 +120,14 @@ export function mapBeyondFields(fields) {
     return raw ? Number(raw) : null;
   });
   if (scores.some((n) => n != null)) draft.scores = scores;
+  const attacks = readAttacks(pairs);
+  if (attacks.length) draft.attacks = attacks;
   return draft;
 }
 export function mergeSheet(old, parsed) {
   const merged = { ...old, ...parsed };
   if (parsed.scores) merged.scores = parsed.scores.map((n, i) => n ?? old?.scores?.[i] ?? null);
+  if (parsed.attacks) merged.attacks = mergeAttacks(old?.attacks, parsed.attacks);
   return merged;
 }
 const titles = {
@@ -142,19 +150,26 @@ export function bindPDFReview(form, old, parsed) {
   if (!form) return;
   form.querySelector('[data-pdf-review]')?.remove();
   const rows = sheetChanges(old, parsed).filter(row => form.elements.namedItem(row.key));
+  rows.push(...reviewAttacks(form, old?.attacks, parsed.attacks));
   if (!rows.length) return;
   const group = document.createElement('section');
   group.dataset.pdfReview = '';
   group.className = 'stack pdf-review';
   group.innerHTML = `<div class="row wrap"><b>PDF changes</b><button type="button" class="push" data-all>Use all</button>
     <button type="button" data-none>Keep current</button></div><small>Check each value to use from this file. You can edit it below. Current HP, conditions and equipment stay unchanged.</small>
-    ${rows.map(({title,before,value},i) => `<label><input type="checkbox" checked value="${i}"><span>${h(title)}</span>
-      <s>${h(before === '' ? '—' : before)}</s><span>→</span><strong>${h(value)}</strong></label>`).join('')}`;
+    ${rows.map(({title,before,value,attack},i) => attack == null
+      ? `<label><input type="checkbox" checked value="${i}"><span>${h(title)}</span>
+          <s>${h(before === '' ? '—' : before)}</s><span>→</span><strong>${h(value)}</strong></label>`
+      : `<label><input type="checkbox" checked value="${i}" data-review-attack="${attack}">
+          <span style="grid-column:2 / -1">${h(title)}<br>${before ? '<s>' + h(before) + '</s> → ' : ''}<strong>${h(value)}</strong></span></label>`
+    ).join('')}`;
   const anchor = form.querySelector('.import-box,.import-notice');
   if (anchor) anchor.after(group);
   else form.querySelector('.modal-body')?.prepend(group);
   const apply = check => {
-    const row = rows[+check.value], target = form.elements.namedItem(row.key);
+    const row = rows[+check.value];
+    if (row.apply) return row.apply(check.checked);
+    const target = form.elements.namedItem(row.key);
     target.value = check.checked ? row.value : row.before;
     target.dispatchEvent(new Event('input',{bubbles:true}));
   };
@@ -235,11 +250,12 @@ export const characterInputs = (
  ${input('proficiency', 'Proficiency bonus', e.proficiency ?? '', 'type="number" min="-99" max="99"')}${raceField(e)}${scoreFields(e)}${faceChoices(e)}
  ${input('knownLanguages','Languages · comma separated',e.knownLanguages,'maxlength="800"')}
  ${input('originStory','Background',e.originStory,'maxlength="250"')}
- <small>Only DMs can change these two fields. They control who can read language and background handouts.</small>${quickFields(e)}`;
+ <small>Only DMs can change these two fields. They control who can read language and background handouts.</small>${attackFields(e)}${quickFields(e)}`;
 export function saveSheet(e, v) {
   const url = beyondURL(v.beyond);
   if (v.beyond && !url) throw Error('Use a D&D Beyond character link or a numeric character ID.');
   e.beyond = url;
+  if ('attackFields' in v) e.attacks = attacksFrom(v);
   if ('spells' in v) e.playbook = playbookFrom(v);
   for (const k of ['knownLanguages', 'originStory']) if (k in v) e[k] = v[k];
   if (v.face != null && v.face !== '') e.face = +v.face;
@@ -264,7 +280,7 @@ export function sheetSummary(e) {
  ]
    .map(([label, val]) => `<div><small>${label}</small><b>${h(val ?? '—')}</b></div>`)
    .join('')}</div>
- ${scoreSummary(e)}${raceReference(e.species)}${quickSummary(e)}<div class="row wrap">${beyondLink(e)}${btn('pdf', 'FileUp', 'Refresh from PDF', e.id)}</div>
+ ${abilityRolls(e,abilities)}${attackRolls(e)}${raceReference(e.species)}${quickSummary(e)}<div class="row wrap">${beyondLink(e)}${btn('pdf', 'FileUp', 'Refresh from PDF', e.id)}</div>
  ${e.importedOn ? `<small>PDF snapshot from ${h(e.importedOn)}. Refresh after leveling up.</small>` : ''}</div>`;
 }
 export const pdfDialog = (
@@ -272,4 +288,4 @@ export const pdfDialog = (
 ) => `<p>On D&amp;D Beyond, choose <b>Manage → Export to PDF</b>. Select that fillable PDF here.</p>
  ${field('Character sheet', '<input name="file" type="file" accept=".pdf,application/pdf" required>')}
  ${input('beyond', 'Beyond link or character ID · optional', e?.beyond, 'placeholder="Paste the shared character link"')}
- <p class="muted">The browser reads basic stats locally. Review them before saving. Lorekeep saves only the fields you approve. Existing combat turns and hit points stay as they are.</p>`;
+ <p class="muted">The browser reads stats and attacks locally. Choose which changes to save. Existing combat turns and hit points stay as they are.</p>`;

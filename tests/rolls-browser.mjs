@@ -126,6 +126,13 @@ try {
   assert.doesNotMatch(await guest.locator('body').innerText(), /PRIVATE|DC 16|Sage/);
   await fits(guest, '.guest-body');
   await guest.locator('[data-do=answerRoll]').click();
+  await guest.getByRole('button',{name:'Roll here · 1d20+4'}).click();
+  await guest.locator('#dice-tray .roll strong').waitFor();
+  const rolled=await guest.locator('#dice-tray .roll strong').innerText();
+  await guest.locator('#dice-tray [data-use]').click();
+  await guest.locator('#dice-tray').waitFor({state:'detached'});
+  assert.equal(await field('total',guest).inputValue(),rolled);
+  assert.equal(live().rolls.find(r=>r.characterId==='Willow').status,'Requested');
   await field('reply', guest).fill('1d20 (17) + 4 = **21**');
   assert.equal(await field('total', guest).inputValue(), '21');
   await submit(guest);

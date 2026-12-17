@@ -21,6 +21,8 @@ The MCP process stores data locally and makes no external API calls. **Your MCP 
 
 ## In-app assistant
 
+This feature starts off. The host can check the local Codex sign-in and turn it on in **Settings → AI features**. Disabling it cancels pending in-app requests. This setting is independent of the external MCP client.
+
 The app also offers a direct, text-only request to Codex. Review the prompt before sending. This action uses your saved Codex sign-in, sends text to the provider and can consume plan usage or incur charges. It requests `gpt-6.3-astra` with `ultra` reasoning. Availability depends on your client and account. A failed request never triggers an automatic switch to a different model.
 
 For developers, `POST /api/assistant` accepts a same-origin JSON object containing only `prompt` and returns `answer`. The route allows one request per server at a time, up to 100,000 characters and 512 KiB per request. A five-minute deadline, browser disconnect or server shutdown stops the local child process. Cancellation cannot reverse usage already incurred.

@@ -93,6 +93,16 @@ function github() {
   };
 }
 
+// An automatic source push must pass the same privacy check as an upload.
+export async function assertPrivateOrigin() {
+  const request = github();
+  const me = await request('/user');
+  const repo = await request(repoPath);
+  check(me.login === owner && repo.owner.id === me.id && repo.full_name === slug &&
+    repo.private === true && repo.visibility === 'private' && repo.default_branch === 'main' && repo.permissions?.push,
+    'Automatic publishing requires the private ' + slug + ' repository.');
+}
+
 function verifyAsset(remote, local) {
   check(remote.name === local.name && remote.state === 'uploaded' &&
     remote.size === local.bytes.length && remote.digest === 'sha256:' + local.sha,

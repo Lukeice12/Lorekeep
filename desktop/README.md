@@ -21,6 +21,12 @@ For distribution, update the version in the desktop package manifest and lock, a
 
 ## Publishing an update
 
+This checkout uses local Git hooks on the Windows signing PC. Each app change committed to `main` bumps the patch version and runs unit, browser, dice and Windows Installer checks. The hook builds, signs, verifies the private destination, pushes the commit, publishes a stable release and records its URL in `dist/published.json`. Saved games, ordinary file saves, test-only and documentation-only commits, and other branches do not trigger distribution.
+
+To enable this on the signing PC after a fresh checkout, prepare the build tools above, make Playwright and pdf-lib available to Node and run `node desktop/ship.mjs install`. If set, the current NODE_PATH is recorded only in this checkout's Git hooks. Existing unrelated hooks are left untouched. For a one-off local commit, set `LOREKEEP_SKIP_RELEASE=1` for that command.
+
+Review the commit output for the published URL. A failed post-commit check leaves the source commit local or the release in draft. Fix the issue and run `node desktop/ship.mjs retry` with the same test dependencies. A retry can reuse signed assets for that exact commit. To distribute manually, follow the steps below.
+
 The app follows the latest stable GitHub release. Source edits, pushes, drafts and prereleases do not install on users' computers. Increment the three-part version for every update. Build, package and test that exact revision. From the signing account on the release PC, run the following commands.
 
 ```powershell

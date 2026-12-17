@@ -105,7 +105,7 @@ export function mountStudio(root,host) {
   const plans=c.interiors||[];
   const plan=()=>plans.find(b=>b.id===v.planId)||plans[0];
   const level=()=>plan()?.floors.find(f=>f.id===v.floorId)||plan()?.floors[0];
-  const ai=draftFor(c), suggestion=studioProposal(ai.answer);
+  const ai=host.ui.aiEnabled && draftFor(c), suggestion=ai && studioProposal(ai.answer);
   if(d.revision!==revision) {d.revision=revision; d.out=null;}
   const views={
     prep:()=>sub('Start with a scene',location()+entries('entryId','Focus','','Campaign overview')+
@@ -170,7 +170,7 @@ export function mountStudio(root,host) {
     return `<div class="row wrap"><h2 class="grow">${h(labels[name])}</h2>${edits?'<small class="study-tag">Unsaved preview</small>':''}</div>
       ${edits?'<small>Applying this preview saves a checkpoint first. Restore it from Checkpoints after closing the table.</small>':''}
       ${diagram||''}${prints[name](result)}
-      <div class="row wrap">${actions}${action('ask','Refine with Codex','Sparkles')}</div>`;
+      <div class="row wrap">${actions}${ai?action('ask','Refine with Codex','Sparkles'):''}</div>`;
   };
   const capture=()=>{
     for(const input of root.querySelectorAll('.study-tools [name]')) v[input.name]=input.value.trim();
@@ -178,7 +178,7 @@ export function mountStudio(root,host) {
   function render(jump=false) {
     const clock=publicWeather(c);
     root.innerHTML=`<article class="wide study">${titleBar('DM Studio',
-      btn('checkpoints','RefreshCw','Checkpoints')+btn('nav','Sparkles','Assistant','assistant'))}
+      btn('checkpoints','RefreshCw','Checkpoints')+(ai?btn('nav','Sparkles','Assistant','assistant'):''))}
       <div class="study-head"><div class="row wrap">${Object.entries(sections).map(([k,[label,glyph]])=>
         action('tab',label,glyph,k,k===d.tab?'current':'subtle')).join('')}</div>
         <small>${h(when(clock))}</small></div>
@@ -187,7 +187,7 @@ export function mountStudio(root,host) {
       <div class="study-columns"><div class="study-tools stack">${views[d.tab]()}</div>
       <section class="panel study-output stack" tabindex="-1" aria-live="polite">
         <small class="caps">${icon('Lock',14)} Private · Local planning</small>${result()}
-        <footer>Local tools work offline. Refine with Codex opens a draft for review before anything is sent.</footer>
+        <footer>Local tools work offline.${ai?' Refine with Codex opens a draft for review before anything is sent.':''}</footer>
       </section></div></article>`;
     if(jump) root.querySelector('.study-output').scrollIntoView({block:'start'});
   }
@@ -199,6 +199,7 @@ export function mountStudio(root,host) {
     }
   };
   async function run(key,value) {
+    if (['ask','load','skip'].includes(key) && (!ai || !host.ui.aiEnabled)) return;
     capture();
     if (key==='tab') {d.tab=value;d.out=null;render();return;}
     if (key==='discard') {d.out=null;render();return;}

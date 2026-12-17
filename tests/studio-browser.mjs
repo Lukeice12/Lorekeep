@@ -5,6 +5,7 @@ import { tableServer } from './table-fixture.mjs';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const prompts=[], answers=[];
 const app=await tableServer({
+  connected:()=>true,
   ask(request){
     prompts.push(request);
     if(!answers.length) throw Error('Unexpected assistant request.');
@@ -36,6 +37,8 @@ try {
   await input('goal').fill('Revisit the harbor');
   await click('prepare_session');
   assert.match(await output.innerText(),/Revisit the harbor/);
+  assert.equal(await page.locator('[data-id=assistant],[data-studio=ask]').count(),0);
+  assert.doesNotMatch(await page.locator('.study').innerText(),/assistant|refine with codex/i);
   await click('save_plan');
   assert.equal(rec().entries.some(e=>e.type==='session'),false);
   await apply();
@@ -76,6 +79,12 @@ try {
   await click('record_promise');await apply();
   await input('query').fill('ring');await click('campaign_history');
   assert.match(await output.innerText(),/Return the ring/);
+  await page.locator('aside [data-id=settings]').click();
+  await page.locator('[data-do=aiSetting][data-id=check]').click();
+  await page.locator('[data-do=aiSetting][data-id=enable]').click();
+  await page.locator('aside [data-id=assistant]').waitFor();
+  await page.locator('aside [data-id=studio]').click();
+  await output.waitFor();
   await page.setViewportSize({width:380,height:820});
   assert(await page.locator('.study').evaluate(n=>n.scrollWidth<=n.clientWidth+2));
   await click('ask');

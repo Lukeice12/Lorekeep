@@ -13,8 +13,9 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const dir = await mkdtemp(join(tmpdir(), 'lorekeep-ui-'));
 const file = join(dir, 'ui.sqlite');
 const store = await openStore({ file });
-let aiPrompt;
+let aiPrompt, signedIn = false, checks = 0;
 const fakeAssistant = {
+  connected() { checks++; return signedIn; },
   async ask(v) {
     aiPrompt = v.prompt;
     return 'A fictional suggestion for review.';
@@ -193,6 +194,21 @@ try {
   await nav('combat');
   await wait('Shopkeeper');
   assert.equal(db().combat.turn, 1);
+  assert.equal(await q('[data-id=assistant]').count(), 0);
+  await nav('settings');
+  const enableAI = q('#ai-settings [data-id=enable]');
+  assert.equal(await enableAI.isDisabled(), true);
+  assert.equal(checks, 0);
+  await act('aiSetting', 'check');
+  await q('#ai-settings [role=status]').filter({ hasText: 'AI is off' }).waitFor();
+  assert.equal(await enableAI.isDisabled(), true);
+  assert.equal(await q('[data-id=assistant]').count(), 0);
+  signedIn = true;
+  await act('aiSetting', 'check');
+  await enableAI.click();
+  await q('[data-id=assistant]').waitFor();
+  assert.equal(aiPrompt, undefined);
+  await p.reload();
   await nav('assistant');
   await act('template', '3');
   await act('preview');
@@ -210,6 +226,14 @@ try {
   assert.equal(await field('notes').inputValue(), 'A fictional suggestion for review.');
   assert(!(await field('visible').isChecked()));
   await act('close');
+  await nav('settings');
+  await act('aiSetting', 'disable');
+  await q('[data-id=assistant]').waitFor({ state: 'detached' });
+  const total = checks;
+  await p.reload();
+  await q('aside [data-id=studio]').waitFor();
+  assert.equal(await q('[data-id=assistant]').count(), 0);
+  assert.equal(total, checks);
   console.log('PASS Dice roller, encounter, restart and exact preview-to-assistant flow using a stub');
   const { PDFDocument } = createRequire(import.meta.url)('pdf-lib');
   async function sheet(maxHp) {

@@ -83,6 +83,13 @@ async function stop() {
 try{
   const page=await run();
   assert.equal(await page.locator('.pin').count(),8);
+  assert.equal(await page.locator('aside [data-id=assistant]').count(),0);
+  await page.locator('header [data-do=dice]').click();
+  await page.locator('#dice-tray [data-do=die][data-id="20"]').click();
+  await page.locator('#dice-tray .roll strong').waitFor();
+  assert(await page.locator('#dice-tray canvas').evaluate(c=>c.width>160 && c.height>150));
+  await page.locator('#dice-tray [data-do=close]').click();
+  console.log('PASS Bundled dice tray opens and rolls with AI disabled');
   console.log('PASS Native startup, isolated profile and private server');
   const second=start();
   assert.equal((await once(second,'exit'))[0],0);

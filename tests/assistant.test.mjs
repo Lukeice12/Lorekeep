@@ -2,9 +2,13 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
-import { createAssistant } from '../lib/assistant.mjs';
+import { assistantAccess, createAssistant } from '../lib/assistant.mjs';
+import { openStore } from '../lib/state.mjs';
 import { createCampaignServer } from '../server.mjs';
 
 // These tests run only a local Node stub. No Codex process or model is used.
@@ -37,32 +41,44 @@ process.stdin.on('end', () => {
 });
 `;
 
-async function setup(t, overrides = {}) {
-  const calls = [];
+async function setup(t, { enabled = true, signedIn = true, launch, ...overrides } = {}) {
+  const calls = [], login = { checks: [], signedIn };
+  const dir = await mkdtemp(join(tmpdir(), 'lorekeep-settings-'));
+  const file = join(dir, 'test.sqlite');
+  const store = await openStore({ file });
   const assistant = createAssistant({
     executable: () => 'stub-codex.exe',
     launch(executable, args, options) {
+      if (args[0] === 'login') {
+        login.checks.push({ executable, args, options });
+        return spawn(process.execPath, ['-e', 'process.exit(' + (login.signedIn ? 0 : 1) + ')'], options);
+      }
+      if (launch) return launch(executable, args, options);
       const child = spawn(process.execPath, ['-e', stub], options);
       calls.push({ executable, args, options, child });
       return child;
     },
     ...overrides
   });
-  const server = await createCampaignServer({}, undefined, assistant);
+  const server = await createCampaignServer(store, undefined, assistant);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(async () => {
     if (server.listening) await new Promise(resolve => server.close(resolve));
+    store.close();
+    await rm(dir, { recursive: true, force: true, maxRetries: 3 });
   });
   const origin = 'http://127.0.0.1:' + server.address().port;
-  const send = async (data, options = {}) => {
-    const response = await fetch(origin + '/api/assistant', {
+  const send = async (data, options = {}, path = '/api/assistant') => {
+    const response = await fetch(origin + path, {
       method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', Connection: 'close' },
       body: JSON.stringify(data), ...options
     });
     return { status: response.status, json: await response.json() };
   };
-  return { calls, server, send, origin };
+  const settings = (action, options) => send({ action }, options, '/api/settings/ai');
+  if (enabled) assert.equal((await settings('enable')).json.enabled, true);
+  return { calls, server, send, origin, settings, login, file, store };
 }
 
 async function until(predicate) {
@@ -72,6 +88,81 @@ async function until(predicate) {
   }
   assert.fail('Timed out waiting for the stub');
 }
+
+test('AI is off until a local authenticated opt-in, separate from campaign saves and exports', async t => {
+  const { calls, send, settings, login, file, store, origin } = await setup(t, { enabled: false, signedIn: false });
+  const prompt = { prompt: 'private' };
+  const state = store.read();
+  assert.equal((await settings('status')).json.enabled, false);
+  assert.equal((await send(prompt)).status, 403);
+  for (const source of ['', 'null', 'https://other.invalid']) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (source) headers.Origin = source;
+    assert.equal((await settings('enable', { headers })).status, 403);
+  }
+  assert.equal((await settings('enable', { method: 'GET', body: undefined })).status, 405);
+  assert.equal((await settings('enable', { body: '{"action":"enable","connected":true}' })).status, 400);
+  assert.equal((await settings('enable', { headers: { Origin: origin, 'Content-Type': 'text/plain' } })).status, 415);
+  assert.equal(login.checks.length, 0);
+  assert.equal((await settings('enable')).status, 503);
+  assert.equal(store.assistantEnabled(), false);
+  assert.equal((await send(prompt)).status, 403);
+  login.signedIn = true;
+  assert.deepEqual((await settings('check')).json, { enabled: false, connected: true });
+  assert.equal((await send(prompt)).status, 403);
+  assert.equal((await settings('enable')).json.enabled, true);
+  assert.equal(login.checks.length, 3);
+  for (const { executable, args, options } of login.checks) {
+    assert.equal(executable, 'stub-codex.exe');
+    assert.deepEqual(args, ['login', 'status']);
+    assert.equal(options.stdio, 'ignore');
+    assert.equal(options.shell, false);
+    assert.equal(options.windowsHide, true);
+    assert.ok(options.timeout > 0 && options.timeout <= 5000);
+    assert.equal(options.env.OPENAI_API_KEY, undefined);
+  }
+  assert.deepEqual(store.read(), state);
+  const copy = await openStore({ file });
+  try { assert.equal(copy.assistantEnabled(), true); } finally { copy.close(); }
+  const snapshot = await (await fetch(origin + '/api/export/' + state.campaigns[0].id)).json();
+  assert.deepEqual(Object.keys(snapshot).sort(), ['campaigns', 'version']);
+  login.signedIn = false;
+  const failed = await send(prompt);
+  assert.equal(failed.status, 503);
+  assert.equal(failed.json.disconnected, true);
+  assert.equal(store.assistantEnabled(), false);
+  assert.equal((await send(prompt)).status, 403);
+  assert.equal(calls.length, 0);
+  assert.equal(login.checks.length, 4);
+});
+
+test('turning off AI revokes an in-flight turn and makes new requests fail before the login check', async t => {
+  const { calls, send, settings, login } = await setup(t);
+  const pending = send({ prompt: 'stall' });
+  await until(() => calls.length > 0);
+  assert.equal((await settings('disable')).json.enabled, false);
+  assert.equal((await pending).status, 503);
+  assert.equal(calls[0].child.killed, true);
+  assert.equal((await send({ prompt: 'retry' })).status, 403);
+  assert.equal(login.checks.length, 2);
+  assert.equal((await settings('enable')).json.enabled, true);
+  assert.equal((await send({ prompt: 'retry' })).json.answer, 'retry');
+});
+
+test('a late successful sign-in check cannot undo a newer opt-out', async () => {
+  let enabled = false;
+  const login = Promise.withResolvers();
+  const access = assistantAccess({
+    assistantEnabled: () => enabled,
+    setAssistantEnabled: value => { enabled = value; }
+  }, { connected: () => login.promise });
+  const signal = new AbortController().signal;
+  const pending = access.settings({ action: 'enable' }, signal);
+  await access.settings({ action: 'disable' }, signal);
+  login.resolve(true);
+  await assert.rejects(pending, /cancelled/);
+  assert.equal(access.enabled(), false);
+});
 
 test('only the final message is returned, with fixed controls and prompt exclusively on stdin', async t => {
   const { calls, send } = await setup(t);
@@ -127,8 +218,8 @@ test('origin, method, media type and input checks run before launching the assis
 
 test('failed turns, mixed output, attempted tools and incomplete messages fail without private diagnostics', async t => {
   const { calls, send } = await setup(t);
-  for (const [prompt, status] of [['unsupported', 503], ['no-login', 503], ['tool', 502], ['bad-type', 502],
-    ['missing', 502], ['partial', 502], ['invalid', 502], ['big', 502]]) {
+  for (const [prompt, status] of [['unsupported', 503], ['tool', 502], ['bad-type', 502],
+    ['missing', 502], ['partial', 502], ['invalid', 502], ['big', 502], ['no-login', 503]]) {
     const result = await send({ prompt });
     assert.equal(result.status, status, prompt);
     assert.ok(result.json.error);
@@ -136,6 +227,7 @@ test('failed turns, mixed output, attempted tools and incomplete messages fail w
     assert.doesNotMatch(JSON.stringify(result.json), /private|secret details/i);
     assert.equal(existsSync(calls.at(-1).options.cwd), false);
   }
+  assert.equal((await send({ prompt: 'retry' })).status, 403);
 });
 
 test('a concurrent request is rejected and browser disconnect releases the process and scratch folder', async t => {

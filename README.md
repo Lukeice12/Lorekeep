@@ -222,9 +222,19 @@ Preview **Player view** before using **Present**. A separate window receives onl
 
 Keep the full character sheets on D&D Beyond. In **Party**, add a character with a Beyond character link or ID, or choose **Import Beyond PDF**. Get a fresh fillable export through [Manage → Export to PDF on D&D Beyond](https://dndbeyond-support.wizards.com/hc/en-us/articles/7747238449556-Export-Sheet).
 
+Players can open **Character → Import Beyond PDF** after joining. For an assigned character, use **Refresh from PDF** instead. Both sides can review individual attacks and correct their hit bonus, save DC, damage, range and notes. If a sheet uses unusual field names or an unsupported damage combination, use **Edit sheet → Add attack** to enter it manually.
+
 Lorekeep reads PDF form fields locally. It offers a review before saving the name, player, species, class and level, AC, maximum HP, initiative modifier, Passive Perception, speed, proficiency bonus and six ability scores. Check the values because field names differ between exports. You can fill fields manually and link the original sheet even without a PDF. Uploaded sheet PDFs are not kept. Portraits added separately are stored locally.
 
 **Refresh from PDF** on an existing character updates that record. Missing fields keep their old values. PDF imports are snapshots. Refresh after leveling up. Combatants already in an encounter keep their current values. There is no automatic synchronization or write-back to Beyond.
+
+## Dice tray
+
+Open **Dice tray** in the DM sidebar, press **D**, or select **Dice** on a player's device. Tap a die to throw it or enter a formula and press **Roll dice**. Select advantage or disadvantage for one d20. Click a recent roll to roll again. The tray displays up to 20 dice at once and counts every die in the total.
+
+On a character sheet, click **+7** under **Hit / DC** to roll **1d20+7**. Click **2d6+4** for damage. Fixed amounts and save DCs stay fixed. Click an ability for its basic check or **Initiative** for a turn roll. Hold Shift while clicking a d20 roll for advantage or Alt for disadvantage.
+
+Rolls are private to the current session. A player can share a result with the party journal, copy it for Discord or choose **Roll here** on a formula request and review the total before submitting it to the DM.
 
 ## Play together
 
@@ -292,6 +302,8 @@ In **Atmosphere**, choose from nine paintings and eleven locally synthesized sou
 **Player view** and **Present** are display filters for the host computer. Anyone controlling that computer can open the DM workspace. Use **Play together** for friends on their own devices so the server checks their permissions.
 
 ## AI and MCP
+
+AI is off by default. To opt in on this host, open **Settings → AI features**, check the local Codex sign-in and choose **Enable AI**. Checking the sign-in does not send a prompt. Turning AI off cancels an active request and hides AI actions. Maps, character sheets, dice, combat, DM Studio's manual tools and multiplayer all work independently of the assistant. The separate MCP connection is managed by its client.
 
 **DM assistant** can prepare a session, improvise a character or draft a recap. Select a focus and decide whether private material belongs in the request. Review the exact excerpt, then press **Send to Codex**. This sends text to the provider through the installed, signed-in Windows Codex CLI using GPT-6.3 Astra with ultra reasoning. It can consume plan usage. The assistant does not save a response into the world automatically. Choose **Draft session** or **Draft lore** and review the entry before saving. Save useful answers before closing or refreshing the tab.
 

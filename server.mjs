@@ -8,7 +8,7 @@ import { check, checkRevision, InputError, isObject, openStore } from './lib/sta
 import { applyChanges } from './public/changes.mjs';
 import { MAX_REQUEST_BYTES } from './lib/assets.mjs';
 import { createHosting } from './lib/hosting.mjs';
-import { createAssistant } from './lib/assistant.mjs';
+import { assistantAccess, createAssistant } from './lib/assistant.mjs';
 import { createDiscordReader } from './lib/discord.mjs';
 
 const PUBLIC = fileURLToPath(new URL('./public/', import.meta.url));
@@ -109,6 +109,7 @@ export async function createCampaignServer(store, directory = PUBLIC, assistant 
   // The host bundle contains DM code. Keep it physically outside the public
   // root passed to createHosting, including on machines with online guests.
   const shell = options.desktop && await realpath(options.desktop.root);
+  const ai = assistantAccess(store, assistant);
   const readDiscord = createDiscordReader(options.discord);
   const guestPort=options.guestPort??Number(process.env.LOREKEEP_GUEST_PORT||4174);
   check(Number.isInteger(guestPort)&&guestPort>=0&&guestPort<=65535,'Invalid guest port.');
@@ -145,19 +146,22 @@ export async function createCampaignServer(store, directory = PUBLIC, assistant 
           'Use the configured dice channel.');
         return json(res, 200, await readDiscord());
       }
-      if (path === '/api/assistant') {
+      if (path === '/api/assistant' || path === '/api/settings/ai') {
         method(req, res, ['POST']);
         check(req.headers.origin === `http://${req.headers.host}`, 'A same-origin browser request is required.', 403);
         const cancel = new AbortController();
         res.once('close', () => { if (!res.writableEnded) cancel.abort(); });
-        const request = await body(req, 512 * 1024);
-        const answer = await assistant.ask(request, cancel.signal);
-        if (!res.destroyed) json(res, 200, { answer });
+        const settings = path === '/api/settings/ai';
+        const request = await body(req, settings ? 256 : 512 * 1024);
+        const result = settings
+          ? await ai.settings(request, cancel.signal)
+          : { answer: await ai.ask(request, cancel.signal) };
+        if (!res.destroyed) json(res, 200, result);
         return;
       }
       if (path === '/api/health') {
         method(req, res, ['GET', 'HEAD']);
-        return json(res, 200, { ok: true, revision: store.revision() });
+        return json(res, 200, { ok: true, revision: store.revision(), aiEnabled: ai.enabled() || undefined });
       }
       if (path === '/api/state') {
         method(req, res, ['GET', 'HEAD', 'PUT']);
@@ -240,7 +244,8 @@ export async function createCampaignServer(store, directory = PUBLIC, assistant 
         return;
       }
       if (error instanceof InputError) {
-        return json(res, error.status, { error: error.message, revision: error.revision });
+        return json(res, error.status, { error: error.message, revision: error.revision,
+          disconnected: error.disconnected || undefined });
       }
       console.error('Local request failed.', error);
       json(res, 500, { error: 'Local server error. Check the server window for details.' });
@@ -251,7 +256,7 @@ export async function createCampaignServer(store, directory = PUBLIC, assistant 
   const close = server.close.bind(server);
   server.close = callback => {
     room.stop();
-    assistant.close();
+    ai.close();
     return close(callback);
   };
   return server;

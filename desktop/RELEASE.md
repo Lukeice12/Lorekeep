@@ -1,8 +1,16 @@
 ## Lorekeep for Windows x64
 
-Download **Lorekeep-0.1.2-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
+### Play without AI
 
-For the portable version, extract **Lorekeep-0.1.2-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
+Open **Dice tray** or choose **Dice** on a player's device. You can also click an attack bonus, damage formula, ability or initiative directly on a character sheet. Private rolls stay on your screen until you choose to share them.
+
+DMs and players can review attacks from a D&D Beyond PDF and edit them on the sheet. Use **Party** as a DM or **Character** as a player. Refresh older imports to bring in weapon attacks.
+
+AI starts off. To use the optional assistant, check your Codex sign-in and enable it under **Settings → AI features** on the host. The rest of Lorekeep works without it.
+
+Download **Lorekeep-0.1.3-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
+
+For the portable version, extract **Lorekeep-0.1.3-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
 
 ### Automatic updates
 

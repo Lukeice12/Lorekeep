@@ -13,7 +13,7 @@ const dir=await mkdtemp(join(tmpdir(),'lorekeep-adventure-'));
 const store=await openStore({file:join(dir,'test.sqlite')});
 const state=store.read(), c=state.campaigns[0], {entries,plan}=exploreFixture();
 c.interiors=[plan];c.entries.push(...entries);setWeather(c,'Snow');store.write(state);
-const ai={ask:async ({prompt})=>JSON.stringify(prompt.includes('Design a connected dungeon') ?
+const ai={connected:()=>true,ask:async ({prompt})=>JSON.stringify(prompt.includes('Design a connected dungeon') ?
   {kind:'dungeon',name:'Blue window',seed:'cobalt',size:'small',density:'balanced',levels:2,theme:'arcane',notes:'SECRET sapphire key',fog:false} :
   {name:'The last feather',notes:'Find a raven',objectives:['Reach the roost'],visible:true,id:'Guard'}),close(){}};
 const server=await createCampaignServer(store,undefined,ai,{guestPort:0});
@@ -153,6 +153,9 @@ try{
   await field('creature').fill('wolf');await q('.encounter-choices [data-delta="1"]').first().click();
   await field('enemyInit').fill('9');await submit();assert.equal(db().combat.combatants.length,3);
   assert.equal(db().entries.at(-1).visible,false);
+  await nav('settings');
+  await q('[data-do=aiSetting][data-id=check]').click();
+  await q('[data-do=aiSetting][data-id=enable]').click();
   await nav('assistant');await q('[data-do=template][data-id="8"]').click();
   await q('[data-do=ask]').click();await submit();await q('[data-do=saveAI][data-id=quest]').click();
   assert.equal(await field('name').inputValue(),'The last feather');

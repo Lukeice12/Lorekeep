@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync, writeFileSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, statSync, renameSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createReadStream } from 'node:fs';
@@ -77,8 +77,7 @@ const archive=join(stage,randomUUID()+'.zip');
 run('powershell.exe',['-NoProfile','-NonInteractive','-Command',
   'Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory($env:LOREKEEP_PAYLOAD,$env:LOREKEEP_ZIP,[System.IO.Compression.CompressionLevel]::Optimal,$true)'],
   {env:{...process.env,LOREKEEP_PAYLOAD:app,LOREKEEP_ZIP:archive}});
-const {copyFileSync}=await import('node:fs');
-copyFileSync(archive,output+'.zip');
+renameSync(archive,output+'.zip');
 let checks='';
 for(const file of [output+'.msi',output+'.zip']){
   const hash=createHash('sha256');

@@ -127,6 +127,7 @@ test('Guests need an invitation and only receive the published scene and their o
     '/api/backup',
     '/api/export/example',
     '/api/assistant',
+    '/api/settings/ai',
     '/api/room',
     '/api/health',
     asset,
@@ -134,7 +135,7 @@ test('Guests need an invitation and only receive the published scene and their o
   ]) {
     assert([403, 404].includes((await guest(path, 'GET', undefined, cookie)).status), path);
   }
-  for (const path of ['/api/state', '/api/room', '/api/assistant', '/api/backup']) {
+  for (const path of ['/api/state', '/api/room', '/api/assistant', '/api/settings/ai', '/api/backup']) {
     assert.equal(
       (await guest(path, path === '/api/state' ? 'PUT' : 'POST', { action: 'invite' }, cookie)).status,
       403,
@@ -272,6 +273,7 @@ test('Co-DMs can run one campaign, without host privileges. Live demotion and re
   assert.equal(view.json.campaigns.length, 1);
   assert.equal((await guest('/api/room', 'POST', { action: 'invite', role: 'dm' }, cookie)).status, 403);
   assert.equal((await guest('/api/assistant', 'POST', {}, cookie)).status, 404);
+  assert.equal((await guest('/api/settings/ai', 'POST', {action:'enable'}, cookie)).status, 404);
   assert.equal((await guest(asset, 'GET', undefined, cookie)).status, 404);
   assert.equal((await write({ ...store.read(), revision: view.json.revision })).status, 403);
   const elsewhere = store.read();

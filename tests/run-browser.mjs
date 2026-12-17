@@ -31,6 +31,8 @@ try {
  await p.goto('http://127.0.0.1:'+server.address().port+'/#run');
  await doIt('srStart');await fill('name','Opening night');await submit();
  assert(live().run.started);
+ assert.equal(await q('#session-rail [data-id=assistant]').count(),0);
+ assert.equal(await q('#session-rail [data-do=checkpoints]').count(),1);
  await doIt('srTab','plan');await doIt('srTask','tasks');await fill('text','Plan the bridge');await submit();
  await doIt('srCard');await fill('name','Gate');await fill('text','DM only');await submit();
  await doIt('srVisit');await q('.sr-person').first().waitFor();

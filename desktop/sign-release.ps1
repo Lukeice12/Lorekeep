@@ -30,7 +30,11 @@ try {
     try {
         if ($stream.Length -eq 0 -or $stream.Length -gt 512MB) { throw 'Invalid installer size for the updater.' }
         $size = $stream.Length.ToString([Globalization.CultureInfo]::InvariantCulture)
-        $sha = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash.ToLowerInvariant()
+        # A Git hook can run without PowerShell's Get-FileHash module on its search path.
+        $hasher = [Security.Cryptography.SHA256]::Create()
+        try {
+            $sha = [BitConverter]::ToString($hasher.ComputeHash($stream)).Replace('-', '').ToLowerInvariant()
+        } finally { $hasher.Dispose() }
         $message = [Text.Encoding]::UTF8.GetBytes("Lorekeep-windows-x64`n$version`n$size`n$sha`n")
         $bytes = $key.SignData($message, 'SHA256')
         if ($bytes.Length -ne 384 -or !$key.VerifyData($message, 'SHA256', $bytes)) {

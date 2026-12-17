@@ -89,6 +89,10 @@ export function proposal(answer,type) {
 }
 
 const drafts = new Map();
+export function clearAssistantDrafts() {
+  for (const draft of drafts.values()) draft.controller?.abort();
+  drafts.clear();
+}
 export function draftFor(c) {
   if (!drafts.has(c.id))
     drafts.set(c.id, { safe: true, focus: '', question: '', answer: '', pending: false });

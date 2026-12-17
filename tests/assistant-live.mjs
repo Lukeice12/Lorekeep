@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 const assistant = createAssistant({
   launch: (...args) => {
     const child = spawn(...args);
+    if (!child.stdout) return child; // The login check deliberately ignores all output.
     let buffer = '';
     child.stdout.on('data', (chunk) => {
       buffer += chunk;
@@ -28,11 +29,22 @@ const assistant = createAssistant({
     return child;
   },
 });
-const server = await createCampaignServer({}, undefined, assistant);
+// Explicit opt-in for this synthetic test only. Never read or change the real library.
+let enabled = false;
+const server = await createCampaignServer({
+  assistantEnabled: () => enabled,
+  setAssistantEnabled: value => { enabled = value; }
+}, undefined, assistant);
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const origin = 'http://127.0.0.1:' + server.address().port;
 try {
+  const optIn = await fetch(origin + '/api/settings/ai', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'enable' }),
+  });
+  if (!optIn.ok) throw Error((await optIn.json()).error);
   const res = await fetch(origin + '/api/assistant', {
     method: 'POST',
     headers: { Origin: origin, 'Content-Type': 'application/json' },
