@@ -940,6 +940,10 @@ input[type='checkbox'] {
   margin: 2px 0 0;
   flex-shrink: 0;
 }
+#app-updates progress {
+  min-width: 7rem;
+  accent-color: var(--gold);
+}
 input[type='file'] {
   font-size: 12px;
 }

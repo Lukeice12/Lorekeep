@@ -52,6 +52,7 @@ async function checkPlayer(local) {
   try {
     await wait(()=>evaluate('!!document.querySelector(".uncharted")'),'player fog');
     assert.equal(await evaluate('document.querySelectorAll(".pin,.steam-door").length'),0);
+    assert.equal(await evaluate('document.querySelectorAll("#app-updates").length'),0);
   } finally {
     socket.close();
     await fetch(origin+'/json/close/'+player.id);
@@ -103,6 +104,12 @@ try{
   await page.locator('[data-do=campaigns]').first().click();
   await page.locator('[data-do=nav][data-id=settings]:visible').last().click();
   await page.locator('[data-do=useLibrary]').waitFor();
+  const updates=page.getByRole('region',{name:'App updates'});
+  await updates.getByText(/Portable version.*\.msi/).waitFor();
+  const version=JSON.parse(readFileSync(new URL('../desktop/package.json',import.meta.url),'utf8')).version;
+  assert.equal(await updates.locator('[data-version]').textContent(),'Lorekeep '+version);
+  assert.equal(await updates.locator('button,input').count(),0);
+  console.log('PASS Portable update status shows the running version and installer guidance without update controls');
   await page.locator('[data-do=backup]').click();
   await page.locator('dialog[open]').getByText('Backup saved').waitFor();
   assert(readdirSync(join(folder,'data','backups')).some(s=>s.endsWith('.json')));

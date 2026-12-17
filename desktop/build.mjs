@@ -87,10 +87,17 @@ images.forEach((bytes,i)=>{
 const icon = join(stage,'Lorekeep.ico');
 writeFileSync(icon,Buffer.concat([ico,...images]));
 const compiler=join(process.env.WINDIR,'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
-execFileSync(compiler,['/nologo','/target:winexe','/codepage:65001','/optimize+','/platform:x64',
+const helper=join(stage,'Lorekeep.Apply.exe');
+const common=['/nologo','/target:winexe','/codepage:65001','/optimize+','/platform:x64',
+  '/resource:'+resolve('desktop/update-key.xml')+',Lorekeep.UpdateKey'];
+execFileSync(compiler,[...common,'/out:'+helper,resolve('desktop/UpdatePackage.cs'),resolve('desktop/ApplyUpdate.cs')],{stdio:'inherit',windowsHide:true});
+execFileSync(compiler,[...common,
+  '/resource:'+helper+',Lorekeep.Installer','/r:System.Net.Http.dll','/r:System.Runtime.Serialization.dll',
+  '/r:System.Security.dll','/r:System.Web.Extensions.dll',
   '/win32icon:'+icon,'/win32manifest:'+resolve('desktop/Lorekeep.manifest'),'/out:'+join(out,'Lorekeep.exe'),
   '/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.dll','/r:System.Core.dll',
   '/r:'+join(out,'Microsoft.Web.WebView2.Core.dll'),'/r:'+join(out,'Microsoft.Web.WebView2.WinForms.dll'),
+  resolve('desktop/UpdatePackage.cs'),resolve('desktop/Updates.cs'),resolve('desktop/GitHubUpdates.cs'),
   resolve('desktop/Lorekeep.cs')],{stdio:'inherit',windowsHide:true});
 writeFileSync(join(target,'latest.txt'),relative(target,stage));
 console.log(out);

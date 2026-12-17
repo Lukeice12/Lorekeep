@@ -104,12 +104,12 @@ import {
 import { index as bestiary, draftProfile, matching, newCopy, crText } from './bestiary-library.mjs';
 import { bindSpecies } from './species.mjs';
 const remote = document.body.dataset.guest === 'dm' ? { name: document.body.dataset.name } : null;
-const desktop = !remote && document.body.hasAttribute('data-desktop') && window.chrome?.webview;
+const tableKey = location.hash.match(/^#table\/([\da-f-]{36})$/i)?.[1];
+const desktop = !remote && !tableKey && document.body.hasAttribute('data-desktop') && window.chrome?.webview;
 const leave = async () => {
   await request('/api/logout', 'POST', {});
   location.replace('/');
 };
-const tableKey = location.hash.match(/^#table\/([\da-f-]{36})$/i)?.[1];
 let broadcast, builderAPI, closeHosting;
 const modal = $('#modal'),
   flyout = $('#flyout'),
@@ -473,6 +473,7 @@ function draw(keepScroll = true) {
       c,
       ui,
     );
+  if (ui.page === 'settings') showUpdateStatus();
   attachSession(sessionHost());
   if (!$('#session-rail')) renderNPCs();
   $('aside nav .active')?.scrollIntoView({ block: 'nearest' });
@@ -1469,6 +1470,46 @@ function mapForm(edit) {
     edit ? 'Save map' : 'Create map',
   );
 }
+// The desktop host owns update settings and GitHub credentials. A progress
+// message must leave the rest of the workspace and any open editor intact.
+let appUpdates;
+function showUpdateStatus() {
+  const panel = $('#app-updates', page);
+  if (!panel || ui.player || !appUpdates) return;
+  const { state, version, next, automatic, percent } = appUpdates;
+  const progress = $('progress', panel);
+  progress.hidden = state !== 'downloading';
+  progress.value = clamp(Math.round(percent) || 0, 0, 100);
+  $('[data-version]', panel).textContent = 'Lorekeep ' + version;
+  $('[role=status]', panel).textContent = {
+    idle: 'Updates install when you close Lorekeep.',
+    checking: 'Checking for updates…',
+    downloading: `Downloading Lorekeep ${next} · ${progress.value}%`,
+    ready: `Lorekeep ${next} is ready and will install when you close the app.`,
+    current: 'Lorekeep is up to date.',
+    auth: 'Connect a GitHub account with access to private Lorekeep releases.',
+    error: 'Couldn’t update Lorekeep. Try again later.',
+    portable: 'Portable version. Install Lorekeep with the Windows installer (.msi) to get automatic updates.',
+    disabled: 'Automatic updates are off. You can still check for updates manually.',
+  }[state] || 'Update status unavailable.';
+  const controls = $('[data-update-controls]', panel);
+  controls.hidden = state === 'portable';
+  if (controls.hidden) return controls.replaceChildren();
+  if (!controls.childElementCount)
+    controls.innerHTML = `${check('automaticUpdates', 'Automatic updates', automatic)}
+      <div class="row wrap">${btn('updateCheck', 'RefreshCw', 'Check now')}${btn('updateConnect', 'Link2', 'Connect GitHub', '', 'gold')}</div>`;
+  $('[name=automaticUpdates]', controls).checked = automatic;
+  const checkNow = $('[data-do=updateCheck]', controls);
+  checkNow.disabled = state === 'checking' || state === 'downloading';
+  checkNow.hidden = state === 'ready';
+  const connect = $('[data-do=updateConnect]', controls);
+  connect.hidden = state !== 'auth' && (!appUpdates.savedToken || checkNow.disabled || state === 'ready');
+  if (!connect.hidden) connect.textContent = appUpdates.savedToken ? 'Manage GitHub access' : 'Connect GitHub';
+}
+function requestUpdate(command) {
+  if (desktop && !ui.player && ui.page === 'settings' && appUpdates && appUpdates.state !== 'portable')
+    desktop.postMessage(command);
+}
 function settings(c) {
   return `<article class="wide narrow">${titleBar('Settings', btn('project', 'Plus', 'New campaign', '', 'gold'))}
  <section class="panel"><h3>Campaigns</h3>${state.campaigns
@@ -1487,6 +1528,10 @@ function settings(c) {
  ${desktop ? '<div class="row wrap">'+btn('dataFolder','FolderOpen','Open data folder')+btn('useLibrary','Database','Use existing library')+'</div><p class="muted">Open the campaigns.sqlite file from another Lorekeep data folder. Its assets and backups stay alongside it.</p>' : ''}
  <div class="row wrap">${btn('backup', 'DatabaseBackup', 'Back up now', '', 'gold')}${btn('checkpoints','RefreshCw','Checkpoints')}${btn('export', 'Download', 'Export campaign')}${btn('import', 'Upload', 'Import copy')}</div>
  <p class="muted">Importing creates a separate copy of each campaign in a Lorekeep export or backup.</p></section>
+ ${desktop && !ui.player ? `<section class="panel" id="app-updates" aria-labelledby="updates-heading">
+ <div class="row wrap spread"><h3 id="updates-heading">App updates</h3><span class="muted" data-version></span></div>
+ <p class="row wrap muted"><span role="status">Reading update settings…</span><progress class="grow" aria-label="Download progress" max="100" hidden></progress></p>
+ <div class="row wrap spread" data-update-controls hidden></div></section>` : ''}
  <section class="panel"><h3>At the table</h3><p class="muted">Player view hides private entries and notes on this screen. Share only the map window. Anyone controlling this computer can exit player view.</p>
  <p><kbd>Ctrl K</kbd> Search your campaign &nbsp; <kbd>D</kbd> Roll dice &nbsp; <kbd>Esc</kbd> Close or cancel</p></section></article>`;
 }
@@ -1620,6 +1665,8 @@ Object.assign(actions, {
     ),
   dataFolder: () => desktop?.postMessage?.('data-folder'),
   useLibrary: () => desktop?.postMessage?.('choose-library'),
+  updateCheck: () => requestUpdate('updates-check'),
+  updateConnect: () => requestUpdate('updates-connect'),
   backup: async () => {
     const { file } = await request('/api/backup', 'POST', {});
     dialog('Backup saved', `<p>All campaigns were backed up to</p><code>${desktop ? '' : 'data/'}${h(file)}</code>${desktop ? btn('dataFolder','FolderOpen','Open data folder') : ''}`);
@@ -1863,6 +1910,8 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'query') search(e.target.value);
 });
 document.addEventListener('change', (e) => {
+  if (e.target.name === 'automaticUpdates')
+    requestUpdate(e.target.checked ? 'updates-enable' : 'updates-disable');
   if (e.target.name === 'lowMemoryMaps')
     localStorage.setItem('lorekeep.lowMemoryMaps', e.target.checked ? '1' : '0');
   if (e.target.name === 'safe') draftFor(campaign()).safe = e.target.checked;
@@ -1957,6 +2006,14 @@ try {
     if (location.hash === '#bestiary') ui.page = 'bestiary';
     if (Object.hasOwn(workspaces, location.hash.slice(1))) ui.page = location.hash.slice(1);
     draw();
+    if (desktop) {
+      desktop.addEventListener('message', ({ data }) => {
+        if (data?.type !== 'lorekeep-updates') return;
+        appUpdates = data;
+        showUpdateStatus();
+      });
+      desktop.postMessage('updates-status');
+    }
     if (location.hash === '#embersea') openWorld();
     if (location.hash === '#steam') openWorld('steam');
     if (location.hash === '#reaches') openWorld(true);

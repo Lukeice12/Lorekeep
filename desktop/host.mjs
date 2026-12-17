@@ -29,11 +29,12 @@ async function listen(port) {
   server.listen(port, '127.0.0.1');
   await once(server, 'listening');
 }
-// Keep a stable storage origin when possible, never navigate to someone else's server.
-try { await listen(4175); }
-catch (err) {
-  if (err.code !== 'EADDRINUSE') throw err;
-  await listen(0);
+// WebView storage (including the selected campaign) is scoped to the origin.
+// Prefer a stable fallback if another profile already owns the default port.
+for (const port of [4175, 4176, 4177, 4178, 0]) {
+  try { await listen(port); break; }
+  catch (err) {
+    if (!port || err.code !== 'EADDRINUSE') throw err;
+  }
 }
 process.stdout.write('READY ' + server.address().port + ' ' + key + '\n');
-

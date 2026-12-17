@@ -38,7 +38,7 @@ writeFileSync(source,`<?xml version="1.0" encoding="UTF-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Product Id="*" Name="Lorekeep" Manufacturer="Lorekeep" Language="1033" Version="${version}" UpgradeCode="F180B05F-2AF5-481E-A2B5-7BFC6FAFA8C2">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" Platform="x64" />
-    <MajorUpgrade DowngradeErrorMessage="A newer version of Lorekeep is already installed." />
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version of Lorekeep is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="medium"/>
     <Icon Id="Lorekeep.exe" SourceFile="${xml(join(stage,'Lorekeep.ico'))}" />
     <Property Id="ARPPRODUCTICON" Value="Lorekeep.exe"/>

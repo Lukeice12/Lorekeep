@@ -14,8 +14,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("Lorekeep")]
 [assembly: AssemblyProduct("Lorekeep")]
 [assembly: AssemblyDescription("Campaign workspace for Windows")]
-[assembly: AssemblyVersion("0.1.1.0")]
-[assembly: AssemblyFileVersion("0.1.1.0")]
+[assembly: AssemblyVersion("0.1.2.0")]
+[assembly: AssemblyFileVersion("0.1.2.0")]
 
 internal static class Program {
     [STAThread]
@@ -23,6 +23,7 @@ internal static class Program {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         try {
+            if (UpdatePackage.IsInstallation(Application.ExecutablePath) && UpdatePackage.DeferLaunch()) return;
             string home = Environment.GetEnvironmentVariable("LOREKEEP_HOME");
             if (string.IsNullOrEmpty(home))
                 home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lorekeep");
@@ -132,6 +133,7 @@ internal sealed class Workspace : Form {
     private readonly Backend host;
     private readonly bool main;
     private readonly WebView2 view;
+    private Updates updates;
     private readonly string playerUrl;
     private bool ready, full;
     private FormWindowState previousState;
@@ -155,7 +157,12 @@ internal sealed class Workspace : Form {
         view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = dark, Visible = false, AllowExternalDrop = false };
         Controls.Add(view);
         view.BringToFront();
-        if (main) Shown += Start;
+        if (main) {
+            Shown += Start;
+            FormClosed += (s,e) => {
+                if (updates != null) updates.Finish(ready && e.CloseReason == CloseReason.UserClosing);
+            };
+        }
     }
 
     private async void Start(object sender, EventArgs e) {
@@ -173,7 +180,9 @@ internal sealed class Workspace : Form {
             host.EnvironmentView = await created;
             if (IsDisposed) return;
             await Prepare();
+            updates = new Updates(this, json => view.CoreWebView2.PostWebMessageAsJson(json));
             view.CoreWebView2.Navigate(host.Origin + "/");
+            updates.Start();
         } catch (OperationCanceledException) { Close(); }
           catch (WebView2RuntimeNotFoundException) {
             if (MessageBox.Show("Lorekeep needs Microsoft Edge WebView2. Open Microsoft's download page?",
@@ -224,11 +233,13 @@ internal sealed class Workspace : Form {
         };
         core.WebMessageReceived += (s,e) => {
             if (!main || !Local(e.Source)) return;
-            var action = e.WebMessageAsJson;
+            string action;
+            try { action = e.TryGetWebMessageAsString(); } catch (ArgumentException) { return; }
             BeginInvoke(new Action(delegate {
                 try {
-                    if (action == "\"data-folder\"") Program.Open(Path.GetDirectoryName(host.Library));
-                    if (action == "\"choose-library\"") host.ChooseFile(true);
+                    if (action == "data-folder") Program.Open(Path.GetDirectoryName(host.Library));
+                    if (action == "choose-library") host.ChooseFile(true);
+                    if (updates != null && action.StartsWith("updates-", StringComparison.Ordinal)) updates.Command(action);
                 } catch (Exception ex) { Program.Fail(ex.Message); }
             }));
         };
