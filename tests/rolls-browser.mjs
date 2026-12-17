@@ -156,6 +156,7 @@ try {
   await host.locator('[data-roll=accept]').waitFor();
   assert.equal(live().rolls[0].result.total, 11);
   await connect(coDM, 'dm', '');
+  await coDM.locator('aside .nav-extra summary').click();
   await coDM.locator('nav [data-id=rolls]').click();
   await coDM.locator('.roll-card').waitFor();
   assert.equal(await coDM.locator('[data-roll=read]').count(), 0);

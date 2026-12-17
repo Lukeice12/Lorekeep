@@ -1,0 +1,88 @@
+/* The same controls live in a player dialog, a narrow DM drawer and a full sheet. */
+.sheet-details {
+  container: sheet-details / inline-size;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.sheet-info > .sheet-details { margin-block: 15px }
+.sheet-details details, .sheet-details h3 { margin: 0 }
+.sheet-details h3 { font: 560 19px/1.2 var(--serif); color: var(--fg) }
+.sheet-details small { line-height: 1.5 }
+.sheet-details .field { gap: 4px }
+.sheet-details .check { align-items: center; min-height: 36px }
+.sheet-details .check input { margin-top: 0 }
+.sheet-details input[type="number"], .sheet-details select { padding: 8px }
+.sd-section {
+  border: 1px solid var(--hair);
+  border-radius: 9px;
+  background: #0a100f33;
+}
+.sd-section > summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.sd-section > summary::-webkit-details-marker { display: none }
+.sd-section > summary span { flex: 1 }
+.sd-section > summary:hover, .sd-section[open] > summary { background: #e4c1880a }
+.sd-section[open] > summary svg:last-child { transform: rotate(180deg) }
+.sd-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 13px }
+.sd-grid, .sd-coins, .sd-slots, .sd-rolls {
+  display: grid;
+  align-items: end;
+  gap: 9px;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+.sd-read .sd-grid { align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(112px, 100%), 1fr)) }
+.sd-coins { grid-template-columns: repeat(auto-fit, minmax(min(69px, 100%), 1fr)) }
+.sd-slots { grid-template-columns: repeat(auto-fit, minmax(min(115px, 100%), 1fr)) }
+.sd-slots > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px }
+.sd-slots b { grid-column: 1 / -1; color: var(--gold); font-size: 13px }
+.sd-check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 108px 65px 72px;
+  gap: 7px;
+  align-items: end;
+  font-size: 13px;
+}
+.sd-check > div { align-self: end; line-height: 1.3 }
+.sd-check output { font-weight: 650; color: var(--gold) }
+.sd-check + .sd-check { border-top: 1px solid var(--hair); padding-top: 6px; margin-top: -6px }
+.sd-check + .sd-check .field > span { display: none }
+.sd-check .field > span, .sd-slots .field > span { font-size: 12px; color: var(--sub) }
+.sd-check select, .sd-check input[type="number"], .sd-slots input[type="number"] { padding-inline: 5px }
+.sd-rolls { grid-template-columns: repeat(auto-fit, minmax(min(163px, 100%), 1fr)); gap: 6px 16px }
+.sd-rolls > div { display: flex; gap: 6px; align-items: center; justify-content: space-between; min-height: 43px }
+.sd-rolls > div, .sd-item, .sd-entry { border-top: 1px solid var(--hair) }
+.sheet-details .sheet-throw {
+  background: #e7ba6c0b;
+  border-color: #e7ba6c50;
+  color: #f3d09a;
+  padding: 6px 8px;
+  min-width: 46px;
+}
+.sheet-details .sheet-throw:hover { background: #dfab4930; border-color: #eaca8c; color: #ffebc5 }
+.sd-item, .sd-entry > summary { padding: 9px 0 }
+.sd-item b, .sd-entry b { color: var(--fg); font-weight: 550 }
+.sd-entry > summary small { margin-left: 1.1rem }
+.sd-entry small:empty, .sd-item small:empty { display: none }
+.sd-entry > p { margin: 0 0 12px }
+.sd-entry > .sd-body { padding: 4px 0 12px }
+.sd-entry [data-detail-remove] { justify-self: start }
+.sheet-details [data-detail-add] { font-size: 13px; padding: 7px 10px }
+.sheet-details [data-detail-add]:disabled { cursor: default }
+[data-detail-rows]:not(:empty) { margin-top: 10px }
+@container sheet-details (max-width: 399px) {
+  .sd-body { padding: 10px }
+  .sd-check { grid-template-columns: 1.5fr 1fr 1fr; gap: 5px }
+  .sd-check > div { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 6px }
+  .sd-check + .sd-check .field > span { display: block }
+  .sd-check select { padding-inline: 3px }
+}

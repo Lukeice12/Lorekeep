@@ -164,6 +164,7 @@ try {
     await q('[data-do=travelCommit]:disabled').waitFor();
   }
   assert.equal(live().world.legs.length, 1);
+  if(!(await q('nav [data-id=world]').isVisible())) await q('aside .nav-extra summary').click();
   await q('nav [data-id=world]').click();
   await p.getByText('Already logged', { exact: true }).waitFor();
   await p.reload();

@@ -10,6 +10,7 @@ import { MAX_REQUEST_BYTES } from './lib/assets.mjs';
 import { createHosting } from './lib/hosting.mjs';
 import { assistantAccess, createAssistant } from './lib/assistant.mjs';
 import { createDiscordReader } from './lib/discord.mjs';
+import { createBeyondService } from './lib/beyond.mjs';
 
 const PUBLIC = fileURLToPath(new URL('./public/', import.meta.url));
 const MIME = new Map(Object.entries({
@@ -113,7 +114,8 @@ export async function createCampaignServer(store, directory = PUBLIC, assistant 
   const readDiscord = createDiscordReader(options.discord);
   const guestPort=options.guestPort??Number(process.env.LOREKEEP_GUEST_PORT||4174);
   check(Number.isInteger(guestPort)&&guestPort>=0&&guestPort<=65535,'Invalid guest port.');
-  const room=createHosting(store,root,{body,method,serveFile,json,headers},guestPort,options.quickTunnel);
+  const beyond=createBeyondService(store,()=>room.changed(),options.beyond);
+  const room=createHosting(store,root,{body,method,serveFile,json,headers,beyond},guestPort,options.quickTunnel);
   const server = createServer(async (req, res) => {
     headers(res);
     try {
@@ -137,6 +139,11 @@ export async function createCampaignServer(store, directory = PUBLIC, assistant 
         const result = await room.host(payload, cancel.signal);
         if (!res.destroyed) return json(res,200,result);
         return;
+      }
+      if (path === '/api/beyond') {
+        method(req,res,['POST']);
+        check(req.headers.origin==='http://'+req.headers.host,'Use the host window to import a sheet.',403);
+        return json(res,200,await beyond.preview(await body(req,256),'host'));
       }
       if (path === '/api/discord/rolls') {
         method(req, res, ['POST']);
@@ -254,7 +261,9 @@ export async function createCampaignServer(store, directory = PUBLIC, assistant 
   // Node's close event fires after open requests drain. Cancel the CLI first
   // so shutting down does not wait for a long model response.
   const close = server.close.bind(server);
+  server.once('listening',beyond.start);
   server.close = callback => {
+    beyond.close();
     room.stop();
     ai.close();
     return close(callback);

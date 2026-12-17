@@ -1,0 +1,140 @@
+import {createRequire} from 'node:module';
+import {once} from 'node:events';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createCampaignServer} from '../server.mjs';
+import {openStore, InputError} from '../lib/state.mjs';
+import {createBeyondService} from '../lib/beyond.mjs';
+
+const dir=await mkdtemp(join(tmpdir(),'lorekeep-beyond-'));
+const store=await openStore({file:join(dir,'test.sqlite')});
+let strength=17;
+const calls=[];
+const provider={fetchCharacter: async id=>{
+  calls.push(id);
+  if(id==='404') throw new InputError('Private sheet',403);
+  return {id:Number(id),name:id==='701'?'Elara Willow':'Perrin Thorn', currentXp:900,
+    race:{fullName:'Elf'},classes:[{level:3,definition:{name:'Ranger',hitDice:10}}],
+    stats:[strength,14,16,12,16,10].map((value,i)=>({id:i+1,value})),baseHitPoints:18,
+    removedHitPoints:3,temporaryHitPoints:2,modifiers:{class:[{type:'proficiency',subType:'perception'}]},
+    currencies:{gp:37},inventory:[{quantity:2,definition:{name:'Moonstone'}}],
+    classSpells:[{spells:[{definition:{name:'Longstrider',level:1}}]}],
+    notes:{backstory:'UNSAFE_PRIVATE_DMA'},username:'SECRET_ACCOUNT'};
+}};
+const server=await createCampaignServer(store,undefined,undefined,{guestPort:0,beyond:provider});
+const service=createBeyondService(store,()=>{},provider);
+server.listen(0,'127.0.0.1');await once(server,'listening');
+const origin='http://127.0.0.1:'+server.address().port;
+const browser=await createRequire(import.meta.url)('playwright').chromium.launch({channel:'chrome',headless:true});
+const errors=[];
+async function page(width,height) {
+  const page=await browser.newPage({viewport:{width,height}});
+  page.setDefaultTimeout(5800);
+  page.on('pageerror',err=>errors.push(err.message));
+  return page;
+}
+const dm=await page(1400,900), player=await page(390,844);
+const click=(p,s)=>p.locator(s).first().click();
+const field=(p,name)=>p.locator('#modal [name="'+name+'"]');
+const submit=async p=>{
+  await click(p,'#modal [type=submit]');
+  await p.locator('#modal').waitFor({state:'hidden'});
+};
+const find=id=>store.read().campaigns[0].entries.find(e=>e.beyondSync?.id===id);
+const shot=(p,name)=>process.env.SHEET_SHOTS && p.screenshot({path:join(process.env.SHEET_SHOTS,name+'.png')});
+async function load(p,url) {
+  await field(p,'beyond').fill(url);
+  await p.locator('[data-link-note]').filter({hasText:'Loaded'}).waitFor();
+  assert.equal(await field(p,'stat0').inputValue(),String(strength));
+  assert.equal(await field(p,'detail.coins.gp').inputValue(),'37');
+  assert.equal(await field(p,'detail.inventory.0.name').inputValue(),'Moonstone');
+  assert.equal(await field(p,'vital.temporary').inputValue(),'2');
+  assert(await field(p,'autoBeyond').isChecked());
+  assert(await p.locator('#modal .modal-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+}
+try {
+  await dm.goto(origin);
+  const imp=dm.locator('aside [data-do=beyond]');
+  await imp.waitFor();
+  assert((await imp.boundingBox()).y<480);
+  assert(!await dm.locator('aside [data-id=atmosphere]').isVisible());
+  await imp.click();
+  await field(dm,'beyond').fill('https://www.dndbeyond.com/characters/404');
+  await dm.locator('[data-link-note]').filter({hasText:'Private sheet'}).waitFor();
+  assert.equal(find('404'),undefined);
+  await load(dm,'https://www.dndbeyond.com/characters/701/shortCode?ignore=me');
+  assert.equal(await field(dm,'name').inputValue(),'Elara Willow');
+  await shot(dm,'import-character');
+  await field(dm,'stat1').fill('19');
+  await submit(dm);
+  const elara=find('701');
+  assert(elara && elara.scores[1]===19 && elara.resources.temporary===2);
+  assert.equal(elara.beyond,'https://www.dndbeyond.com/characters/701');
+  assert.doesNotMatch(JSON.stringify(elara),/SECRET_ACCOUNT|UNSAFE_PRIVATE_DMA|ignore=me|shortCode/);
+  await shot(dm,'characters-page');
+  await click(dm,'[data-do=detail][data-id="'+elara.id+'"]');
+  await click(dm,'.sd-read details:first-child summary');
+  await shot(dm,'linked-skills');
+  await click(dm,'.sd-read [data-do=sheetRoll]');
+  await dm.locator('#dice-tray .roll strong').waitFor();
+  await click(dm,'#dice-tray [data-do=close]');
+  await click(dm,'#modal [data-do=close]');
+  console.log('PASS Prominent import, unavailable link recovery, DM review, private sheet fields and clickable skill rolls');
+  await click(dm,'aside [data-do=nav][data-id=players]');
+  await dm.locator('[name=address]').selectOption('127.0.0.1');
+  await click(dm,'[data-room=submit]');
+  await click(dm,'[data-room=invite]');
+  await field(dm,'name').fill('Guest');
+  await field(dm,'role').selectOption('player');
+  await click(dm,'#modal [type=submit]');
+  await player.goto(await dm.locator('#invite-link').inputValue());
+  await click(player,'#accept');
+  await click(player,'[data-do=beyond]');
+  await load(player,'https://ddb.ac/characters/702/share');
+  await shot(player,'mobile-import');
+  await field(player,'vital.hp').fill('12');
+  await player.getByRole('button',{name:'Story',exact:true}).click();
+  await field(player,'detail.notes').fill('Find the archivist');
+  await submit(player);
+  await player.locator('.beyond-status').waitFor();
+  assert.equal(find('702').details.notes,'Find the archivist');
+  assert.equal(find('702').resources.hp,12);
+  await shot(player,'mobile-linked');
+  const before=store.revision();
+  await service.scan();
+  assert.equal(store.revision(),before,'unchanged sync should not write');
+  strength=18;
+  await service.scan();
+  assert.equal(find('702').scores[0],18);
+  assert.equal(find('701').scores[1],19);
+  assert.equal(find('702').resources.hp,12);
+  assert.equal(find('702').details.notes,'Find the archivist');
+  await player.waitForFunction(()=>document.querySelector('.sheet-checks')?.innerText.includes('18'));
+  await click(player,'.beyond-status [data-do=beyond]');
+  await player.locator('[data-link-note]').filter({hasText:'Kept'}).waitFor();
+  assert.equal(await field(player,'vital.hp').inputValue(),'12');
+  await click(player,'[data-reset-beyond]');
+  assert.notEqual(await field(player,'vital.hp').inputValue(),'12');
+  await field(player,'autoBeyond').uncheck();
+  await submit(player);
+  assert.equal(find('702').beyondSync.paused,true);
+  strength=20;
+  await service.scan();
+  assert.equal(find('702').scores[0],18);
+  assert.equal(find('701').scores[0],20);
+  assert.deepEqual(errors,[]);
+  console.log('PASS Mobile link, assignment, HP and notes, automatic refresh, local overrides, reset and pause');
+} catch (e) {
+  for (const [page,name] of [[dm,'dm'],[player,'player']]) {
+    await shot(page,'failure-'+name);
+    console.error(name,await page.locator('.form-error,[data-link-note]').allTextContents());
+  }
+  console.error(errors);
+  throw e;
+} finally {
+  service.close();await browser.close();
+  await new Promise(resolve=>server.close(resolve));
+  store.close();await rm(dir,{recursive:true,force:true,maxRetries:4});
+}

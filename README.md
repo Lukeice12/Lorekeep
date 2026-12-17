@@ -220,13 +220,23 @@ Preview **Player view** before using **Present**. A separate window receives onl
 
 ## Use D&D Beyond
 
-Keep the full character sheets on D&D Beyond. In **Party**, add a character with a Beyond character link or ID, or choose **Import Beyond PDF**. Get a fresh fillable export through [Manage → Export to PDF on D&D Beyond](https://dndbeyond-support.wizards.com/hc/en-us/articles/7747238449556-Export-Sheet).
+**DMs** can choose **Import character** near the top of the sidebar. **Players** can open **Character → Import character** after joining. For an existing hero, open the sheet and choose **Link D&D Beyond**. Paste the public character URL or enter an ID and select **Load sheet**. Review the values and save. Older bookmark links stay inactive until you load and save them.
+
+The host reads the public character using its numeric ID. No Beyond password, session cookie, share code or extra account is needed. The [character service is unofficial](https://www.dndbeyond.com/forums/d-d-beyond-general/general-discussion/192944-api-questions) and may change or refuse access. If you prefer to keep the sheet private, use a PDF or a manual character. The last saved sheet stays usable when Beyond is offline.
+
+While the host is running, linked characters refresh about every two minutes. Very large libraries rotate in batches of 30. Select **Sync now** to review changes immediately. Local changes take priority when a value differs from the last import. **Use Beyond values for edited fields** lets you review the source values again before saving. Local-only items and personal notes stay in place. Open **Edit → D&D Beyond · Manage sync** to pause automatic updates or clear the link to disconnect. Lorekeep never writes back to D&D Beyond.
+
+Use the shortcuts across the editor to reach stats, skills and saving throws, attacks, spells and slots, equipment, coins, features, training and personal history. Check bonuses on homebrew or conditional abilities after importing. The combat tracker controls active turns and HP in combat. Personal equipment and coins stay separate from market transactions. Only DMs manage handout permissions. Sheet details are for the assigned player and DMs.
+
+### PDF import
+
+DMs can choose **Characters → Import Beyond PDF**. Get a fresh fillable export through [Manage → Export to PDF on D&D Beyond](https://dndbeyond-support.wizards.com/hc/en-us/articles/7747238449556-Export-Sheet).
 
 Players can open **Character → Import Beyond PDF** after joining. For an assigned character, use **Refresh from PDF** instead. Both sides can review individual attacks and correct their hit bonus, save DC, damage, range and notes. If a sheet uses unusual field names or an unsupported damage combination, use **Edit sheet → Add attack** to enter it manually.
 
 Lorekeep reads PDF form fields locally. It offers a review before saving the name, player, species, class and level, AC, maximum HP, initiative modifier, Passive Perception, speed, proficiency bonus and six ability scores. Check the values because field names differ between exports. You can fill fields manually and link the original sheet even without a PDF. Uploaded sheet PDFs are not kept. Portraits added separately are stored locally.
 
-**Refresh from PDF** on an existing character updates that record. Missing fields keep their old values. PDF imports are snapshots. Refresh after leveling up. Combatants already in an encounter keep their current values. There is no automatic synchronization or write-back to Beyond.
+**Refresh from PDF** on an existing character updates that record. Missing fields keep their old values. PDF imports are snapshots. Refresh after leveling up or connect a public link to enable sync. Combatants already in an encounter keep their current values.
 
 ## Dice tray
 

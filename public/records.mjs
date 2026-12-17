@@ -21,6 +21,7 @@ import {
 
 import { npcFields, statBlock, portrait } from './interiors/people.mjs';
 import { characterInputs, sheetSummary } from './characters.mjs';
+import { activeActor } from './adventure.mjs';
 import { knownToParty, fogFor, reached } from './exploration.mjs';
 export const titleBar = (title, body = '') =>
   `<div class="page-title"><h1>${h(title)}</h1><div class="row">${body}</div></div>`;
@@ -36,7 +37,9 @@ export function listHeader(c, u) {
     u.page === 'library'
       ? `<div class="tabs">${[['all', 'All entries'], ...Object.entries(types).map(([k, t]) => [k, t[1]])].map(([key, title]) => btn('filter', '', title, key, type === key ? 'on' : '')).join('')}</div>`
       : '';
-  return `<article class="wide">${titleBar({ library: 'World codex', quest: 'Quest log', session: 'Session journal', character: 'Party' }[u.page], (u.page === 'character' ? btn('browseRaces', 'BookUser', 'Races') + btn('nav', 'Network', 'Play together', 'players') + btn('pdf', 'FileUp', 'Import Beyond PDF') : '') + newBtn(type))}
+  return `<article class="wide">${titleBar({ library: 'World codex', quest: 'Quest log', session: 'Session journal', character: 'Characters' }[u.page], (u.page === 'character' ? btn('browseRaces', 'BookUser', 'Races') + btn('nav', 'Network', 'Play together', 'players') : '') + newBtn(type))}
+ ${u.page==='character' ? `<section class="character-import"><div><b>Import character</b><small>Sync a public D&amp;D Beyond sheet or import a PDF.</small></div>
+    ${btn('beyond','Link','Paste Beyond link','','gold')}${btn('pdf','FileUp','Import Beyond PDF')}</section>`:''}
  <div class="toolbar"><div class="filter-input">${icon('Search')}<input id="filter" type="search" value="${h(u.filter)}" placeholder="Filter by name, tag, or text…" aria-label="Filter entries"></div>
  ${statuses[type] ? `<select id="status-filter" aria-label="Status filter">${opt('', 'All statuses', u.status)}${statuses[type].map((s) => opt(s, s, u.status)).join('')}</select>` : ''}</div>${choices}
  <div id="results">${listResults(c, u)}</div></article>`;
@@ -96,10 +99,12 @@ export function editor(c, e, existing, changing = false) {
       (e.objectives || []).map((o) => (o.done ? '[x] ' : '') + o.text).join('\n'),
       'Find the missing letter',
     );
-  if (e.type === 'character') extras += characterInputs(e);
+  if (e.type === 'character') extras += characterInputs(e,!!activeActor(c.combat,e.id));
   if (e.type === 'npc') extras += npcFields(e);
-  if (['npc', 'character'].includes(e.type))
-    extras += `<div class="split">${input('maxHp', 'Max HP', e.maxHp ?? '', 'type="number" min="1" max="99999"')}${input('ac', 'Armor class', e.ac ?? '', 'type="number" min="0" max="999"')}</div>${fileField('Portrait · optional')}${e.portrait ? check('noPortrait', 'Remove portrait', false) : ''}`;
+  if (e.type === 'npc')
+    extras += `<div class="split">${input('maxHp', 'Max HP', e.maxHp ?? '', 'type="number" min="1" max="99999"')}${input('ac', 'Armor class', e.ac ?? '', 'type="number" min="0" max="999"')}</div>`;
+  if (['npc','character'].includes(e.type))
+    extras += fileField('Portrait · optional') + (e.portrait ? check('noPortrait', 'Remove portrait', false) : '');
   const locs = c.entries.filter((a) => a.type === 'location' && a.id !== e.id);
   return `${existing ? '' : select('type', 'Entry type', choices)}
  ${input('name', 'Name', e.name, 'required maxlength="300" autofocus placeholder="Give this entry a name"')}
@@ -138,7 +143,7 @@ export function detail(c, e, player = false) {
  ${player ? '' : `<div class="row wrap">${btn('edit', 'Pencil', 'Edit', e.id, 'gold')}${e.type === 'location' ? btn('place', 'MapPin', held(e) ? 'Move pin' : 'Place pin', e.id) : ''}${held(e) ? btn('locate', 'LocateFixed', 'Show on map', e.id) : ''}${person ? btn('combatFrom', 'Swords', 'Add to combat', e.id) : ''}${btn('remove', 'Trash2', '', e.id, 'danger push', 'Delete entry')}</div>`}
  ${!player && held(e) ? `<div class="row wrap">${btn('travelTo', 'Footprints', 'Travel here', e.id)}${reached(fogFor(c, e.mapId || 'main'), e) ? btn('siteVisibility', knownToParty(c, e) ? 'EyeOff' : 'Eye', knownToParty(c, e) ? 'Hide pin' : 'Reveal pin', e.id) : ''}</div>` : ''}
  ${!player && e.portrait ? `<img class="entry-img" alt="" src="${h(e.portrait)}">` : ''}
- ${!player && e.type === 'character' ? sheetSummary(e) : ''}
+ ${!player && e.type === 'character' ? sheetSummary(e,activeActor(c.combat,e.id)) : ''}
  ${!player && e.type === 'npc' ? `<div class="row">${!e.portrait ? portrait(e) : ''}<b>${h([e.species, e.role].filter(Boolean).join(' · ') || 'NPC')}</b></div>` + statBlock(e, c.combat) : ''}
  ${!player ? `<div class="tags">${tagList([e.status, e.date, ...e.tags].filter(Boolean))}</div>` : ''}
  <p class="prose">${h(e.summary || (!player ? 'Add a description to this entry.' : ''))}</p>

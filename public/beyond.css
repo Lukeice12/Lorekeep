@@ -1,0 +1,37 @@
+aside nav .nav-import { color:var(--gold); background:#eac3830c; border-color:#eac38325; }
+aside nav .nav-import .icon { color:inherit; }
+dialog:has(.sheet-jumps) { width:min(745px,94vw); }
+.sheet-jumps { display:flex; flex-wrap:wrap; gap:4px; padding:9px 22px; background:#161e1c; border-bottom:1px solid var(--hair); }
+.sheet-jumps button { flex:auto; font-size:13px; font-weight:550; min-height:32px; border-color:transparent; color:var(--gold); background:#ffffff06; padding:5px 10px; }
+.sheet-jumps button:hover { border-color:#ddbd8055; background:#eac38315; }
+.sheet-link-fold > summary { cursor:pointer; font-size:14px; padding:9px 0; color:var(--gold); }
+aside .nav-extra { margin:9px 0 15px; border-top:1px solid var(--hair); }
+aside .nav-extra summary { padding:14px; cursor:pointer; font-size:14px; color:var(--muted); }
+aside .nav-extra summary:hover, aside .nav-extra[open] summary { color:var(--gold); }
+.character-import,.beyond-connect,.beyond-status {
+  min-width:0; border:1px solid #d5b37145; border-radius:12px;
+  padding:15px; background:linear-gradient(115deg,#c59a4c10,#37574716);
+}
+.character-import { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:0 0 18px; }
+.character-import > div { flex:1 1 270px; }
+.character-import b { display:block; font:600 23px/1.2 var(--serif); margin-bottom:3px; }
+.beyond-connect b { display:flex; gap:8px; align-items:center; }
+.beyond-connect b .icon,.beyond-connect [data-link-state],.beyond-status .row small { color:var(--gold); }
+.beyond-connect [data-link-state] { font-size:12px; }
+.beyond-connect .beyond-input { display:grid; grid-template-columns:minmax(0,1fr) max-content; align-items:end; gap:9px; }
+.beyond-connect .beyond-input .field { min-width:0; }
+.beyond-connect button { min-height:40px; }
+.beyond-connect .stack { gap:6px; }
+.beyond-connect small,.beyond-status small,.character-import small { line-height:1.55; overflow-wrap:anywhere; }
+.beyond-status { display:grid; gap:6px; padding:11px 13px; }
+.import-alternate { justify-content:space-between; }
+[data-sheet-vitals] { gap:12px; }
+[data-sheet-vitals] details[open] > * + * { margin-top:10px; }
+@media(max-width:540px){
+  .sheet-jumps { gap:3px; padding:7px 12px; }
+  .sheet-jumps button { padding:5px 9px; font-size:12px; }
+  .beyond-connect .beyond-input { grid-template-columns:minmax(0,1fr); }
+  .character-import button { flex:auto; }
+  .beyond-connect { padding:12px; gap:10px; }
+  .beyond-connect button { white-space:normal; }
+}

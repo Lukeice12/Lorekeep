@@ -83,6 +83,7 @@ import { sceneMood } from './ambience-state.mjs';
 import { showAtmosphere } from './atmosphere.mjs';
 
 import { beyondURL, readSheet, saveSheet, pdfDialog, mergeSheet, bindPDFReview, rememberProgress } from './characters.mjs';
+import { bindBeyond } from './beyond-ui.mjs';
 import { recordBattle } from './battle.mjs';
 import { battleActions } from './battle-dm.mjs';
 import { mechanismActions, moveRoutes, mechanismButton } from './mechanisms-dm.mjs';
@@ -169,7 +170,7 @@ const navItems = {
   legacy: ['Castle', 'Estates & downtime'],
   studio: ['WandSparkles', 'DM Studio'],
   treasury: ['Gem', 'Treasury'],
-  character: ['UsersRound', 'Party'],
+  character: ['UsersRound', 'Characters'],
   players: ['Network', 'Play together'],
   quest: ['ScrollText', 'Quest log'],
   session: ['NotebookPen', 'Session journal'],
@@ -285,9 +286,12 @@ function sidebar(c) {
       .join('');
   return `<div class="brand"><img src="/mark.svg" alt="" width="34"><b>Lorekeep</b>${btn('sidebar', 'X', '', '', 'on-mobile subtle', 'Close menu')}</div>
  <div class="scroll"><button type="button" class="cover${isReaches(c,ui.mapId) ? ' cover-reaches' : isSteam(c,ui.mapId) ? ' cover-steam' : ''}"${backdrop} data-do="${remote ? 'nav' : 'campaigns'}" data-id="players"><div><small class="caps">${remote ? 'Co-DM' : 'Campaign'}</small><strong>${h(c.name)}</strong></div>${icon('ChevronsUpDown', 16)}</button>
- <nav>${btn('runSession','Play',c.run?.started?'Resume session':'Run session','','run-start')}<small class="caps">World</small>${nav('atlas builder cartographer library bestiary relations')}
- <small class="caps">Campaign</small>${nav('players world simulation tracker character treasury legacy quest session')}
- <small class="caps">DM tools</small>${btn('dice', 'Dices', 'Dice tray')}${nav('combat rolls atmosphere dm')}${remote ? '' : nav(ui.aiEnabled ? 'assistant studio' : 'studio')}</nav></div>
+ <nav>${btn('runSession','Play',c.run?.started?'Resume session':'Run session','','run-start')}
+ ${nav('atlas character')}${btn('beyond','FileUp','Import character','','nav-import')}${nav('players combat')}${btn('dice', 'Dices', 'Dice tray')}
+ <small class="caps">Campaign</small>${nav('builder library bestiary tracker quest session dm')}
+ ${remote ? '' : nav(ui.aiEnabled ? 'assistant studio' : 'studio')}
+ <details class="nav-extra" ${['world','simulation','atmosphere','legacy','relations','cartographer','treasury','rolls'].includes(ui.page) || $('aside .nav-extra')?.open ? 'open':''}>
+ <summary>More tools</summary>${nav('rolls relations cartographer treasury world simulation legacy atmosphere')}</details></nav></div>
  <div class="bottom-nav"><nav>${remote ? btn('leave', 'DoorOpen', 'Sign out') : nav('settings')}</nav><div class="save-state ${network === 'Offline' ? 'bad' : ''}"><i></i><span id="local">${h(network)}</span></div></div>`;
 }
 function header(c) {
@@ -1097,6 +1101,16 @@ const actions = {
   new: (type) =>
     editEntry(null, { type: type && type !== 'all' ? type : 'location' }, !type || type === 'all'),
   edit: (key) => editEntry(entry(key)),
+  beyond: key => {
+    if (ui.player) return;
+    shell.classList.remove('opened');
+    const old=key ? entry(key) : null;
+    if (key && old?.type!=='character') return;
+    if (!key && ui.page!=='character') go('character');
+    editEntry(old,{type:'character'},false,
+      old ? '' : '<div class="row wrap import-alternate"><small>Have a file instead?</small>'+btn('pdf','FileUp','Import Beyond PDF')+'</div>',
+      false,old?.beyond ? 'refresh' : 'import');
+  },
   remove: (key) =>
     confirmAction(
       'Delete entry?',
@@ -1270,11 +1284,11 @@ const splitTags = (s) =>
     .split(',')
     .map((a) => a.trim())
     .filter(Boolean);
-function editEntry(old, draft = {}, chooseType = false, notice = '', fromAI = false) {
+function editEntry(old, draft = {}, chooseType = false, notice = '', fromAI = false, linkMode='') {
   const start = old || draft,
     k = start.id || id();
   dialog(
-    old
+    linkMode && !old ? 'Import character' : old
       ? 'Edit ' + types[old.type][0].toLowerCase()
       : 'New ' + (chooseType ? 'entry' : start.type === 'npc' ? 'NPC' : start.type),
     notice + editor(campaign(), start, !!old || !chooseType),
@@ -1323,9 +1337,10 @@ function editEntry(old, draft = {}, chooseType = false, notice = '', fromAI = fa
         old ? 'Entry saved' : 'Added to the codex',
       );
     },
-    old ? 'Save changes' : 'Create entry',
+    old ? 'Save changes' : linkMode ? 'Save character' : 'Create entry',
   );
   bindAttackFields($('#form', modal));
+  bindBeyond($('#form',modal),request,linkMode);
 }
 function linkForm(key, old) {
   const c = campaign();
@@ -1967,6 +1982,7 @@ document.addEventListener('change', (e) => {
     $('#visibility').innerHTML = $('#visibility', temp.content).innerHTML;
     bindSpecies($('#form', modal));
     bindAttackFields($('#form', modal));
+    bindBeyond($('#form',modal),request);
   }
   if (e.target.name === 'focus') actions.focus(e.target.value);
   if (e.target.name === 'depth') {

@@ -1,16 +1,18 @@
 ## Lorekeep for Windows x64
 
-### Play without AI
+### Link and edit your character
 
-Open **Dice tray** or choose **Dice** on a player's device. You can also click an attack bonus, damage formula, ability or initiative directly on a character sheet. Private rolls stay on your screen until you choose to share them.
+Select **Import character** near the top of the sidebar or under **Character** on a player's device. Paste a public D&D Beyond link, review the sheet and save. On an existing sheet, choose **Link D&D Beyond**. Private characters can still use PDFs.
 
-DMs and players can review attacks from a D&D Beyond PDF and edit them on the sheet. Use **Party** as a DM or **Character** as a player. Refresh older imports to bring in weapon attacks.
+The host checks for changes about every two minutes through Beyond's unofficial character service. Local edits take priority and stay in Lorekeep. Use **Sync now** to review changes or **Manage sync** in the editor to pause. Double-check homebrew and conditional bonuses.
+
+Edit HP, death saves, skills, saves, spell slots, spells, equipment, coins, features and personal notes. Use the shortcuts across the editor to jump between sections. Click a check, save or attack to roll. **More tools** now holds Atmosphere and other occasional tools.
 
 AI starts off. To use the optional assistant, check your Codex sign-in and enable it under **Settings → AI features** on the host. The rest of Lorekeep works without it.
 
-Download **Lorekeep-0.1.3-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
+Download **Lorekeep-0.1.4-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
 
-For the portable version, extract **Lorekeep-0.1.3-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
+For the portable version, extract **Lorekeep-0.1.4-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
 
 ### Automatic updates
 

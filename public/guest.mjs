@@ -9,6 +9,8 @@ import { legacyCards } from './legacy-cards.mjs';
 import { partyPage, partyDialog, paintMarks, mapDialog, readyCard, objectives } from './guest-party.mjs';
 import { speciesInput, raceField, bindSpecies, raceReference } from './species.mjs';
 import { attackFields, attacksFrom, bindAttackFields } from './attack-fields.mjs';
+import { detailFields, detailsSummary, detailsFrom } from './sheet-details.mjs';
+import { beyondFields, beyondStatus, bindBeyond, linkFrom, vitalsFields, vitalsFrom } from './beyond-ui.mjs';
 import { portrait, faceChoices } from './interiors/people.mjs';
 import { atlas, bindAtlas, camera } from './atlas.mjs';
 import { builderState, mountBuilder } from './interiors/editor.mjs';
@@ -533,37 +535,37 @@ function showSheet() {
  <div class="player-overline"><small class="caps">${h(data.campaign)}</small><h1>My character</h1></div>
  ${
    s
-     ? `<section class="panel stack hero-card"><div class="row spread wrap">${hero()}${btn('edit', 'Pencil', 'Edit sheet')}</div>${stats()}${preview ? scoreSummary(s) : abilityRolls(s,abilities)+attackRolls(s)}${raceReference(s.species)}
- <div class="row wrap">${beyondLink(s) || btn('edit', 'Link', 'Link D&D Beyond')}${btn('edit', 'FileUp', 'Refresh from PDF', 'pdf')}</div>
+     ? `<section class="panel stack hero-card"><div class="row spread wrap">${hero()}${preview?'':btn('edit', 'Pencil', 'Edit sheet')}</div>${stats()}${preview?'':beyondStatus(s)}${preview ? scoreSummary(s) : abilityRolls(s,abilities)+attackRolls(s)}${detailsSummary(s,{preview})}${raceReference(s.species)}
+ <div class="row wrap">${beyondLink(s)}${preview?'':btn('edit', 'FileUp', 'Refresh from PDF', 'pdf')}</div>
  ${s.knownLanguages || s.originStory ? `<small>${h([s.originStory,s.knownLanguages].filter(Boolean).join(' · '))}</small>`:''}
  ${quickSummary(s)}
- <small>Changes here sync with your DM. Beyond stats are snapshots. Refresh from a new export when your character changes.</small></section>
+ <small>Sheet edits are shared with your DM. Only D&amp;D Beyond can update the original sheet.</small></section>
  ${legacyCards(data.legacy)}${live()}<div class="row wrap">${btn('tab', 'Map', 'Go to table', 'table', 'gold')}${btn('tab', 'MessageCircle', 'Discord rolls', 'discord')}${discord()}</div>`
      : `<section class="sheet-welcome"><div class="sheet-art"></div><div class="stack"><h2>Bring your adventurer</h2><p>Link your D&amp;D Beyond sheet and import its stats, or fill in the details yourself.</p>
- <div class="row wrap">${btn('edit', 'BookUser', 'Add character', '', 'gold')}${btn('edit', 'FileUp', 'Import Beyond PDF', 'pdf')}</div>
+ <div class="row wrap">${preview?'':btn('beyond','Link','Import character','','gold')+btn('edit', 'BookUser', 'Add character')+btn('edit', 'FileUp', 'Import Beyond PDF', 'pdf')}</div>
  <small>Your PDF stays on this device. The reviewed stats are saved to your party with your DM.</small></div></section>
  <div class="party-next"><h3>Already in the party?</h3><p>Your host can assign your existing character under Play together. You’ll see the sheet here automatically.</p></div>`
  }
  </article>`;
 }
-function sheetEditor(showFile) {
+function sheetEditor(showFile,linkMode='') {
   delete modal.dataset.entry;
   const version = data.version;
   const s = data.sheet || {};
   const number = (k, l, min, max) => input(k, l, s[k] ?? '', `type="number" min="${min}" max="${max}"`);
   panel(
-    data.sheet ? 'Edit my sheet' : 'Add my character',
-    `<div class="import-box stack">
-  ${input('beyond', 'D&D Beyond sheet link or character ID', s.beyond, 'placeholder="https://www.dndbeyond.com/characters/…" maxlength="500"')}
-  <small>Use the link to open Beyond. To bring in stats and attacks, choose <b>Manage → Export to PDF</b> on the sheet, then select that file here.</small>
+    data.sheet ? 'Edit my sheet' : linkMode ? 'Import character' : 'Add my character',
+    `${beyondFields(s)}<details class="import-box" ${showFile?'open':''}><summary>Import a PDF instead</summary>
   ${field('Import a fillable PDF · optional', '<input name="file" type="file" accept=".pdf,application/pdf">')}
-  <small id="parsed" role="status">Only the fields below are sent. Review them before saving.</small></div>
+  <small id="parsed" role="status">Only the fields below are sent. Review them before saving.</small></details>
   ${input('name', 'Character name', s.name, 'required maxlength="250"')}
   <div class="split">${input('classLevel', 'Class and level', s.classLevel, 'maxlength="250" placeholder="Warlock 4"')}${speciesInput(s)}</div>
   <div class="split">${number('maxHp', 'Maximum HP', 1, 99999)}${number('ac', 'Armor class', 0, 999)}</div>
+  ${vitalsFields(s,!!data.combat?.own)}
   <div class="split">${number('initiativeBonus', 'Initiative modifier', -999, 999)}${number('passive', 'Passive Perception', 0, 999)}</div>
   <div class="split">${input('speed', 'Speed', s.speed, 'maxlength="250" placeholder="30 ft."')}${number('proficiency', 'Proficiency bonus', -99, 99)}</div>
   ${scoreFields(s)}
+  ${detailFields(s)}
   ${raceField(s)}${faceChoices(s, false, true)}
   ${attackFields(s)}
   ${quickFields(s)}
@@ -575,6 +577,7 @@ function sheetEditor(showFile) {
     submit = $('[type=submit]', form);
   bindSpecies(form);
   bindAttackFields(form);
+  bindBeyond(form,write,linkMode);
   let pdf = false;
   if (showFile) upload.focus();
   upload.onchange = async () => {
@@ -595,6 +598,7 @@ function sheetEditor(showFile) {
         else if (k !== 'player' && form.elements.namedItem(k)) form.elements.namedItem(k).value = v;
       }
       form.elements.species.dispatchEvent(new Event('input'));
+      form.elements.proficiency.dispatchEvent(new Event('input',{bubbles:true}));
       bindPDFReview(form,current,fields);
       pdf = true;
       note.textContent =
@@ -625,7 +629,14 @@ function sheetEditor(showFile) {
     sheet.scores = abilities.map((_, i) => (f.get('stat' + i) ? Number(f.get('stat' + i)) : null));
     submit.disabled = true;
     try {
-      sheet.attacks = attacksFrom(Object.fromEntries(f));
+      const values=Object.fromEntries(f);
+      sheet.attacks = attacksFrom(values);
+      sheet.details = detailsFrom(values);
+      sheet.beyondSync = linkFrom(values);
+      if (f.has('vital.hp')) {
+        const stats=vitalsFrom(values);
+        if (JSON.stringify(stats)!==JSON.stringify(s.vitals || {})) sheet.vitals=stats;
+      }
       const next = await write('/api/sheet', 'PUT', { version, sheet, pdf });
       if (terminal) return;
       ++sequence;
@@ -798,6 +809,7 @@ async function actions(key, value, button, event) {
     return mapDialog(key,value,data,pageAPI?.camera?.() || view.cam,openPartyForm,panel,sendParty,close);
   if (key === 'answerRoll') return answerRoll(value);
   if (key === 'tab') return showTab(value);
+  if (key === 'beyond' && !preview && !spectating()) return sheetEditor(false,data.sheet?.beyond?'refresh':'import');
   if (key === 'edit') return sheetEditor(value === 'pdf');
   if (key === 'detail') return detail(value);
   if (key === 'zoom') return pageAPI?.zoom(value === 'in' ? 1.35 : 1 / 1.35);

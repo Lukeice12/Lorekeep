@@ -6,19 +6,10 @@ import { abilityRolls, attackRolls } from './dice-tray.mjs';
 
 import { speciesInput, raceField, raceReference } from './species.mjs';
 import { faceChoices } from './interiors/people.mjs';
-// Accept only links to Beyond character sheets. Never store query credentials or fragments.
-export function beyondURL(value) {
-  const raw = String(value || '').trim();
-  if (!raw) return '';
-  const short =
-    /^(?:https?:\/\/)?ddb\.ac\/characters\/([1-9]\d{0,18})(?:\/[a-z0-9_-]+)?\/?(?:[?#].*)?$/i.exec(raw);
-  if (short) return 'https://www.dndbeyond.com/characters/' + short[1];
-  const m =
-    /^(?:(?:https?:\/\/)?(?:www\.)?dndbeyond\.com\/(?:profile\/[\w.-]+\/)?characters\/)?([1-9]\d{0,18})\/?(?:[?#].*)?$/i.exec(
-      raw,
-    );
-  return m ? 'https://www.dndbeyond.com/characters/' + m[1] : '';
-}
+import {beyondURL, writeVitals} from './beyond-sync.mjs';
+import {beyondFields, beyondStatus, linkFrom, vitalsFields, vitalsFrom} from './beyond-ui.mjs';
+import {detailFields, detailsSummary, detailsFrom} from './sheet-details.mjs';
+export {beyondURL};
 export const beyondLink = (e) =>
   beyondURL(e.beyond)
     ? `<a class="sheet-link" href="${h(beyondURL(e.beyond))}" target="_blank" rel="noopener noreferrer">${icon('ArrowUpRight', 16)}Open D&amp;D Beyond</a>`
@@ -242,19 +233,28 @@ export async function readSheet(file) {
   }
 }
 export const characterInputs = (
-  e,
-) => `${input('beyond', 'D&D Beyond sheet link or character ID', e.beyond, 'maxlength="500" placeholder="https://www.dndbeyond.com/characters/…"')}
+  e, locked=false,
+) => `${beyondFields(e)}
+ <div class="split">${input('maxHp', 'Max HP', e.maxHp ?? '', 'type="number" min="1" max="99999"')}${input('ac', 'Armor class', e.ac ?? '', 'type="number" min="0" max="999"')}</div>
+ ${vitalsFields(e,locked)}
  <div class="split">${input('player', 'Player', e.player, 'maxlength="250"')}${input('classLevel', 'Class and level', e.classLevel, 'maxlength="250" placeholder="Bard 3"')}</div>
  <div class="split">${speciesInput(e)}${input('speed', 'Speed', e.speed, 'maxlength="250" placeholder="30 ft."')}</div>
  <div class="split">${input('initiativeBonus', 'Initiative modifier', e.initiativeBonus ?? '', 'type="number" min="-999" max="999"')}${input('passive', 'Passive Perception', e.passive ?? '', 'type="number" min="0" max="999"')}</div>
- ${input('proficiency', 'Proficiency bonus', e.proficiency ?? '', 'type="number" min="-99" max="99"')}${raceField(e)}${scoreFields(e)}${faceChoices(e)}
+ ${input('proficiency', 'Proficiency bonus', e.proficiency ?? '', 'type="number" min="-99" max="99"')}${raceField(e)}${scoreFields(e)}${detailFields(e)}${attackFields(e)}${quickFields(e)}${faceChoices(e)}
  ${input('knownLanguages','Languages · comma separated',e.knownLanguages,'maxlength="800"')}
  ${input('originStory','Background',e.originStory,'maxlength="250"')}
- <small>Only DMs can change these two fields. They control who can read language and background handouts.</small>${attackFields(e)}${quickFields(e)}`;
+ <small>Only DMs can change these two fields. They control who can read language and background handouts.</small>`;
 export function saveSheet(e, v) {
   const url = beyondURL(v.beyond);
   if (v.beyond && !url) throw Error('Use a D&D Beyond character link or a numeric character ID.');
   e.beyond = url;
+  if (v.linkState) {
+    const link=linkFrom(v);
+    if (link) e.beyondSync=link;
+    else delete e.beyondSync;
+  }
+  if ('vital.hp' in v) writeVitals(e,vitalsFrom(v));
+  if (v.detailFields) e.details=detailsFrom(v);
   if ('attackFields' in v) e.attacks = attacksFrom(v);
   if ('spells' in v) e.playbook = playbookFrom(v);
   for (const k of ['knownLanguages', 'originStory']) if (k in v) e[k] = v[k];
@@ -267,11 +267,12 @@ export function saveSheet(e, v) {
   }
 }
 const mod = (value) => (value == null ? '—' : (value >= 0 ? '+' : '') + value);
-export function sheetSummary(e) {
+export function sheetSummary(e, actor) {
   return `<div class="sheet-info"><h3>${h([e.species, e.classLevel].filter(Boolean).join(' · ') || 'Player character')}</h3>
  ${e.player ? `<small>Played by ${h(e.player)}</small>` : ''}
  <div class="stat-grid">${[
-   ['Max HP', e.maxHp],
+   [actor?'Live HP':e.resources?.hp!=null?'Current HP':'Max HP', actor ? actor.hp+' / '+actor.maxHp : e.resources?.hp!=null ? [e.resources.hp,e.maxHp].filter(v=>v!=null).join(' / ') : e.maxHp],
+   ...((actor || e.resources)?.temporary ? [['Temp HP',(actor || e.resources).temporary]]:[]),
    ['AC', e.ac],
    ['Initiative', mod(e.initiativeBonus)],
    ['Perception', e.passive],
@@ -280,8 +281,8 @@ export function sheetSummary(e) {
  ]
    .map(([label, val]) => `<div><small>${label}</small><b>${h(val ?? '—')}</b></div>`)
    .join('')}</div>
- ${abilityRolls(e,abilities)}${attackRolls(e)}${raceReference(e.species)}${quickSummary(e)}<div class="row wrap">${beyondLink(e)}${btn('pdf', 'FileUp', 'Refresh from PDF', e.id)}</div>
- ${e.importedOn ? `<small>PDF snapshot from ${h(e.importedOn)}. Refresh after leveling up.</small>` : ''}</div>`;
+ ${beyondStatus(e)}${abilityRolls(e,abilities)}${attackRolls(e)}${detailsSummary(e)}${raceReference(e.species)}${quickSummary(e)}<div class="row wrap">${beyondLink(e)}${btn('pdf', 'FileUp', 'Refresh from PDF', e.id)}</div>
+ ${e.importedOn && !e.beyondSync ? `<small>PDF snapshot from ${h(e.importedOn)}. Refresh after leveling up.</small>` : ''}</div>`;
 }
 export const pdfDialog = (
   e,

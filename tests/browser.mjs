@@ -133,6 +133,7 @@ try {
   await fill('label', 'keeps watch');
   await submit();
   assert.equal(db().links[0].from, npc.id);
+  await q('aside .nav-extra summary').click();
   await nav('relations');
   await wait('All relationships');
   await act('focus', door.id, '.tree');

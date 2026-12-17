@@ -70,6 +70,7 @@ try {
   assert(await q('#page').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await dm.setViewportSize({width:1370,height:920});
   console.log('PASS Strict turn settings, actions, effects, boss phases, conceal/reveal, reinforcement, rollback and preset replay');
+  await q('aside .nav-extra:not([open]) summary').click();
   await nav('rolls');await roll('request');await field('characterId').selectOption('');
   await field('kind').selectOption('save');await field('dc').fill('15');
   await q('.roll-plan summary').click();await field('damage').fill('9');await field('onPass').selectOption('half');

@@ -129,7 +129,8 @@ try{
   await q('[data-tactic=unshare]').waitFor({state:'hidden'});
   assert.equal(db().interiors[0].floors[0].template,undefined);
   console.log('PASS On-map initiative, temporary HP, hidden turns and shared spell area');
-  await q('header [data-do=nav][data-id=atlas]').click();await nav('atmosphere');
+  await q('header [data-do=nav][data-id=atlas]').click();
+  await q('aside .nav-extra:not([open]) summary').click();await nav('atmosphere');
   await q('[data-art="5"]').click();await q('[data-field=title]').fill('Northward');
   await q('[data-field=body]').fill('Boots crunch on the frozen road.');
   await q('.listen').click();
