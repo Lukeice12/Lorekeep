@@ -1,6 +1,7 @@
 import {coinBags,coinSettings,coinCount,copper,goldText,price} from './coin-model.mjs';
 import {coinIcon,wealth,bagLabel,itemWeight,rowWeight,itemRule} from './coin-view.mjs';
-import {journal,possessions,profile} from './sheet-profile.mjs';
+import {journal,possessions,profile,profileValue,profileText} from './sheet-profile.mjs';
+import {sheetBackground} from './sheet-background.mjs';
 import {combatActions} from './hero-reference.mjs';
 import { actionTimes, relatedRow } from './sheet-links.mjs';
 import { h, icon } from './shared.mjs';
@@ -35,6 +36,8 @@ function command(key, glyph, name, disabled = false) {
 
 function mast(e, { portrait, player, popped, preview, combatAction, locked, dark }) {
   const sync = e.beyondSync;
+  const origin=profileValue(e,'background');
+  const originLink=preview?(origin?' · '+h(origin):''):`<button type="button" class="hs-origin-link" data-hero="origin" title="${h(origin?'Open background · '+origin:'Open background')}" aria-label="${h(origin?'Open background · '+origin:'Open background')}">${icon('Feather',13)}<span>${h(origin||'Background')}</span></button>`;
   const status = sync && (sync.paused ? 'Sync paused' : sync.issue ? 'Sync interrupted' : 'Auto-sync on');
   const sub = [[e.species,'Species'],[e.classLevel,'Classes']].filter(([v])=>v).map(([v,k])=>
     preview?h(v):`<span ${infoAttrs({preview},k)}>${h(v)}</span>`).join(' · ');
@@ -46,7 +49,7 @@ function mast(e, { portrait, player, popped, preview, combatAction, locked, dark
         `<button type="button" class="hs-face" data-hero="portrait" aria-label="Change portrait" title="Change portrait">${portrait||icon('UserRound',28)}<span>${icon('ImagePlus',12)}</span></button>`}
       <div class="hs-name">
         <div><h2 title="${h(e.name)}">${h(e.name || 'Adventurer')}</h2>${preview?'':'<button type="button" class="hs-build" data-hero="builder" title="Manage character and level up">Manage</button>'}${level ? '<span class="hs-level" '+infoAttrs({preview},'Experience')+'>Level ' + level + '</span>' : ''}</div>
-        <div class="hs-subline">${sub || 'Player character'}${e.player ? ' · ' + h(e.player) : ''}
+        <div class="hs-subline">${sub || 'Player character'}${e.player ? ' · ' + h(e.player) : ''}${originLink}
           ${!preview && status ? `<span class="hs-sync${sync.paused || sync.issue ? ' hs-paused' : ''}">${status}</span>` : ''}</div>
       </div>
     </div>
@@ -448,12 +451,49 @@ function detailFact(ctx,value,name,label=name) {
 }
 function notesView(ctx,fields) {
   return Object.entries(fields).map(([k,title])=>{
-    const v=ctx.d[k]??ctx.e.build?.[k];
+    const v=profileValue(ctx.e,k);
     return `<div class="hs-note" data-open-detail>${ctx.preview?heading(title):
       `<button type="button" data-hero="info" data-value="${k}">${h(title)}${icon('ChevronRight',15)}</button>`}
       ${prose(v)||(ctx.preview?'':`<small>Add ${h(title.toLowerCase())}</small>`)}</div>`;
   }).join('');
 }
+function backgroundView(ctx) {
+  const {e,d,preview,originFilter='all'}=ctx,b=sheetBackground(e);
+  const filters={all:'All',origin:'Background',characteristics:'Characteristics',appearance:'Appearance',backstory:'Backstory'};
+  const show=key=>originFilter==='all'||originFilter===key;
+  const filterBar=`<div class="hs-filters" role="group" aria-label="Show background sections">
+    ${Object.entries(filters).map(([key,title])=>`<label><input type="radio" name="hs-origin-${h(e.id)}" value="${key}" ${key===originFilter?'checked':''}><span>${title}</span></label>`).join('')}
+  </div>`;
+  const manage=preview?'':`<button type="button" class="hs-manage" data-hero="builder" data-value="background">${icon(b.name?'Settings2':'Plus',13)}${b.name?'Manage background':'Add background'}</button>`;
+  const source=[b.custom?'Custom background':'',b.source].filter(Boolean).join(' · ');
+  const benefits=b.facts.map(([key,v,feature])=>{
+    const i=feature?d.features?.findIndex(f=>f.name===feature):-1;
+    const value=!preview&&i>=0?`<button type="button" class="hs-edit-name" data-hero="inspect" data-list="features" data-row="${i}">${h(v)}${icon('ChevronRight',12)}</button>`:h(v);
+    return `<div><dt class="hs-label">${h(key)}</dt><dd>${value}</dd></div>`;
+  }).join('');
+  const card=b.name?`<div class="hs-identity hs-origin" data-open-detail>
+    <div class="hs-origin-name" ${infoAttrs(ctx,'background')}>
+      ${icon('Feather',21)}<strong>${h(b.name)}</strong>${source?`<small>${h(source)}</small>`:''}${preview?'':icon('ChevronRight',16)}
+    </div>
+    ${benefits?`<dl>${benefits}</dl>`:''}
+    ${b.summary?`<p class="hs-origin-summary">${h(b.summary)}</p>`:''}
+    ${b.benefit&&originFilter==='origin'?prose(b.benefit):''}
+  </div>`:empty('No personal background recorded.');
+  const personal=['alignment','gender','eyes','size','height','faith','hair','skin','age','weight','lifestyle']
+    .map(k=>detailFact(ctx,profileText(e,k),k,profile[k])).join('');
+  const access=detailFact(ctx,e.originStory,'Campaign background')+detailFact(ctx,e.knownLanguages,'Campaign languages');
+  return `<div class="hs-bio">${filterBar}
+    ${show('origin')?`<section><div class="hs-section-tools">${heading('Background')}${manage}</div>${card}</section>`:''}
+    ${show('characteristics')?`<section>${heading('Characteristics')}
+      ${personal?`<div class="hs-identity">${personal}</div>`:''}
+      <div class="hs-traits">${notesView(ctx,{traits:profile.traits,ideals:profile.ideals,bonds:profile.bonds,flaws:profile.flaws})}</div>
+    </section>`:''}
+    ${show('appearance')?notesView(ctx,{appearance:profile.appearance}):''}
+    ${show('backstory')?notesView(ctx,{backstory:profile.backstory}):''}
+    ${access&&show('origin')?`<section class="hs-handouts">${heading('Handout access')}${access}</section>`:''}
+  </div>`;
+}
+
 function companions(ctx) {
   const list=ctx.d.companions||[];
   if (!list.length) return '';
@@ -463,7 +503,7 @@ function companions(ctx) {
 }
 
 function tabContent(ctx, tab) {
-  const { d, e } = ctx;
+  const { e } = ctx;
   switch (tab) {
     case 'actions': return actions(ctx);
     case 'spells': return spells(ctx);
@@ -471,14 +511,7 @@ function tabContent(ctx, tab) {
     case 'features': return '<div class="hs-section-tools">'+heading('Features & traits', 'Sparkles') + addEntry(ctx,'features','action','Add action')+'</div>' +
       (features(ctx) + fact('Abilities', e.playbook?.features) + fact('Resources', e.playbook?.supplies) +
         raceReference(e.species) || empty('No features recorded.'));
-    case 'background': {
-      const identity = ['background','alignment','faith','lifestyle','gender','size','age','height','weight','eyes','hair','skin']
-        .map(k=>detailFact(ctx,d[k]??e.build?.[k],k,profile[k])).join('');
-      const story = notesView(ctx,{appearance:'Appearance',traits:'Personality traits',ideals:'Ideals',bonds:'Bonds',flaws:'Flaws'});
-      const access = detailFact(ctx,e.originStory,'Campaign background') + detailFact(ctx,e.knownLanguages,'Campaign languages');
-      return heading('Background', 'Feather') + (identity ? '<div class="hs-identity">' + identity + '</div>' : '') +
-        (story + access || (identity ? '' : empty('No background recorded.')));
-    }
+    case 'background': return backgroundView(ctx);
     case 'notes': return heading('Character notes','NotebookPen')+notesView(ctx,journal);
     case 'extras': return `<div class="hs-extras">${companions(ctx)}${ctx.extra || empty('No additional tools available.')}</div>`;
   }

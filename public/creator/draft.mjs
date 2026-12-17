@@ -2,6 +2,8 @@ import {castDice} from '../dice-model.mjs';
 import {mark} from '../beyond-sync.mjs';
 import {classDice} from '../rest-rules.mjs';
 import {defaultSettings,storyKeys} from './schema.mjs';
+import {profileValue} from '../sheet-profile.mjs';
+import {backgroundForBuilder} from '../sheet-background.mjs';
 import {classes,core,backgrounds,suggested,skills,stats,giants,styles,games,boons,standardArray} from './catalog.mjs';
 import {spellIndex,canonicalSpell} from './spells.mjs';
 import {ruleForFeat} from './feats.mjs';
@@ -152,7 +154,7 @@ function readClasses(b,sheet) {
   const bgSkills=origin?.background?.length?[...origin.background]:[...(bg?.skills||[]).filter(s=>trained.includes(s)&&!chosen.has(s)),
     ...trained.filter(s=>!chosen.has(s)&&!bg?.skills.includes(s))];
   if (bgSkills.length) b.picks['background.skills']=bgSkills.slice(0,2);
-  if (b.background==='Soldier') {
+  if (b.background==='Soldier'&&!d.backgroundInfo?.tools) {
     const game=games.find(g=>d.proficiencies?.toLowerCase().includes(g.toLowerCase()));
     if (game) b.picks['background.tool']=[game];
   }
@@ -197,9 +199,9 @@ export const carriedItems=sheet=>(sheet.details?.inventory||[]).map((r,i)=>({
 export function draftFrom(sheet) {
   if (!sheet) return blankDraft();
   const d=sheet.details||{},o=d.origins;
-  const b={...blankDraft(),...structuredClone(sheet.build||{}),name:sheet.name||'',background:d.background||'',species:sheet.species||'',
+  const b={...blankDraft(),...structuredClone(sheet.build||{}),name:sheet.name||'',background:backgroundForBuilder(sheet),species:sheet.species||'',
     size:d.size||sheet.build?.size||'Medium',xp:d.xp||0,coins:{...d.coins},
-    story:Object.fromEntries(storyKeys.filter(k=>d[k]!=null).map(k=>[k,d[k]])),
+    story:Object.fromEntries(storyKeys.filter(k=>profileValue(sheet,k)!=null).map(k=>[k,profileValue(sheet,k)])),
     items:carriedItems(sheet)};
   for (const k of ['gender','organizations','enemies','lifestyle']) if (d[k]!=null) b[k]=d[k];
   b.settings={...defaultSettings,...o?.settings,...sheet.build?.settings};
@@ -237,6 +239,19 @@ export function draftFrom(sheet) {
         const shared=row?.meta?.granted||b.classes.some(other=>other!==c&&other.spells.includes(name));
         return shared?c.spells.includes(name):row?.prepared===true;
       });
+    }
+  }
+  if (d.backgroundInfo?.name===d.background&&d.background&&sheet.build?.background!==b.background) {
+    const info=d.backgroundInfo;
+    // Only restore choices the builder actually offers for this origin.
+    // Free-form descriptions like "one gaming set" are not selections.
+    const choices={'background.tool':info.tools,'background.languages':info.languages,
+      'background.local':info.feature,'background.feat':info.feat};
+    for (const spec of descriptors(b)) {
+      const source=choices[spec.key];
+      if (!source) continue;
+      const selected=source.split(/[,;\n]/).map(s=>match(spec.options,s.trim())).filter(Boolean);
+      if (selected.length) b.picks[spec.key]=[...new Set(selected)].slice(0,spec.limit);
     }
   }
   reconcileEdits(b,sheet,!sheet.build);

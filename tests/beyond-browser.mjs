@@ -22,6 +22,10 @@ const provider={readPortrait:async()=>image,fetchCharacter: async id=>{
     stats:[strength,14,16,12,16,10].map((value,i)=>({id:i+1,value})),baseHitPoints:18,
     removedHitPoints:3,temporaryHitPoints:2,modifiers:{class:[{type:'proficiency',subType:'perception'}]},
     currencies:{gp:37},inventory:[{quantity:2,definition:{name:'Moonstone'}}],
+    background:id==='701'?{definition:{id:62,name:'Guide',featureName:'Magic Initiate',featureIsFeat:true}}:
+      {hasCustomBackground:true,customBackground:{name:'Tide runner',description:'<p>Raised on a ferry.</p>',
+        featuresBackground:{featureName:'Find a route',featureDescription:'An old chart points the way.'}}},
+    traits:id==='701'?{}:{personalityTraits:'I count the waves.',bonds:'The river',flaws:'Always in a rush'},
     classSpells:[{spells:[{definition:{name:'Longstrider',level:1}}]}],
     notes:{backstory:'The long road\nHome',allies:'Watch',dmNotes:'UNSAFE_PRIVATE_DMA'},username:'SECRET_ACCOUNT'};
 }};
@@ -70,9 +74,13 @@ try {
   assert.equal(find('404'),undefined);
   await load(dm,'https://www.dndbeyond.com/characters/701/shortCode?ignore=me');
   assert.equal(await field(dm,'name').inputValue(),'Elara Willow');
-  assert.match(await dm.locator('.beyond-review summary').first().textContent(),/2 from Beyond/);
+  assert.match(await dm.locator('[data-note-summary]').textContent(),/2 from Beyond/);
+  assert.match(await dm.locator('[data-show-note=background]').textContent(),/Guide/);
   await shot(dm,'import-character');
-  await click(dm,'.beyond-review summary');
+  await click(dm,'[data-show-note=background]');
+  assert.equal(await dm.evaluate(()=>document.activeElement.name),'detail.background');
+  assert.equal(await field(dm,'originStory').inputValue(),'');
+  await click(dm,'[data-note-summary]');
   await click(dm,'[data-show-note=backstory]');
   assert.equal(await dm.evaluate(()=>document.activeElement.name),'detail.backstory');
   await field(dm,'stat1').fill('19');
@@ -82,6 +90,9 @@ try {
   assert.equal(elara.beyond,'https://www.dndbeyond.com/characters/701');
   assert.equal(elara.beyondPortrait,checkUpload(image));
   assert.equal(elara.details.backstory,'The long road\nHome');
+  assert.equal(elara.details.background,'Guide');
+  assert.equal(elara.details.backgroundInfo.feat,'Magic Initiate');
+  assert.ok(!elara.originStory);
   assert.equal(elara.details.allies,'Watch');
   assert.doesNotMatch(JSON.stringify(elara),/SECRET_ACCOUNT|UNSAFE_PRIVATE_DMA|ignore=me|shortCode/);
   await shot(dm,'characters-page');
@@ -104,6 +115,8 @@ try {
   await click(player,'#accept');
   await click(player,'[data-do=beyond]');
   await load(player,'https://ddb.ac/characters/702/share');
+  assert.match(await player.locator('[data-show-note=background]').textContent(),/Tide runner/);
+  assert.equal(await field(player,'originStory').count(),0);
   await shot(player,'mobile-import');
   await field(player,'vital.hp').fill('12');
   await player.getByRole('button',{name:'Story',exact:true}).click();
@@ -116,6 +129,14 @@ try {
   await player.locator('.hs-face img[src="'+checkUpload(image)+'"]').waitFor();
   assert.equal(find('702').resources.hp,12);
   await shot(player,'mobile-linked');
+  await click(player,'[data-hero=origin]');
+  const bio=player.locator('.hs-bio');
+  for (const text of ['Tide runner','Raised on a ferry.','Find a route','I count the waves.','The long road','The river','Always in a rush'])
+    assert.ok((await bio.innerText()).includes(text),text);
+  await click(player,'.hs-origin-name');
+  await player.locator('.hero-drawer').filter({hasText:'An old chart points the way.'}).waitFor();
+  await click(player,'[data-panel-action=close]');
+  await click(player,'[data-hero=tab][data-value=actions]');
   const before=store.revision();
   await service.scan();
   assert.equal(store.revision(),before,'unchanged sync should not write');
@@ -129,7 +150,7 @@ try {
   await click(player,'[data-hero=beyond]');
   await player.locator('[data-link-note]').filter({hasText:'Kept'}).waitFor();
   assert.equal(await field(player,'vital.hp').inputValue(),'12');
-  await click(player,'.beyond-review summary');
+  await click(player,'[data-note-summary]');
   await click(player,'[data-story=allies] summary');
   const compare=player.locator('[data-story=allies]');
   await compare.locator('[data-local]').filter({hasText:'Guard <img src=x>'}).waitFor();
@@ -147,6 +168,10 @@ try {
   assert.equal(await field(player,'detail.notes').inputValue(),'Find the archivist');
   await submit(player);
   assert.equal(find('702').details.allies,'Watch');
+  assert.equal(find('702').details.backgroundInfo.feature,'Find a route');
+  assert.equal(find('702').details.traits,'I count the waves.');
+  assert.ok(!find('702').originStory);
+  console.log('PASS DM and player import reviews, private custom origin, traits, feature details and full-edit persistence');
   assert.equal(find('702').details.notes,'Find the archivist');
   assert.equal(find('702').resources.hp,12);
   console.log('PASS Review imported writing, jump to a field and restore one note without resetting HP or other notes');

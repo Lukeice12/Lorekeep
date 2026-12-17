@@ -103,7 +103,7 @@ const number = (el,empty) => {
 };
 export function mountHero(root, adapter) {
   const {player=false,popped=false,preview=false,campaignId}=adapter;
-  let tab=adapter.initialTab || 'actions', model, signature='', busy=false, noticeTimer, deferred=false, amount='', filter='all';
+  let tab=adapter.initialTab || 'actions', model, signature='', busy=false, noticeTimer, deferred=false, amount='', filter='all', originFilter='all';
   const stage=document.createElement('div'), status=document.createElement('div');
   stage.className='hero-stage';
   status.className='hero-status';
@@ -132,8 +132,6 @@ export function mountHero(root, adapter) {
     const closed=new Set([...stage.querySelectorAll('details[data-storage]:not([open])')].map(n=>n.dataset.storage));
     const top=stage.scrollTop, content=stage.querySelector('.hs-content'), inner=content?.scrollTop || 0;
     const tabsLeft=stage.querySelector('.hs-tabs')?.scrollLeft || 0;
-    const checked=stage.querySelector('.hs-filters input:checked');
-    if (checked) filter=checked.value;
     amount=findInput(stage,'amount')?.value ?? amount;
     model=next;
     signature=fingerprint;
@@ -143,14 +141,13 @@ export function mountHero(root, adapter) {
     stage.innerHTML=heroSheet(sheet,{
       ...pool,hp:pool.hp ?? maxHp,maxHp,temporary:pool.temporary??0,ac:actor?.ac??sheet.ac,
       live:!!actor,preview,locked:!!next.locked,player,popped,portrait:portrait(sheet),
-      tab,extra,combatAction,filter,dark:document.documentElement.classList.contains('dark-sheet'),
+      tab,extra,combatAction,filter,originFilter,dark:document.documentElement.classList.contains('dark-sheet'),
     });
     for (const n of stage.querySelectorAll('details[data-storage]')) if (closed.has(n.dataset.storage)) n.open=false;
     drawer?.refresh();
     if (popped) document.title=sheet.name+' · Lorekeep';
     const adjust=findInput(stage,'amount');
     if (adjust) adjust.value=amount;
-    for(const option of stage.querySelectorAll('.hs-filters input')) if(option.value===filter) option.checked=true;
     const tabs=stage.querySelector('.hs-tabs');
     if (tabs) tabs.scrollLeft=tabsLeft;
     const active=stage.querySelector('.hs-content');
@@ -200,7 +197,12 @@ export function mountHero(root, adapter) {
   }
   function doAction(button) {
     const {hero:action,value,index}=button.dataset;
-    if (action==='tab') {tab=value;paint(true,true);return;}
+    if (action==='tab'||action==='origin') {
+      tab=action==='origin'?'background':value;
+      if (tab==='background') originFilter='all';
+      paint(true,true);
+      return;
+    }
     if (preview || !current()) return;
     const {sheet}=model;
     if (action==='theme') {
@@ -292,6 +294,8 @@ export function mountHero(root, adapter) {
   stage.onchange=event=>{
     const el=event.target, key=el.dataset.hpInput;
     if (el.matches('.hs-filters input')) {
+      if (el.closest('.hs-bio')) originFilter=el.value;
+      else filter=el.value;
       paint(true);
       stage.querySelector('.hs-filters input:checked')?.focus({preventScroll:true});
       return;

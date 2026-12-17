@@ -9,15 +9,21 @@ import {mergeBeyond} from '../public/beyond-sync.mjs';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const source=paladin();
 Object.assign(source,{
-  choices:{},background:{definition:{name:'Soldier'}},
+  choices:{},background:{definition:{id:92,name:'Soldier',primaryAbilities:[1,2,3],sources:[{sourceId:145,pageNumber:185}],
+    featureName:'Savage Attacker',featureIsFeat:true,shortDescription:'<p>You watched over a distant mountain pass.</p>',
+    equipmentDescription:'Choose a spear or a pouch of coins.'}},
+  gender:'Male',age:31,eyes:'Blue',hair:'Gold',weight:260,height:'6 ft.',skin:'Tan',faith:'The old gods',
   currencies:{pp:0,gp:2148,ep:0,sp:0,cp:0},lifestyleId:6,alignmentId:5,
   preferences:{ignoreCoinWeight:true,enableContainerCurrency:false},
   notes:{backstory:'From the mountain\nPast the lake',allies:'The coast guard',enemies:'Harpies',
     organizations:'Bridge guild',otherNotes:'Only the owner sees <this>',personalPossessions:'A white stone',otherHoldings:'Three acres'},
-  traits:{personalityTraits:'Hungry for stories',appearance:'A dark cloak'},
+  traits:{personalityTraits:'Hungry for stories',appearance:'A dark cloak',ideals:'Duty before glory',bonds:'My company'},
   creatures:[{name:'Wing',definition:{name:'Owl',armorClass:11,averageHitPoints:1},notes:'A loyal bird'}],
   conditions:[{id:12}],
 });
+source.modifiers.background=['insight','intimidation','dice-set'].map(subType=>({type:'proficiency',subType}));
+source.modifiers.feat=[{type:'bonus',subType:'strength-score',value:2},{type:'bonus',subType:'constitution-score',value:1}];
+source.stats[0].value-=2;source.stats[2].value--;
 source.inventory.push({id:103,equipped:true,quantity:1,definition:{name:'Chain Mail',weight:55,cost:75,filterType:'Armor',armorClass:16,armorTypeId:3,rarity:'Common',strengthRequirement:13,stealthCheck:2}},
   {id:106,quantity:1,limitedUse:{maxUses:3,numberUsed:2},definition:{name:'Birch wand',magic:true,weight:1,canEquip:true,canAttune:true,rarity:'Uncommon'}},
   {id:104,quantity:1,definition:{name:'Backpack',weight:5,cost:2,isContainer:true,capacityWeight:30,canEquip:false}},
@@ -119,13 +125,43 @@ try {
   await click(dm,'.hero-drawer [data-value=species]');
   await dm.locator('.character-builder [data-field=species]').waitFor();
   await click(dm,'.character-builder [data-cb=close]');
-  await tab(dm,'background');
+  await click(dm,'[data-hero=origin]');
+  assert.equal(await dm.locator('.hs-tabs [aria-selected=true]').getAttribute('data-value'),'background');
+  const originText=await dm.locator('.hs-origin').innerText();
+  for (const name of ['Soldier','Strength +2','Constitution +1','Insight, Intimidation','Dice Set','Savage Attacker','mountain pass'])
+    assert.ok(originText.includes(name),name);
+  await shot(dm,'origin');
   await click(dm,'.hs-identity [data-value=background]');
-  await expect(dm,/Gaming Set/);await expect(dm,/Savage Attacker/);
+  await expect(dm,/Dice Set/);await expect(dm,/Savage Attacker/);await expect(dm,/pouch of coins/);
   await shot(dm,'background');
   await click(dm,'.hero-drawer [data-value=background]');
   await dm.locator('.character-builder [data-field=background]').first().waitFor();
+  assert.equal(await dm.locator('.character-builder [data-field="story.traits"]').inputValue(),'Hungry for stories');
+  await click(dm,'.character-builder [data-panel=linked-background] summary');
+  assert.match(await dm.locator('.character-builder [data-panel=linked-background]').innerText(),/mountain pass/);
   await click(dm,'.character-builder [data-cb=close]');
+  await tab(player,'background');
+  const filter=(p,key)=>click(p,'.hs-bio .hs-filters input[value='+key+'] + span');
+  await filter(player,'characteristics');
+  assert.equal(await player.locator('.hs-bio .hs-origin').count(),0);
+  assert.match(await player.locator('.hs-bio').innerText(),/Duty before glory/);
+  await click(player,'.hs-note [data-value=flaws]');
+  await click(player,'[data-note-edit]');
+  await player.locator('textarea[data-note]').fill('Never asks for directions');
+  await click(player,'[data-note-save]');
+  await dm.locator('.hs-traits').filter({hasText:'Never asks for directions'}).waitFor();
+  await ready(player);
+  await close(player);
+  await filter(player,'appearance');
+  assert.match(await player.locator('.hs-bio').innerText(),/A dark cloak/);
+  await filter(player,'backstory');
+  assert.match(await player.locator('.hs-bio').innerText(),/Past the lake/);
+  await filter(player,'origin');
+  await player.locator('.hs-origin').waitFor();
+  assert.equal(await player.locator('.hs-bio .hs-traits').count(),0);
+  await tab(player,'actions');
+  assert.equal(await player.locator('.hs-actions input:checked').inputValue(),'all');
+  console.log('PASS Origin, selected increases and training, builder, background filters and live trait edits');
   await tab(dm,'actions');
   await click(dm,'.hs-level[data-value=Experience]');
   await expect(dm,/Milestone/);
@@ -281,6 +317,11 @@ try {
   await close(dm);
   await click(player,'[data-hero=theme]');
   await player.setViewportSize({width:390,height:844});
+  await click(player,'[data-hero=origin]');
+  await player.locator('.hs-origin').scrollIntoViewIfNeeded();
+  await shot(player,'mobile-origin');
+  await filter(player,'backstory');
+  assert.match(await player.locator('.hs-bio').innerText(),/Two keys/);
   await tab(player,'inventory');await click(player,'.hs-balance');
   await shot(player,'mobile');
   await field(player,'sp').fill('6');

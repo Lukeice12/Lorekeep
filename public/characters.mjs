@@ -255,9 +255,9 @@ export const characterInputs = (
  <div class="split">${speciesInput(e)}${input('speed', 'Speed', e.speed, 'maxlength="250" placeholder="30 ft."')}</div>
  <div class="split">${input('initiativeBonus', 'Initiative modifier', e.initiativeBonus ?? '', 'type="number" min="-999" max="999"')}${input('passive', 'Passive Perception', e.passive ?? '', 'type="number" min="0" max="999"')}</div>
  ${input('proficiency', 'Proficiency bonus', e.proficiency ?? '', 'type="number" min="-99" max="99"')}${raceField(e)}${scoreFields(e)}${detailFields(e)}${attackFields(e)}${quickFields(e)}${faceChoices(e)}
- ${input('knownLanguages','Languages · comma separated',e.knownLanguages,'maxlength="800"')}
- ${input('originStory','Background',e.originStory,'maxlength="250"')}
- <small>Only DMs can change these two fields. They control who can read language and background handouts.</small>`;
+ ${input('knownLanguages','Handout languages · comma separated',e.knownLanguages,'maxlength="800"')}
+ ${input('originStory','Handout background',e.originStory,'maxlength="250"')}
+ <small>Only DMs can change handout access. Edit the character’s personal background under Story.</small>`;
 export function saveSheet(e, v) {
   const before={...e};
   const url = beyondURL(v.beyond);

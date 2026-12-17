@@ -9,6 +9,17 @@ export const journal={organizations:'Organizations',allies:'Allies',enemies:'Ene
 export const possessions={personalPossessions:'Personal possessions',otherHoldings:'Other holdings'};
 export const story={...traits,...journal,...possessions};
 export const profile={...identity,...story};
+// A linked background has its own rules and selected training. Keep them
+// separate from personal writing and the DM's handout access fields.
+export const backgroundLimits={
+  name:250,source:160,summary:4000,feature:250,feat:250,benefit:4000,
+  abilities:120,skills:1000,tools:1000,languages:1000,equipment:2000,
+};
+export const profileValue=(sheet,key)=>sheet.details?.[key]??sheet.build?.[key]??sheet.build?.story?.[key];
+export function profileText(sheet,key) {
+  const value=profileValue(sheet,key);
+  return key==='weight'&&sheet.beyondSync&&/^\d+(?:\.\d+)?$/.test(value)?value+' lb.':value;
+}
 export const storyLimit=k=>['notes','backstory'].includes(k)?32768:Object.hasOwn(story,k)?12000:250;
 export const detailLimit=480000;
 export const rowLimits={inventory:150,features:100,spellbook:200,companions:40};

@@ -1,5 +1,6 @@
 import {catalogBrowser} from './catalog-browser.mjs';
 import {h,icon} from '../shared.mjs';
+import {backgroundForBuilder} from '../sheet-background.mjs';
 import {signed} from '../dice-model.mjs';
 import {slotPools} from '../rest-rules.mjs';
 import {attribution,earlier,changes} from './attribution.mjs';
@@ -58,7 +59,12 @@ function browseOrigin(ctx,type,rows,selected) {
     })));
 }
 export function backgroundView(ctx) {
-  const {b}=ctx,bg=backgrounds[b.background];
+  const {b,sheet}=ctx,bg=backgrounds[b.background];
+  const info=sheet?.details?.backgroundInfo;
+  const imported=info&&info.name===sheet.details.background&&backgroundForBuilder(sheet)===b.background?
+    group('linked-background',info.name,info.source||(info.custom?'Custom background':'Imported background'),
+      chips([info.skills,info.tools,info.languages,info.feature,info.feat].filter(Boolean))+
+      hint(info.summary)+hint(info.benefit)+hint(info.equipment),!!info.custom):'';
   const story=(key,title,area=0)=>field('story.'+key,title,b.story[key]||'',{area,max:storyLimit(key)});
   const personal=group('identity','Character details','Alignment · Faith · Lifestyle',grid(
     select('story.alignment','Alignment',optional(alignments,b.story.alignment,'Choose…',true),b.story.alignment)+
@@ -76,6 +82,7 @@ export function backgroundView(ctx) {
   const groups=Object.keys(backgrounds).sort((a,v)=>Number(!!backgrounds[a].older)-Number(!!backgrounds[v].older)||a.localeCompare(v));
   const options=optional(groups,b.background,'Choose a background…',b.settings.homebrew);
   return block('Choose a background',select('background','Background',options,b.background)+browseOrigin(ctx,'background',groups,b.background)+
+    imported+
     (bg?chips([...bg.skills.map(label),bg.tool,...(bg.tools||[]),(bg.feat||(bg.featChoices?'Choose a background feat':'Choose an origin feat'))+(bg.school?' · '+bg.school:''),benefit].filter(Boolean)):'')+
     (bg?.older?hint([bg.source,benefit&&tipFor(benefit),bg.feat?'Assign your three ability increases freely.':'Choose an origin feat and freely assign the 2024 background ability increases.'].filter(Boolean).join(' · ')):bg?.source?hint(bg.source):'')+
     (bg?.spells?.length?group('origin-magic','Expanded spell list','Added to eligible class choices',chips(bg.spells)):'')+

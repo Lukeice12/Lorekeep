@@ -258,6 +258,14 @@ DMs open **Characters** and select a character. Players open **Character** after
 - Click the portrait to upload a PNG, JPEG or WebP from your device. Lorekeep stores a smaller copy with the campaign. It takes priority over future Beyond updates. Select the default portrait in the same menu to switch back.
 - Use **Extras** for PDF refresh and the DM's notes and relationships. A shared table never grants players access to DM notes.
 
+### Find your character's background
+
+Select the background beside your character’s class or open **Background**. Click the origin name for its feature, training and starting equipment when available. **Characteristics** shows the personal traits, ideals, bonds and flaws you chose. **Appearance** and **Backstory** open the longer sections. Backstory and **Notes** share the same text.
+
+Already linked a character? Use **Sync now** or let the next automatic refresh add available details. Click the background in the import preview to review its name under **Story**. If your local background differs, expand **Compare** to restore just that field. Beyond sometimes leaves personal fields empty. Click an empty section and choose **Edit** to fill it in locally. **Manage background** opens the builder.
+
+Players and DMs can read and edit the assigned character’s background. The DM’s separate **Handout background** setting controls access to campaign handouts. An import leaves that setting alone.
+
 ### Inspect a rule or update a note
 
 Select a name to open the details panel beside the sheet. For example, **Actions → Unarmed Strike** shows the character’s attack modifier, damage, reach and save DC, with separate explanations for damage, grappling and shoving. Selecting the number still rolls immediately. A skill or saving throw opens its roll options. Use the panel’s back button to return from a related entry.

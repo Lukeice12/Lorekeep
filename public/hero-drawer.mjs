@@ -2,7 +2,7 @@ import {h,icon} from './shared.mjs';
 import {walletView,bindWallet} from './coin-view.mjs';
 import {infoView,checkCommand} from './hero-info.mjs';
 import {collection} from './sheet-links.mjs';
-import {story,storyLimit} from './sheet-profile.mjs';
+import {story,storyLimit,profileValue} from './sheet-profile.mjs';
 import {units} from './coin-model.mjs';
 
 const remembered=k=>{try {return localStorage.getItem('sheet.drawer.'+k)==='1';} catch {return false;}};
@@ -32,7 +32,7 @@ export function mountDrawer(root,stage,get,send,act) {
   // or a trip to Inventory should never lose a paragraph or publish it.
   const drafts=new Map();
   const noteKey=s=>JSON.stringify([s.id,s.value]);
-  const noteText=(sheet,key)=>sheet.details?.[key]??sheet.build?.[key];
+  const noteText=profileValue;
   let pinned=remembered('pin'),left=remembered('left'),state,anchor,previous=[],next=[],timer,token='',review;
   const directions=()=>{
     el.classList.toggle('hd-left',left);

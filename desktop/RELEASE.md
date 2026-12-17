@@ -1,5 +1,11 @@
 ## Lorekeep for Windows x64
 
+### See your imported background
+
+Click the background beside your class to see the chosen ability increases, skills, tools and origin feat or feature. Click the origin name for more details. Use **Characteristics**, **Appearance** and **Backstory** to jump to personal details. Backstory edits appear under **Notes** too.
+
+For an existing link, use **Sync now** or wait for the next refresh. The preview shows the incoming background and lets you compare it with a local edit. The assigned player and DMs can see these fields. Your separate handout permissions stay unchanged.
+
 ### Explore the sheet, manage coin and recover missing notes
 
 Select a name on the sheet to open its details. Try **Actions → Unarmed Strike** for attack, damage, grapple and shove rules calculated for your character. Click a bonus to roll, or choose **Customize** in the panel to edit the entry.
@@ -34,9 +40,9 @@ Choose **Cast** beside a spell to spend a slot. Use the boxes on an action to tr
 
 AI starts off. To use the optional assistant, check your Codex sign-in and enable it under **Settings → AI features** on the host. The rest of Lorekeep works without it.
 
-Download **Lorekeep-0.1.8-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
+Download **Lorekeep-0.1.9-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
 
-For the portable version, extract **Lorekeep-0.1.8-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
+For the portable version, extract **Lorekeep-0.1.9-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
 
 ### Automatic updates
 

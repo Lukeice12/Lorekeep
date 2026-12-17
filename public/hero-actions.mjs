@@ -4,11 +4,12 @@ import { checks, modifier } from './sheet-details.mjs';
 import { mark } from './beyond-sync.mjs';
 import { adjustWallet, coinBags, coinSettings } from './coin-model.mjs';
 import { relatedRow } from './sheet-links.mjs';
+import { profileValue } from './sheet-profile.mjs';
 
 // Compare only the values this control depends on. An unrelated sheet edit
 // or another character's turn should not invalidate the player's click.
 export function sheetExpected(sheet, { action, level, row, list, name }, actor) {
-  if (action==='journal') return mark([name,sheet.details?.[name]??sheet.build?.[name]]);
+  if (action==='journal') return mark([name,profileValue(sheet,name)]);
   if (action==='wallet') return mark([sheet.details?.coins,sheet.details?.wallet,coinSettings(sheet),sheet.details?.lifestyle??sheet.build?.lifestyle,
     coinBags(sheet.details).map(i=>[i.meta.ref,i.name])]);
   if (action==='portrait') return mark(sheet.sheetPortrait);

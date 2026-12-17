@@ -10,6 +10,7 @@ import {draftFrom,normalizeChoices,carriedItems} from './draft.mjs';
 import {savedBuild,storyKeys} from './schema.mjs';
 import {builderError} from './review.mjs';
 import {detailError,checks} from '../sheet-details.mjs';
+import {backgroundForBuilder} from '../sheet-background.mjs';
 import {attackError} from '../sheet-attacks.mjs';
 import {signed} from '../dice-model.mjs';
 import {asAttack,hasRoll,refreshBonuses} from '../sheet-links.mjs';
@@ -340,6 +341,10 @@ export function projectBuild(draft,sheet={}) {
   const was=previous&&derive(previous,sheet);
   if (previous) previous.ranks=was.ranks;
   const d=sheet.details||{},details={...d};
+  const sameOrigin=d.background&&backgroundForBuilder(sheet)===b.background;
+  // A deliberate switch from a custom or legacy namesake to a standard
+  // option must also clear the old explanation of that name.
+  if (!sameOrigin&&d.backgroundInfo?.name===b.background) delete details.backgroundInfo;
   const oldMax=sheet.maxHp,baseHp=r.health.max;
   const tempDelta=d.restMax?oldMax-d.restMax:0;
   const maxHp=Math.max(1,Math.min(99999,baseHp+tempDelta));
@@ -351,7 +356,7 @@ export function projectBuild(draft,sheet={}) {
     const extra=textParts(d[key]).filter(k=>!known.has(keyFor(k)));
     return [...new Set([...current,...extra])].filter(Boolean).join(', ');
   };
-  Object.assign(details,{background:b.background,size:b.size,xp:b.xp,coins:{...b.coins},inventory,spellbook,features:generated.rows,
+  Object.assign(details,{background:sameOrigin?d.background:b.background,size:b.size,xp:b.xp,coins:{...b.coins},inventory,spellbook,features:generated.rows,
     attacksPerAction:r.attackCount,hitDice:hitDice(b,sheet),hitRecovery:b.settings.recovery,
     rollSources:checkEffects(b,r,inventory,sheet),...slots(b,r,sheet),...checksFor(b,r,sheet,previous),
     proficiencies:mergeList('proficiencies',textParts(r.trained.training),textParts(was?.trained.training)),

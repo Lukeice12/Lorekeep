@@ -85,27 +85,28 @@ function reviewNotes(form,box,sheet) {
   const full=[...limits,...fields.filter(k=>d[k].length>=storyLimit(k)).map(k=>story[k])];
   const warning=full.length?`<small class="beyond-limit">At the sheet limit for ${h(full.join(', '))}. Check the last entries against Beyond.</small>`:'';
   box.hidden=false;
-  if (!fields.length) {
-    box.innerHTML=warning+'<small>Beyond supplied no personal notes or traits. You can enter them under Story.</small>';
-    return;
-  }
-  box.innerHTML=warning+`<details><summary></summary>
-    <small>Select a section to review it under Story. Only this player and the DMs can read these fields.</small>
-    ${fields.map(k=>`<div class="beyond-story" data-story="${k}">
-      <button type="button" data-show-note="${k}">${h(story[k])} ${icon('ArrowUpRight',13)}</button>
+  const entry=(k,title)=>`<div class="beyond-story" data-story="${k}">
+      <button type="button" data-show-note="${k}">${h(title)} ${icon('ArrowUpRight',13)}</button>
       <small data-note-label></small>
       <details hidden><summary>Compare</summary>
         <small>On this sheet</small><p data-local></p>
         <small>D&amp;D Beyond</small><p data-remote></p>
-        <button type="button" data-copy-note="${k}">Use this note from Beyond</button>
-      </details></div>`).join('')}</details>`;
-  const heading=box.querySelector('summary');
+        <button type="button" data-copy-note="${k}"></button>
+      </details></div>`;
+  const background=d.background?entry('background','Background · '+d.background):
+    '<small>Beyond supplied no background name. You can add one under Story.</small>';
+  box.innerHTML=warning+background+(fields.length?`<details><summary data-note-summary></summary>
+    <small>Select a section to review it under Story. Only this player and the DMs can read these fields.</small>
+    ${fields.map(k=>entry(k,story[k])).join('')}</details>`:
+    '<small>Beyond supplied no personal notes or traits. You can enter them under Story.</small>');
+  const heading=box.querySelector('[data-note-summary]');
   const field=k=>form.elements.namedItem('detail.'+k);
   const count=()=>{
+    if (!heading) return;
     const changed=fields.filter(k=>field(k).value!==d[k]).length;
     heading.textContent='Review notes & traits · '+fields.length+' from Beyond'+(changed?' · '+changed+' kept local':'');
   };
-  for (const k of fields) {
+  for (const k of d.background?['background',...fields]:fields) {
     const row=box.querySelector('[data-story="'+k+'"]'),input=field(k);
     const preview=row.querySelector('details'),copy=row.querySelector('[data-copy-note]');
     let undo;
@@ -118,7 +119,7 @@ function reviewNotes(form,box,sheet) {
         row.querySelector('[data-local]').textContent=input.value||'Empty';
         row.querySelector('[data-remote]').textContent=d[k];
       }
-      copy.textContent=local?'Use this note from Beyond':'Undo replacement';
+      copy.textContent=local?'Use this '+(k==='background'?'background':'note')+' from Beyond':'Undo replacement';
       count();
     };
     preview.ontoggle=refresh;

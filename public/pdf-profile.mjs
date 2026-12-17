@@ -4,12 +4,13 @@ import {denominations,maxCoin} from './coin-model.mjs';
 // AcroForm field names vary by export year. Read the actual text fields,
 // including explicit continuation boxes, never prose scraped off the page.
 const aliases={
-  background:['backgroundname','characterbackground'],alignment:['characteralignment'],
+  background:['backgroundname','characterbackground','characterbackgroundname','personalbackground','originbackground'],alignment:['characteralignment'],
   gender:['sex','charactergender'],faith:['religion','deity'],age:['characterage'],height:['characterheight'],
   weight:['characterweight'],skin:['skincolor'],hair:['haircolor'],eyes:['eyecolor'],
-  appearance:['characterappearance','characterdescription'],traits:['personalitytraits','personalitytrait'],
+  appearance:['characterappearance','characterdescription','physicaldescription'],traits:['personalitytraits','personalitytrait','characterpersonalitytraits'],
+  ideals:['ideal','characterideals'],bonds:['bond','characterbonds'],flaws:['flaw','characterflaws'],
   allies:['alliesorganizations','alliesandorganizations','alliesorgs'],organizations:['organisations','organizationname','organizationsymbolname'],
-  backstory:['characterbackstory','backgroundstory'],notes:['othernotes','additionalnotes','characternotes','other'],
+  backstory:['characterbackstory','backgroundstory','characterhistory','personalhistory'],notes:['othernotes','additionalnotes','characternotes','other'],
   personalPossessions:['possessions','otherpossessions'],otherHoldings:['treasure','holdings'],
   proficiencies:['otherproficiencies','armorweaponsandtools','proficienciestraining'],languages:['knownlanguages','languagesspoken'],
   senses:[],defenses:['defences','resistancesimmunitiesvulnerabilities'],

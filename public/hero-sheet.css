@@ -113,6 +113,14 @@
   text-transform: uppercase;
 }
 .hero-sheet .hs-subline { color: #e1d4c8; font-size: 12px; margin-top: 3px }
+.hero-sheet button.hs-origin-link {
+  display: inline-flex; gap: 4px; align-items: center; min-width: 0; min-height: 0;
+  max-width: min(100%, 22ch); color: var(--hs-gold); font: inherit; font-weight: 650;
+  padding: 1px 0; background: none; border: 0; box-shadow: none; text-transform: none;
+}
+.hero-sheet .hs-origin-link span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.hero-sheet .hs-origin-link svg { flex: none }
+.hero-sheet .hs-origin-link:hover span { text-decoration: underline; text-underline-offset: 3px }
 .hero-sheet .hs-sync { font-size: 11px; color: #d6c6b5; gap: 5px }
 .hero-sheet .hs-sync::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #9ac687 }
 .hero-sheet .hs-paused::before { background: #edac67 }
@@ -549,6 +557,39 @@
   font-size: 15px;
   font-weight: 640;
   text-align: center;
+}
+.hero-sheet .hs-bio > section { margin-top: 15px }
+.hero-sheet .hs-bio .hs-section-tools { margin-bottom: 6px }
+.hero-sheet .hs-bio .hs-identity { grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr)); gap: 10px 16px }
+.hero-sheet .hs-bio .hs-origin {
+  display: block; padding: 11px 14px; border-left: 3px solid var(--hs-red);
+  border-radius: 2px 6px 6px 2px; cursor: pointer;
+}
+.hero-sheet .hs-origin-name { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 3px }
+.hero-sheet .hs-origin-name strong { font: 680 22px/1.1 var(--hs-number); color: var(--hs-red); min-width: 0 }
+.hero-sheet .hs-origin-name small { color: var(--hs-muted); font: var(--hs-label) }
+.hero-sheet .hs-origin-name svg { color: var(--hs-red); flex: none }
+.hero-sheet .hs-origin-name svg:last-child { margin-left: auto }
+.hero-sheet .hs-origin-name[role=button]:hover strong { text-decoration: underline; text-underline-offset: 3px }
+.hero-sheet .hs-origin dl {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 9px 16px; padding: 10px 0 0; margin: 9px 0 0; border-top: 1px solid var(--hs-line);
+}
+.hero-sheet .hs-origin :is(dt,dd) { margin: 0; padding: 0 }
+.hero-sheet .hs-origin dd { margin-top: 2px; font-size: 13px; font-weight: 600 }
+.hero-sheet .hs-origin dd button.hs-edit-name { font: inherit; color: var(--hs-red) }
+.hero-sheet .hs-origin dd svg { display: inline; vertical-align: middle; margin-left: 3px }
+.hero-sheet .hs-origin-summary { margin: 9px 0 0; line-height: 1.5; white-space: pre-wrap }
+.hero-sheet .hs-bio:has(input[value="all"]:checked) .hs-origin-summary {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.hero-sheet .hs-origin .hs-text { margin-top: 9px }
+.hero-sheet .hs-traits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px }
+.hero-sheet .hs-handouts { color: var(--hs-muted) }
+.hero-sheet .hs-handouts .hs-fact + .hs-fact { margin-top: 9px }
+@container hs-book (max-width: 405px) {
+  .hero-sheet .hs-traits { grid-template-columns: minmax(0, 1fr) }
+  .hero-sheet .hs-bio .hs-origin { padding: 10px }
 }
 .hero-sheet .hs-spell-stats { grid-template-columns: repeat(3, minmax(0, 1fr)) }
 .hero-sheet .sheet-race { --gold: var(--hs-red); --sub: var(--hs-muted); --hair: var(--hs-line) }

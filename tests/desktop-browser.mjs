@@ -65,6 +65,10 @@ async function checkSheet(page) {
   await page.locator('.page-title [data-do=new][data-id=character]').click();
   await page.locator('#modal [name=name]').fill(name);
   await page.locator('#modal [name=maxHp]').fill('29');
+  await page.locator('#modal .sheet-jumps').getByRole('button',{name:'Story',exact:true}).click();
+  await page.locator('#modal [name="detail.background"]').fill('Soldier');
+  await page.locator('#modal [name="detail.traits"]').fill('I leave a lantern lit.');
+  await page.locator('#modal [name="detail.backstory"]').fill('The last watch.');
   await page.locator('#modal button[type=submit]').click();
   await page.locator('#modal').waitFor({state:'hidden'});
   const card=page.locator('#results [data-do=detail]').filter({hasText:name});
@@ -109,6 +113,14 @@ async function checkSheet(page) {
     await wait(()=>evaluate('document.querySelector(".hs-name").innerText.includes("Paladin 5")'),'level displayed in separate sheet');
     await page.locator('.hs-name').filter({hasText:'Paladin 5'}).waitFor();
     await page.locator('.sheet-attack:has-text("Torchlight") [data-id="1d20+3"]').waitFor();
+    await evaluate('document.querySelector("[data-hero=origin]").click()');
+    const bio=await evaluate('document.querySelector(".hs-bio").innerText');
+    for (const word of ['Soldier','Savage Attacker','I leave a lantern lit.','The last watch.']) assert.ok(bio.includes(word),word);
+    await evaluate('document.querySelector(".hs-origin-name").click()');
+    await wait(()=>evaluate('document.querySelector(".hero-drawer:not([hidden])")?.innerText.includes("Savage Attacker")'),'bundled background benefits');
+    await evaluate('document.querySelector("[data-panel-action=close]").click()');
+    await evaluate('document.querySelector("[data-hero=tab][data-value=actions]").click()');
+    console.log('PASS Desktop Background shortcut, trait and backstory after leveling, and origin information in the separate window');
     await evaluate('[...document.querySelectorAll(".hs-edit-name")].find(b=>b.textContent.includes("Unarmed Strike")).click()');
     await wait(()=>evaluate('document.querySelector(".hero-drawer:not([hidden])")?.innerText.includes("Grapple")'),'bundled Unarmed Strike details');
     assert.equal(await evaluate('!!document.querySelector(".hc-dialog[open]")'),false);

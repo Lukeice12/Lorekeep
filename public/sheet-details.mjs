@@ -4,7 +4,7 @@ import { abilities } from './table-share.mjs';
 import { d20, signed } from './dice-model.mjs';
 import { validMeta } from './sheet-links.mjs';
 import { validOrigins } from './creator/schema.mjs';
-import { identity, story, storyLimit, companionFields, conditionNames, detailLimit, rowLimits } from './sheet-profile.mjs';
+import { identity, story, storyLimit, backgroundLimits, companionFields, conditionNames, detailLimit, rowLimits } from './sheet-profile.mjs';
 import { validWallet, reconcileBags } from './coin-model.mjs';
 import { validModes } from './check-modes.mjs';
 
@@ -18,7 +18,7 @@ const skills = {
 };
 const checks = { saves, skills };
 export const modeKeys=[...Object.keys(skills),...Object.keys(saves),'initiative'];
-const playKeys=['rollSources','rollChoices','hitRecovery','pact','restMax','origins','wallet','companions','conditions'];
+const playKeys=['rollSources','rollChoices','hitRecovery','pact','restMax','origins','backgroundInfo','wallet','companions','conditions'];
 const ranks = new Map([[0, 'None'], [0.5, 'Half'], [1, 'Proficient'], [2, 'Expertise']]);
 export { checks, ranks, modifier };
 const levels = Array.from({ length: 9 }, (_, i) => String(i + 1));
@@ -56,6 +56,12 @@ export function detailError(d) {
   if (!allowed(d, keys)) return 'Use only character detail fields.';
   if (!validModes(d,modeKeys)) return 'Check the advantage and disadvantage settings.';
   if ('origins' in d && !validOrigins(d.origins)) return 'Check the imported class and background choices.';
+  if ('backgroundInfo' in d) {
+    const b=d.backgroundInfo;
+    if (!allowed(b,[...Object.keys(backgroundLimits),'custom'])||typeof b.name!=='string'||!b.name.trim()||
+        Object.entries(b).some(([k,v])=>k==='custom'?typeof v!=='boolean':!plain(v,backgroundLimits[k],backgroundLimits[k]>250)))
+      return 'Check the imported background and its benefits.';
+  }
   if ('restMax' in d && !integer(d.restMax,[1,99999])) return 'Check the original hit point maximum.';
   if ('hitRecovery' in d && !['all','half'].includes(d.hitRecovery)) return 'Choose how Hit Dice recover.';
   if ('pact' in d && (!allowed(d.pact,['level','used','max']) || !integer(d.pact.level,[1,5]) ||

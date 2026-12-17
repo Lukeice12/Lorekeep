@@ -11,11 +11,12 @@ import {spellGuide} from './creator/spell-guide.mjs';
 import {castEffect} from './creator/scaling.mjs';
 import {tipFor} from './creator/guide.mjs';
 import {optionGroup,optionCost} from './creator/option-guide.mjs';
-import {core,species,backgrounds,label as displayName,xpLevels} from './creator/catalog.mjs';
+import {core,species,xpLevels} from './creator/catalog.mjs';
 import {ancestryRules} from './creator/ancestries.mjs';
 import {itemWeight,itemRule,bagLabel,rowWeight,loadInfo} from './coin-view.mjs';
 import {price} from './coin-model.mjs';
-import {profile} from './sheet-profile.mjs';
+import {profile,profileValue,profileText} from './sheet-profile.mjs';
+import {sheetBackground} from './sheet-background.mjs';
 import {abilityTips,combatActions,conditionTips,gearHint,masteryTips,propertyTips,skillTips} from './hero-reference.mjs';
 
 const line=(key,value)=>value==null||value===''?'':`<div><dt>${h(key)}</dt><dd>${h(value)}</dd></div>`;
@@ -267,22 +268,15 @@ function speciesInfo(ctx) {
   return details+section('Species traits',traitRows)+manage('species','Manage species');
 }
 function backgroundInfo(ctx) {
-  const {d,e}=ctx,name=d.background||e.build?.background;
-  const bg=read(backgrounds,name),picks=e.build?.picks||{};
-  const stats=e.build?.origin||d.origins?.increases;
-  const bonuses=stats?.reduce((a,b)=>a+b,0)===3?stats.flatMap((v,i)=>v?[abilities[i]+' '+signed(v)]:[]):[];
-  const skills=picks['background.skills']||d.origins?.background;
-  const feat=bg?.feat||picks['background.feat']?.[0];
-  const tools=[...new Set([...(picks['background.tool']||[bg?.tool]),...bg?.tools||[]])];
-  const benefit=bg?.featureChoices&&picks['background.local']?.[0]||bg?.feature;
-  const facts=list(line('Background',name),line('Source',bg?.source),
-    line(bonuses.length?'Increases':'Ability choices',bonuses.join(', ')||bg?.stats?.map(i=>abilities[i]).join(', ')),
-    line('Skills',(skills?.length?skills:bg?.skills)?.map(displayName).join(', ')),
-    line('Tools',tools.filter(Boolean).join(', ')),line('Feat',join(feat,bg?.school)),line('Feature',benefit));
-  return facts+(feat?section(feat,text(tipFor(feat))+featureLink(ctx,feat)):'')+
-    (benefit?section(benefit,text(tipFor(benefit))+featureLink(ctx,benefit)):'')+
-    (bg?.spells?.length?section('Expanded spell list',text(bg.spells.join(', '))):'')+
-    manage('background','Manage background');
+  const b=sheetBackground(ctx.e);
+  const benefits=[...new Set([b.feat,b.feature].filter(Boolean))].map(name=>{
+    const help=name===(b.feature||b.feat)&&b.benefit||tipFor(name);
+    return section(name,text(help)+featureLink(ctx,name));
+  }).join('');
+  return list(line('Background',b.name),line('Source',b.source),...b.facts.map(([key,v])=>line(key,v)))+
+    text(b.summary)+benefits+(!b.feature&&!b.feat?text(b.benefit):'')+
+    section('Starting equipment',text(b.equipment))+
+    section('Expanded spell list',text(b.spells?.join(', ')))+manage('background','Manage background');
 }
 function topicInfo(ctx,key) {
   const {e,d}=ctx,idx=abilities.indexOf(key);
@@ -317,7 +311,7 @@ function topicInfo(ctx,key) {
   } else switch (key) {
     case 'Species':body=speciesInfo(ctx);label=e.species;subtitle='Species';control='';break;
     case 'Classes':body=classInfo(ctx);label=e.classLevel||'Classes';subtitle='Character classes';control='';break;
-    case 'background':body=backgroundInfo(ctx);label=d.background||e.build?.background||'Background';subtitle='Personal background';control='';break;
+    case 'background':body=backgroundInfo(ctx);label=profileValue(e,'background')||'Background';subtitle='Personal background';control='';break;
     case 'Campaign background':body=text(e.originStory);break;
     case 'Campaign languages':body=text(e.knownLanguages);break;
     case 'Hit points': {
@@ -383,7 +377,7 @@ function topicInfo(ctx,key) {
     default: {
       if (!Object.hasOwn(profile,key)) return;
       label=profile[key];subtitle='Background & notes';
-      body=text(d[key]??e.build?.[key])||text('No '+label.toLowerCase()+' recorded.');
+      body=text(profileText(e,key))||text('No '+label.toLowerCase()+' recorded.');
       if (key==='lifestyle') body+=cmd('wallet','Manage coin & expenses');
       break;
     }
