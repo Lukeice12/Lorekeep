@@ -36,7 +36,8 @@ export function attackRolls(e) {
 export function sheetThrow(button, event) {
   const d = button.dataset;
   return { formula:d.id, title:d.rollTitle, person:d.person, damage:d.follow, weapon:d.weapon,
-    mode:event?.shiftKey ? 'advantage' : event?.altKey ? 'disadvantage' : 'normal' };
+    mode:event?.shiftKey ? 'advantage' : event?.altKey ? 'disadvantage' :
+      ['advantage','disadvantage'].includes(d.rollMode)?d.rollMode:'normal' };
 }
 
 const shapes = {

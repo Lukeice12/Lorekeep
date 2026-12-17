@@ -16,6 +16,7 @@ export function dmSheets(host) {
     controller=null;
     closeDice(true);
     document.querySelector('.hc-dialog')?.close();
+    document.querySelector('.character-builder')?.close();
     document.querySelector('.rest-review')?.close();
     if (!route) {host.dismiss();return;}
     standalone=null;

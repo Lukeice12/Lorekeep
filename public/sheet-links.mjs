@@ -11,14 +11,16 @@ const choices = {
   recovery:['short','long','manual'],
 };
 const lengths={base:120,damageType:60,range:80,description:1500,duration:100,components:100,school:60};
-const flags=['customized','mastery','proficient','concentration','ritual','autoEquip'];
-const numeric={hit:[-999,999],dc:[1,999],stat:[1,6],bonus:[-999,999]};
+const flags=['customized','mastery','proficient','concentration','ritual','autoEquip','managed','granted','atWill'];
+const numeric={hit:[-999,999],dc:[1,999],stat:[1,6],bonus:[-999,999],shortRecover:[1,999]};
 const plain=(s,n)=>typeof s==='string' && s.length<=n && !/[\x00-\x1f\x7f]/.test(s);
 export function validMeta(meta) {
   if (!meta || typeof meta!=='object' || Object.getPrototypeOf(meta)!==Object.prototype) return false;
   for (const [k,v] of Object.entries(meta)) {
-    if (k==='ref') {
+    if (k==='ref'||k==='freeRef') {
       if (typeof v!=='string' || !/^[a-z][a-z0-9-]{1,48}$/.test(v)) return false;
+    } else if (k==='weight') {
+      if (!Number.isFinite(v) || v<0 || v>99999) return false;
     } else if (Object.hasOwn(choices,k)) {
       if (!choices[k].includes(v)) return false;
     } else if (flags.includes(k)) {

@@ -145,7 +145,19 @@ export function mergeBeyond(source, incoming, url, {replace=false, inCombat=fals
     for (const [key,value] of Object.entries(remote)) {
       if (value == null || value === '') continue;
       const p=path+'.'+key;
-      if (Array.isArray(value)) obj[key] = rows(p,obj[key],value);
+      if (key==='rollSources') {
+        // The builder can add equipment and class effects that have no
+        // counterpart on the linked sheet. Never discard those on refresh.
+        const managed=source.build||source.details?.features?.some(f=>f.meta?.managed);
+        if (replace||!managed) obj[key]=value;
+        else {
+          const keep=(local?.rollSources||[]).slice();
+          for (const effect of value) if (effect.item&&!keep.some(s=>s.item===effect.item&&s.name===effect.name&&s.mode===effect.mode))
+            keep.push(effect);
+          obj[key]=keep;
+        }
+      }
+      else if (Array.isArray(value)) obj[key] = rows(p,obj[key],value);
       else if (['skills','saves','slots','coins'].includes(key)) obj[key] = fields(p,obj[key],value);
       else {
         const merged = take(p,obj[key],value);
@@ -169,6 +181,10 @@ export function mergeBeyond(source, incoming, url, {replace=false, inCombat=fals
       if (merged !== undefined) next[key]=merged;
     }
   }
+  if (next.details?.rollSources && !incoming.details?.rollSources && incoming.details?.inventory&&
+      (replace||!source.build&&!source.details?.features?.some(f=>f.meta?.managed)))
+    delete next.details.rollSources;
+  if (replace) delete next.build;
   refreshBonuses(next);
   next.beyondSync = {id,base,paused:false,at:previous?.at || now};
   if (previous?.id!==id || previous?.issue || JSON.stringify(prior)!==JSON.stringify(base))

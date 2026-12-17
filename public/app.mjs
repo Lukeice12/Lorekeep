@@ -159,7 +159,9 @@ let state,
 const campaign = () => state.campaigns.find((c) => c.id === ui.campaign) || state.campaigns[0];
 const entry = (k) => campaign().entries.find((e) => e.id === k);
 const heroes=dmSheets({
-  route:sheetRoute,modal,page,dismiss,entry,campaign,dice:()=>actions.dice(),
+  route:sheetRoute,modal,page,dismiss,entry,campaign,dice:initial=>{
+    if (!ui.player) openDice({scope:ui.campaign,initial});
+  },
   async edit(key,mode,tab) {
     if (sheetRoute) {
       const current=await request('/api/state');
@@ -1147,6 +1149,20 @@ const actions = {
   new: (type) =>
     editEntry(null, { type: type && type !== 'all' ? type : 'location' }, !type || type === 'all'),
   edit: (key) => editEntry(entry(key)),
+  createHero:async()=>{
+    if (ui.player) return;
+    const campaignId=campaign().id;
+    const {openBuilder}=await import('./creator/ui.mjs');
+    const current=()=>!ui.player&&campaign()?.id===campaignId;
+    if (!current()) return;
+    openBuilder({campaignId,request,current,after:async id=>{
+      sheetsChanged();
+      state=await request('/api/state');
+      if (!current()) return;
+      go('character');
+      if (entry(id)) heroes.show(id);
+    }});
+  },
   beyond: key => {
     if (ui.player) return;
     shell.classList.remove('opened');

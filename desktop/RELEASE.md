@@ -1,5 +1,13 @@
 ## Lorekeep for Windows x64
 
+### Create, level and rest your characters
+
+Open **Characters → Create character** as a DM or **Character → Create character** as an unassigned player. On an existing sheet, choose **Manage** beside the name. The six steps cover settings, class, background, species, abilities and equipment. Pick a portrait, level up, add a class, prepare spells and review changes before saving. Your player and DM windows update together.
+
+The 2024 open rules include 12 core classes through level 20, one subclass each, 9 species, 4 backgrounds, 339 spells and 183 equipment entries. Use custom choices or import other content you use at your table. See **Settings → Rules and attribution** in the builder for the SRD 5.2.1 license.
+
+Click a skill, save or initiative label to inspect its advantage or disadvantage, roll once or set a default. **Short rest** previews Hit Dice and recovery, including dice you enter from Discord. **Long rest** lets you choose all or half of your Hit Dice. Spell slots, Pact Magic and free casts have separate counters.
+
 ### Custom attacks, dark mode and live character sheets
 
 Open **Characters** as a DM or **Character** as a player. The next Beyond refresh picks up renamed weapons, custom spell attacks and the character portrait. You can also choose **Sync now**. Save-only spells stay under **Spells** unless you put them in **Attacks**. Actions from unavailable class features no longer appear on the sheet.
@@ -14,9 +22,9 @@ Choose **Cast** beside a spell to spend a slot. Use the boxes on an action to tr
 
 AI starts off. To use the optional assistant, check your Codex sign-in and enable it under **Settings → AI features** on the host. The rest of Lorekeep works without it.
 
-Download **Lorekeep-0.1.6-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
+Download **Lorekeep-0.1.7-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
 
-For the portable version, extract **Lorekeep-0.1.6-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
+For the portable version, extract **Lorekeep-0.1.7-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
 
 ### Automatic updates
 

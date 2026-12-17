@@ -10,6 +10,7 @@ import { MAX_REQUEST_BYTES } from './lib/assets.mjs';
 import { portraitBodyLimit } from './lib/portraits.mjs';
 import { sheetEvents } from './lib/sheet-events.mjs';
 import { createHosting } from './lib/hosting.mjs';
+import { saveBuild } from './lib/character-builder.mjs';
 import { playSheet, sheetWindow } from './lib/hero-actions.mjs';
 import { assistantAccess, createAssistant } from './lib/assistant.mjs';
 import { createDiscordReader } from './lib/discord.mjs';
@@ -148,12 +149,17 @@ export async function createCampaignServer(store, directory = PUBLIC, assistant 
         method(req,res,['GET']);
         return events.connect(res,null,req.headers['x-lorekeep-wait']==='1');
       }
-      if (path === '/api/sheet/play' || path === '/api/sheet/window' || path === '/api/sheet/portrait') {
+      if (path === '/api/sheet/build' || path === '/api/sheet/play' || path === '/api/sheet/window' || path === '/api/sheet/portrait') {
         method(req, res, ['POST']);
         check(req.headers.origin === 'http://' + req.headers.host, 'Use the host window to access this sheet.', 403);
-        const command = await body(req, path==='/api/sheet/portrait'?portraitBodyLimit:24576);
+        const command = await body(req, path==='/api/sheet/build'?portraitBodyLimit+1024*1024:path==='/api/sheet/portrait'?portraitBodyLimit:24576);
         if (path==='/api/sheet/portrait') check(command?.action==='portrait','Choose a portrait.');
         const state = store.read();
+        if (path === '/api/sheet/build') {
+          const {id}=saveBuild(store,state,command);
+          room.changed();
+          return json(res,200,{id});
+        }
         if (path === '/api/sheet/window') return json(res, 200, sheetWindow(state, command));
         const result = playSheet(store, state, command);
         room.changed();

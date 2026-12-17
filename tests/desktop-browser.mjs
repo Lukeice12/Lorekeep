@@ -87,12 +87,35 @@ async function checkSheet(page) {
     await evaluate('document.querySelector(".hc-dialog [name=pin]").checked=true');
     await evaluate('document.querySelector(".hc-dialog button[type=submit]").click()');
     await page.locator('.sheet-attack:has-text("Torchlight") [data-id="1d20+3"]').waitFor();
+    await wait(()=>evaluate('!document.querySelector(".hc-dialog[open]")'),'custom entry saved');
+    await evaluate('document.querySelector(".hs-name [data-hero=builder]").click()');
+    await wait(()=>evaluate('document.querySelectorAll(".character-builder .cb-class-tile").length===12'),'bundled class choices');
+    assert.equal(await evaluate('getComputedStyle(document.querySelector(".cb-summary")).backgroundImage.includes("gradient")'),true);
+    await evaluate('document.querySelector("[data-cb=chooseClass][data-value=Paladin]").click()');
+    await evaluate('for(let i=1;i<5;i++) document.querySelector("[data-cb=levelUp]").click()');
+    assert.equal(await evaluate('document.querySelector(".cb-level select").value'),'5');
+    await evaluate('document.querySelector("[data-cb=suggest]").click()');
+    await evaluate('document.querySelector("[data-cb=magic]").click()');
+    assert((await evaluate('document.querySelectorAll(".cb-spell").length'))>5);
+    await evaluate('document.querySelector(".character-builder nav [data-value=Review]").click()');
+    assert.equal(await evaluate('document.querySelector(".cb-error").innerText'),'');
+    assert.equal(await evaluate('document.querySelector(".cb-bottom [data-cb=commit]").disabled'),false);
+    await evaluate('document.querySelector(".cb-bottom [data-cb=commit]").click()');
+    const saved=await wait(()=>evaluate('document.querySelector(".cb-error:not([hidden])")?.innerText || !document.querySelector(".character-builder[open]")'),'level saved');
+    assert.equal(saved,true);
+    await wait(()=>evaluate('document.querySelector(".hs-name").innerText.includes("Paladin 5")'),'level displayed in separate sheet');
+    await page.locator('.hs-name').filter({hasText:'Paladin 5'}).waitFor();
+    await page.locator('.sheet-attack:has-text("Torchlight") [data-id="1d20+3"]').waitFor();
+    await evaluate('document.querySelector("[data-hero=shortRest]").click()');
+    await wait(()=>evaluate('!!document.querySelector(".rest-review [data-face]")'),'bundled rest dialog');
+    assert.equal(await evaluate('document.querySelector(".rest-review [data-face]").options.length'),11);
+    await evaluate('document.querySelector(".rest-review").close()');
     await evaluate('document.querySelector("[data-hero=theme]").click()');
     await page.locator('.dark-sheet').waitFor({state:'detached'});
   });
   if (await page.locator('#modal').isVisible()) await page.locator('#modal [data-hero=close]').click();
   await card.waitFor();
-  console.log('PASS Independent character WebView, dark mode and a custom spell synchronized to the main window');
+  console.log('PASS Native sheet window, dark mode, custom spell, class and spell selection, leveling, rest and live DM updates');
 }
 async function run(){
   child=start();

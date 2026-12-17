@@ -1,0 +1,320 @@
+import {core,stats,skills} from './catalog.mjs';
+import {levelOf,pick,many,step,trainedWeapon} from './choices.mjs';
+import {spellIndex} from './spells.mjs';
+import {generatedFeatures,refFor,keyFor,checkEffects,otherPower} from './features.mjs';
+import {derive,itemRule,lookup,statMod} from './mechanics.mjs';
+import {draftFrom,normalizeChoices,carriedItems} from './draft.mjs';
+import {savedBuild,storyKeys} from './schema.mjs';
+import {builderError} from './review.mjs';
+import {detailError,checks} from '../sheet-details.mjs';
+import {attackError} from '../sheet-attacks.mjs';
+import {signed} from '../dice-model.mjs';
+import {asAttack,hasRoll,refreshBonuses} from '../sheet-links.mjs';
+import {hitPools,diceText,slotPools} from '../rest-rules.mjs';
+
+const compact=o=>Object.fromEntries(Object.entries(o).filter(([,v])=>v!==undefined&&v!==''));
+const dice=(d,n=0)=>!d?'':d.includes('d')?d+(n?signed(n):''):String(Math.max(0,+d+n));
+const joined=(...values)=>[...new Set(values.flat().filter(Boolean))].join(' · ');
+const mode=time=>time==='Action'?'action':time==='Bonus Action'?'bonus':time==='Reaction'?'reaction':'other';
+const textParts=s=>String(s||'').split(/[,;\n]/).map(s=>s.trim()).filter(Boolean);
+const manual=(r)=>r.meta?.customized||r.meta?.ref?.startsWith('local-');
+
+function equippedRows(b,r,sheet) {
+  const sources=sheet.details?.inventory||[],seen=new Set(sources.map(i=>i.meta?.ref));
+  return b.items.map((item,index)=>{
+    const prior=sources[item.from],g=itemRule(item,sheet);
+    const row={...prior,name:item.name.trim(),quantity:item.quantity,equipped:item.equipped,attuned:item.attuned,notes:item.notes};
+    const m=row.meta={...prior?.meta};
+    if (!m.ref) {
+      let n=index;
+      do { m.ref=refFor('gear',item.name+' '+n++); } while (seen.has(m.ref));
+      seen.add(m.ref);
+    }
+    if (!m.kind) m.kind='item';
+    if (item.weight!=null) m.weight=item.weight;
+    else delete m.weight;
+    if (prior?.name!==row.name&&prior) {m.base??=prior.name;m.customized=true;}
+    if (!g?.mastery || manual(row)&&m.kind!=='weapon') return row;
+    const monk=levelOf(b,'Monk')&&!r.armor&&!r.shield&&!g.ranged&&(g.group.startsWith('Simple')||g.traits.includes('Light'));
+    const stat=(monk||g.traits.includes('Finesse'))&&r.mods[1]>r.mods[0]?1:g.ranged&&!g.traits.includes('Finesse')?1:0;
+    const ability=r.mods[stat],proficient=trainedWeapon(b,g);
+    const mastery=b.classes.some(c=>c.masteries.includes(g.name));
+    const archery=g.ranged&&r.feats.includes('Archery')?2:0;
+    const priorAbility=statMod(sheet.scores?.[stat]??10);
+    const existing=prior&&m.kind==='weapon'&&!m.managed;
+    // Keep imported and hand-edited dice, magic, and notes. Rebase a normal
+    // ability calculation by its delta rather than rebuilding the weapon.
+    if (manual(row)||existing) {
+      if (m.stat==null && m.hit!=null) m.hit+=ability-priorAbility+(proficient?r.pb-(sheet.proficiency??r.pb):0);
+      if (m.damage&&/^\d+d\d+([+-]\d+)?$/.test(m.damage)&&ability!==priorAbility) {
+        const [base,mod]=m.damage.split(/(?=[+-])/);
+        if (base===g.die) m.damage=dice(base,Number(mod||0)+ability-priorAbility);
+      }
+      if (mastery) m.mastery=true;
+      return row;
+    }
+    const martial=monk?step(b.classes.find(c=>c.name==='Monk'),'martial'):0;
+    const die=martial>Number(g.die.split('d')[1])?'1d'+martial:g.die;
+    Object.assign(m,{kind:'weapon',managed:true,activation:'action',mode:g.ranged?'ranged':'melee',range:g.range,
+      proficient,stat:stat+1,bonus:archery,hit:ability+(proficient?r.pb:0)+archery,damage:dice(die,ability),damageType:g.type,
+      mastery,autoEquip:true});
+    const note=joined(g.group,g.traits,mastery?g.mastery:'',r.feats.includes('Great Weapon Fighting')&&
+      /Two-Handed|Versatile/.test(g.traits)?'Great Weapon Fighting':'');
+    if (!item.notes || prior?.meta?.managed&&!prior.meta.customized&&prior.notes===item.notes&&
+        /^(Simple|Martial) (Melee|Ranged)/.test(item.notes)) row.notes=note;
+    return row;
+  });
+}
+function unarmed(b,r) {
+  const monk=b.classes.find(c=>c.name==='Monk'),active=monk&&!r.armor&&!r.shield;
+  const stat=active&&r.mods[1]>r.mods[0]?1:0,mod=r.mods[stat];
+  return {name:'Unarmed Strike',hit:mod+r.pb,dc:null,range:'5 ft.',notes:'',
+    damage:active?dice('1d'+step(monk,'martial'),mod):String(Math.max(1,1+mod)),
+    meta:{ref:'unarmed',managed:true,kind:'unarmed',mode:'melee',activation:'action',damageType:'Bludgeoning',stat:stat+1,proficient:true}};
+}
+// A direct Equip click needs to update armor, movement, checks and monk
+// attacks without rebuilding spells, changing HP or consuming resources.
+export function updateEquipment(sheet,b,changedRef) {
+  b.items=carriedItems(sheet);
+  const updated=b.items.find(item=>sheet.details.inventory[item.from]?.meta?.ref===changedRef);
+  const rule=updated?.equipped&&itemRule(updated,sheet);
+  if (rule?.ac) for (const item of b.items) {
+    const other=itemRule(item,sheet);
+    if (item!==updated&&item.equipped&&other?.ac&&(other.group==='Shield')===(rule.group==='Shield')) {
+      item.equipped=false;
+      sheet.details.inventory[item.from].equipped=false;
+    }
+  }
+  const r=derive(b,sheet);
+  sheet.ac=r.ac;
+  sheet.speed=r.speed+' ft.';
+  sheet.details.rollSources=checkEffects(b,r,sheet.details.inventory,sheet);
+  if (levelOf(b,'Monk')) {
+    const rows=equippedRows(b,r,sheet);
+    for (const [i,item] of rows.entries()) {
+      if (!item.meta?.managed||item.meta.kind!=='weapon'||manual(item)) continue;
+      sheet.details.inventory[i]=item;
+      const index=sheet.attacks?.findIndex(a=>a.meta?.ref===item.meta.ref);
+      if (index>=0) sheet.attacks[index]=asAttack(item);
+    }
+    const fist=sheet.attacks?.findIndex(a=>a.meta?.kind==='unarmed'&&!manual(a));
+    if (fist>=0) sheet.attacks[fist]=unarmed(b,r);
+  }
+}
+function features(b,r,sheet) {
+  const old=sheet.details?.features||[],generated=generatedFeatures(b,r);
+  const remaining=new Set(old);
+  const before=sheet.build?generatedFeatures(sheet.build,derive({...sheet.build,items:b.items,coins:b.coins},sheet)).all:[];
+  const replace=new Set(before.map(f=>keyFor(f.name)));
+  const rows=generated.all.map(f=>{
+    const alt=f.name==='Lay On Hands'?'Lay On Hands: Healing Pool':f.name==='Large Form'?'Activate Large Form':'';
+    const similar=old.find(o=>o.meta?.ref===f.meta.ref)||old.find(o=>alt&&o.name===alt)||
+      old.find(o=>keyFor(otherPower(o.name))===keyFor(f.name));
+    if (!similar||!remaining.has(similar)) return f;
+    remaining.delete(similar);
+    if (manual(similar)) {
+      if (similar.meta.ref) f.meta.ref=similar.meta.ref;
+      return similar;
+    }
+    if (similar.meta?.ref) f.meta.ref=similar.meta.ref;
+    if (f.max!=null) f.uses=Math.min(f.max,similar.uses||0);
+    if (similar.meta&&!similar.meta.managed) {
+      f.meta={...similar.meta,...f.meta};
+      if (!f.notes&&similar.notes) f.notes=similar.notes;
+      if (similar.max!=null&&f.max==null) {f.max=similar.max;f.uses=similar.uses??0;}
+    }
+    return f;
+  });
+  const retained=[...remaining].filter(f=>manual(f)||(!f.meta?.managed&&!replace.has(keyFor(f.name))&&
+    !(f.name==='Lay On Hands'&&rows.some(x=>x.name===f.name))));
+  return {rows:[...rows,...retained],free:generated.free};
+}
+const extraRolls={'Eldritch Blast':'per beam','Magic Missile':'per dart','Scorching Ray':'per ray','Ice Knife':'initial hit',
+  'Flame Strike':'plus 5d6 radiant','Ice Storm':'plus 4d6 cold','Meteor Swarm':'plus 20d6 bludgeoning','Acid Arrow':'plus 2d4 acid next turn'};
+export function spellFormula(s,level,ability,b,source) {
+  if (!s.roll) return '';
+  const count=1+[5,11,17].filter(n=>level>=n).length;
+  let roll=s.roll;
+  if (['Guidance','Resistance'].includes(s.name)) return roll;
+  if (s.level===0&&s.name!=='Eldritch Blast'&&/^1d/.test(roll)) roll=count+roll.slice(1);
+  if (s.name==='Hunter’s Mark'&&levelOf(b,'Ranger')>=20) roll='1d10';
+  if (roll.endsWith('+')) return dice(roll.slice(0,-1),ability);
+  if (source==='Warlock'&&!s.level&&many(b,'Warlock.invocations').includes('Agonizing Blast')&&
+      (pick(b,'Warlock.agonizing')||'Eldritch Blast')===s.name) return dice(roll,ability);
+  if (!s.level&&((source==='Cleric'&&levelOf(b,'Cleric')>=7&&pick(b,'Cleric.strikes')==='Potent Spellcasting')||
+      (source==='Druid'&&levelOf(b,'Druid')>=7&&pick(b,'Druid.fury')==='Potent Spellcasting'))) return dice(roll,ability);
+  return roll;
+}
+function spellRows(b,r,sheet,free) {
+  const old=sheet.details?.spellbook||[],remaining=new Set(old);
+  const book=new Map();
+  function add(name,source,stat,ready,grant=false) {
+    const s=spellIndex.get(name);
+    if (!s) return;
+    if (book.has(name)) {
+      const row=book.get(name);
+      if (grant) row.meta.granted=true;
+      if (ready) row.prepared=true;
+      return;
+    }
+    const prior=old.find(row=>keyFor(row.name)===keyFor(name)&&row.level===s.level);
+    if (prior) remaining.delete(prior);
+    if (prior&&manual(prior)) {book.set(name,prior);return;}
+    const power=r.mods[stat],hit=power+r.pb+b.castBonus;
+    const damage=spellFormula(s,r.level,power,b,source);
+    const inv=source==='Warlock'?many(b,'Warlock.invocations'):[];
+    const range=inv.includes('Eldritch Spear')&&pick(b,'Warlock.spear')===name?
+      s.range?.replace(/^\d+/,distance=>String(+distance+30*levelOf(b,'Warlock'))):s.range;
+    const meta=compact({ref:prior?.meta?.ref||refFor('spell',name),kind:'spell',managed:true,granted:grant,
+      atWill:r.grants.some(g=>g.name===name&&g.atWill)||undefined,
+      activation:mode(s.time),school:s.school,range,components:s.components,duration:s.duration,concentration:s.concentration,ritual:s.ritual,
+      damage,damageType:s.type,hit:s.attack?hit:undefined,stat:s.attack?stat+1:undefined,bonus:s.attack?b.castBonus:undefined,
+      proficient:s.attack?true:undefined,mode:s.attack,dc:s.save?8+power+r.pb+b.dcBonus:undefined,save:s.save,
+      freeRef:free.get(name)?.meta.ref});
+    const notes=joined(source,meta.atWill?'At will':'',inv.includes('Repelling Blast')&&pick(b,'Warlock.repelling')===name?'Repelling Blast':'',
+      s.time!=='Action'&&s.time!=='Bonus Action'&&s.time!=='Reaction'?s.time:'',
+      s.name==='Eldritch Blast'?((1+[5,11,17].filter(n=>r.level>=n).length)+' beam(s) · roll each separately'):extraRolls[s.name],prior?.meta?.customized?prior.notes:'');
+    book.set(name,{name,level:s.level,prepared:ready,notes,meta});
+  }
+  for (const c of b.classes) {
+    const stat=core[c.name].stat;
+    for (const name of [...c.cantrips,...c.spells]) add(name,c.name,stat,true);
+    for (const name of c.book) add(name,c.name,stat,false);
+  }
+  for (const g of r.grants) add(g.name,g.source,g.stat,true,true);
+  const original=sheet.build?.classes.flatMap(c=>[...c.book,...c.cantrips,...c.spells])||
+    sheet.details?.origins?.classes.flatMap(c=>[...c.spells,...c.book])||[];
+  const legacy=[...remaining].filter(s=>manual(s)||!s.meta?.managed&&
+    (!lookup(s.name,spellIndex)||!original.includes(s.name)));
+  return [...book.values(),...legacy];
+}
+function slots(b,r,sheet) {
+  const prior=slotPools(sheet),slots={};
+  for (const [i,max] of r.slots.entries()) {
+    const old=prior.find(s=>!s.pact&&s.level===i+1);
+    slots[i+1]={max,used:Math.min(max,old?.used||0)};
+  }
+  const lock=b.classes.find(c=>c.name==='Warlock');
+  let pact;
+  if (lock) {
+    const level=step(lock,'pactLevel'),max=step(lock,'pactCount');
+    pact={level,max,used:Math.min(max,prior.find(s=>s.pact)?.used||0)};
+    const mixed=slots[level]??={max:0,used:0};
+    mixed.max+=max;mixed.used+=pact.used;
+  }
+  return {slots,pact};
+}
+function checksFor(b,r,sheet,prior) {
+  const saves={},skillsOut={};
+  const trained=[...core[b.classes[0].name].saves];
+  if (levelOf(b,'Monk')>=14) trained.push(0,1,2,3,4,5);
+  if (levelOf(b,'Rogue')>=15) trained.push(4,5);
+  const aura=levelOf(b,'Paladin')>=6?Math.max(1,r.mods[5]):0;
+  const before=prior&&levelOf(prior,'Paladin')>=6?Math.max(1,statMod(sheet.scores?.[5]||10)):0;
+  for (const [i,key] of stats.map(k=>k.toLowerCase()).entries()) {
+    const old=sheet.details?.saves?.[key]||{};
+    const bonus=(old.bonus||0)+aura-before;
+    const priorTrained=prior?.classes.length&&(core[prior.classes[0].name].saves.includes(i)||
+      levelOf(prior,'Monk')>=14||levelOf(prior,'Rogue')>=15&&[4,5].includes(i));
+    const rank=old.rank!=null&&!!priorTrained===trained.includes(i)?old.rank:trained.includes(i)?1:0;
+    saves[key]={...old,rank,...(bonus||old.bonus?{bonus}:{})};
+  }
+  for (const key of skills) {
+    const old=sheet.details?.skills?.[key]||{};
+    const newRank=r.ranks[key],priorRank=prior?.ranks?.[key];
+    const rank=old.rank!=null&&priorRank===newRank?old.rank:newRank;
+    const adjustment=(config,wis)=>(
+      (pick(config,'Cleric.order')==='Thaumaturge'&&levelOf(config,'Cleric')&&['arcana','religion'].includes(key)?Math.max(1,wis):0)+
+      (pick(config,'Druid.order')==='Magician'&&levelOf(config,'Druid')&&['arcana','nature'].includes(key)?Math.max(1,wis):0));
+    const bonus=(old.bonus||0)+adjustment(b,r.mods[4])-(prior?adjustment(prior,statMod(sheet.scores?.[4]||10)):0);
+    skillsOut[key]={...old,rank,...(bonus||old.bonus?{bonus}:{})};
+  }
+  return {saves,skills:skillsOut};
+}
+function attacks(b,r,sheet,details) {
+  const rows=[],added=new Set();
+  const linked=new Map(),oldSources=new Set(),existing=new Map();
+  for (const key of ['inventory','features','spellbook']) {
+    for (const row of sheet.details?.[key]||[]) if (row.meta?.ref) oldSources.add(row.meta.ref);
+    for (const item of details[key]) if (item.meta?.ref) linked.set(item.meta.ref,item);
+  }
+  const add=attack=>{
+    const key=attack.meta?.ref;
+    if (!hasRoll(attack)||key&&added.has(key)) return;
+    rows.push(attack);if (key) added.add(key);
+  };
+  for (const attack of sheet.attacks||[]) {
+    const ref=attack.meta?.ref;
+    if (ref) existing.set(ref,attack);
+    if (ref==='unarmed'||attack.meta?.kind==='unarmed'||!ref&&keyFor(attack.name)==='unarmed strike') {
+      add(manual(attack)?attack:unarmed(b,r));continue;
+    }
+    const item=linked.get(ref);
+    if (!item) {if (!oldSources.has(ref)) add(attack);continue;}
+    if (item.meta.kind==='weapon'&&item.meta.autoEquip&&(!item.equipped||!item.quantity)) continue;
+    if (item.meta.kind==='spell'&&item.meta.managed&&!item.prepared) continue;
+    add(asAttack(item));
+  }
+  for (const item of details.inventory) if (item.meta?.kind==='weapon'&&item.equipped&&item.quantity&&
+    (item.meta.autoEquip||!oldSources.has(item.meta.ref))) add(asAttack(item));
+  if (!rows.some(a=>a.meta?.kind==='unarmed'||keyFor(a.name)==='unarmed strike')) add(unarmed(b,r));
+  for (const item of [...details.features,...details.spellbook]) {
+    const m=item.meta;
+    if (!m?.managed||oldSources.has(m.ref)&&!existing.has(m.ref)) continue;
+    if (m.kind==='spell'&&m.hit!=null&&item.prepared||m.kind==='action'&&
+        (giantAction(item.name)||item.name==='Breath Weapon')) add(asAttack(item));
+  }
+  return rows;
+}
+const giantAction=name=>/^(Fire’s Burn|Frost’s Chill|Storm’s Thunder) \(/.test(name);
+function hitDice(b,sheet) {
+  const pools=hitPools(sheet),taken=new Set();
+  return diceText(b.classes.map(c=>{
+    const sides=core[c.name].die;
+    const prior=pools.find(p=>!taken.has(p)&&keyFor(p.name)===keyFor(c.name))||
+      pools.find(p=>!p.name&&!taken.has(p)&&p.sides===sides);
+    if (prior) taken.add(prior);
+    return {max:c.level,left:Math.max(0,c.level-(prior?prior.max-prior.left:0)),sides};
+  }));
+}
+
+export function projectBuild(draft,sheet={}) {
+  const error=builderError(draft,sheet);
+  if (error) throw Error(error);
+  const b=structuredClone(draft);
+  normalizeChoices(b);
+  const r=derive(b,sheet);
+  const prior=sheet.build||(sheet.classLevel?draftFrom(sheet):null);
+  const previous=prior&&{...prior,items:b.items,coins:b.coins};
+  const was=previous&&derive(previous,sheet);
+  if (previous) previous.ranks=was.ranks;
+  const d=sheet.details||{},details={...d};
+  const oldMax=sheet.maxHp,baseHp=r.health.max;
+  const tempDelta=d.restMax?oldMax-d.restMax:0;
+  const maxHp=Math.max(1,Math.min(99999,baseHp+tempDelta));
+  if (d.restMax!=null) details.restMax=baseHp;
+  const inventory=equippedRows(b,r,sheet);
+  const generated=features(b,r,sheet), spellbook=spellRows(b,r,sheet,generated.free);
+  const mergeList=(key,current,old)=>{
+    const known=new Set(old.map(keyFor));
+    const extra=textParts(d[key]).filter(k=>!known.has(keyFor(k)));
+    return [...new Set([...current,...extra])].filter(Boolean).join(', ');
+  };
+  Object.assign(details,{background:b.background,size:b.size,xp:b.xp,coins:{...b.coins},inventory,spellbook,features:generated.rows,
+    attacksPerAction:r.attackCount,hitDice:hitDice(b,sheet),hitRecovery:b.settings.recovery,
+    rollSources:checkEffects(b,r,inventory,sheet),...slots(b,r,sheet),...checksFor(b,r,sheet,previous),
+    proficiencies:mergeList('proficiencies',textParts(r.trained.training),textParts(was?.trained.training)),
+    languages:r.trained.languages,defenses:mergeList('defenses',r.defenses,was?.defenses||[]),
+    senses:mergeList('senses',r.senses,was?.senses||[])});
+  if (!details.pact) delete details.pact;
+  for (const key of storyKeys) if (b.story[key]) details[key]=b.story[key];else delete details[key];
+  if (r.spellStat!=null) Object.assign(details,{spellAbility:stats[r.spellStat].toLowerCase(),spellDc:r.spellDc,spellAttack:r.spellAttack});
+  else if (!details.spellbook.length) for (const key of ['spellAbility','spellDc','spellAttack']) delete details[key];
+  const out={name:b.name.trim(),classLevel:b.classes.map(c=>c.name+' '+c.level).join(' / '),species:b.species,scores:r.scores,
+    ac:r.ac,maxHp,speed:r.speed+' ft.',initiativeBonus:r.initiative,passive:r.passive,proficiency:r.pb,
+    build:savedBuild(b),details,attacks:attacks(b,r,sheet,details)};
+  refreshBonuses(out);
+  const problem=detailError(out.details)||attackError(out.attacks);
+  if (problem) throw Error(problem);
+  return out;
+}

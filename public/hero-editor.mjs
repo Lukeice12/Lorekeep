@@ -2,12 +2,14 @@ import {h,icon} from './shared.mjs';
 import {actionTimes,asAttack,collections,relatedRow,hasRoll,calculatedHit} from './sheet-links.mjs';
 import {attackDamage} from './sheet-attacks.mjs';
 import {portrait} from './interiors/people.mjs';
+import {slotPools} from './rest-rules.mjs';
+import {castEffect} from './creator/scaling.mjs';
 
 const names={weapon:'Weapon',item:'Item',spell:'Spell',action:'Action',unarmed:'Unarmed strike',attack:'Attack'};
 const kinds={weapon:'inventory',item:'inventory',spell:'spellbook',action:'features'};
 const glyph={weapon:'Sword',item:'Backpack',spell:'WandSparkles',action:'Swords'};
 const stats=['Strength','Dexterity','Constitution','Intelligence','Wisdom','Charisma'];
-function panel(title,body,save='Save changes') {
+export function panel(title,body,save='Save changes') {
   document.querySelector('.hc-dialog')?.close();
   const dialog=document.createElement('dialog');
   dialog.className='hc-dialog';
@@ -252,22 +254,43 @@ export function editPortrait(model,save) {
     if (!submit.disabled) win.submit(()=>save({action:'portrait',value},model));
   };
 }
-export function castSpell(model,save,row) {
-  const spell=model.sheet.details?.spellbook?.[row];
+export function castSpell(model,save,row,roll) {
+  const {sheet}=model,spell=sheet.details?.spellbook?.[row];
   if (!spell?.level) return;
-  const slots=model.sheet.details.slots||{};
-  const pools=Object.entries(slots).filter(([level,s])=>Number(level)>=spell.level&&s.max);
-  const win=panel('Cast '+spell.name,`<p>Choose the spell slot to spend. The sheet tracks the slot you use.</p>
-    <div class="hc-cast">${pools.map(([level,s])=>{
+  const features=sheet.details.features||[],m=spell.meta||{};
+  const index=m.freeRef?features.findIndex(f=>f.meta?.ref===m.freeRef):-1;
+  const free=features[index],left=free?.max-(free?.uses||0);
+  const scaling=sheet.build?.settings?.scaling!==false;
+  const pools=slotPools(sheet).filter(s=>s.level>=spell.level&&s.max&&(s.level===spell.level||scaling||s.pact));
+  const win=panel('Cast '+spell.name,`<p>Choose how to cast this spell.${m.damage&&roll?' Select the dice button to spend the slot and roll the effect.':''}</p>
+    ${free?`<div class="hc-cast"><button type="button" data-free-cast ${left>0?'':'disabled'}>Cast without a slot<span>${h(free.notes||free.name)} · ${left} / ${free.max} available</span></button></div>`:''}
+    ${m.atWill?'<p>At will at its base level. No slot or use to spend.</p>':''}
+    <div class="hc-cast">${pools.map(s=>{
       const left=s.max-(s.used??0);
-      return `<button type="button" data-cast="${level}" ${!left?'disabled':''}>Level ${level}<span>${left} / ${s.max} available</span></button>`;
-    }).join('') || '<p>Set spell slot maximums under Edit sheet → Spells.</p>'}</div>
-    ${spell.meta?.damage?`<p>Base roll · ${h(spell.meta.damage)}. Adjust higher-level dice in the dice tray.</p>`:''}`,'');
+      const {formula,note}=castEffect(spell,s.level);
+      const attrs=(s.pact?'data-pact ':'')+(!left?'disabled':'');
+      const which=(s.pact?'Pact · ':'')+'Level '+s.level;
+      return `<div class="hc-spend"><button type="button" data-cast="${s.level}" ${attrs}>${which}<span>${left} / ${s.max} available</span></button>
+        ${roll&&formula.includes('d')?`<button type="button" class="hc-roll-cast" data-cast-roll="${s.level}" ${attrs}
+         aria-label="Cast with ${which} and roll ${h(formula)}">${icon('Dices',15)}${h(formula)}</button>`:''}
+        ${note||formula&&!formula.includes('d')?`<small>${h([formula&&!formula.includes('d')?formula+' '+(m.damageType||''):'',note].filter(Boolean).join(' · '))}</small>`:''}</div>`;
+    }).join('') || (free||m.atWill?'':scaling?'<p>No suitable slots. Set spell slot maximums under Edit sheet → Spells.</p>':'<p>Enable higher-level casting in Manage → Settings to see higher-level slots.</p>')}</div>
+    ${m.damage?`<p>Base effect · ${h(m.damage)} ${h(m.damageType||'')}. ${!m.managed||m.customized?'Adjust higher-level dice manually for imported or custom spells.':''}</p>`:''}`,'');
   win.form.onclick=e=>{
-    const button=e.target.closest('[data-cast]');
+    if (e.target.closest('[data-free-cast]')&&left>0)
+      return win.submit(()=>save({action:'feature',row:index,name:free.name,value:(free.uses||0)+1},model));
+    const button=e.target.closest('[data-cast],[data-cast-roll]');
     if (!button) return;
-    const level=Number(button.dataset.cast);
-    win.submit(()=>save({action:'slot',level,value:(slots[level].used??0)+1},model));
+    const level=Number(button.dataset.cast??button.dataset.castRoll);
+    const pact=button.hasAttribute('data-pact');
+    const slot=pools.find(s=>s.level===level&&!!s.pact===pact);
+    win.submit(async()=>{
+      await save({action:pact?'pact':'slot',level,value:(slot.used??0)+1},model);
+      if (button.dataset.castRoll&&win.dialog.open) {
+        win.dialog.close();
+        roll({formula:castEffect(spell,level).formula,person:sheet.name,title:spell.name+' · Level '+level,mode:'normal'});
+      }
+    });
   };
 }
 export function quickChange(model,save,list,row,flag) {

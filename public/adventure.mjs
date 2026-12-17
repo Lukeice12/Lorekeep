@@ -1,3 +1,5 @@
+import { recoverSheet, tireless } from './rest-rules.mjs';
+
 // Adventure-day state is local to Lorekeep. Imported maximum HP remains authoritative.
 export const activeActor = (combat, id) => {
   if (!id || !combat?.combatants) return;
@@ -30,15 +32,17 @@ export function adjustHealth(actor, amount) {
     }
   }
 }
-export function restParty(c, kind) {
+export function restParty(c, kind, recovery) {
   if (!['long','short'].includes(kind)) throw Error('Choose a short or long rest.');
   for (const e of c.entries) {
     if (e.type !== 'character') continue;
     const active = activeActor(c.combat, e.id);
     const pool = active || e.resources;
+    if (pool?.failure!==3) recoverSheet(e,kind==='long',recovery);
     if (!pool) continue;
     pool.focus = '';
     delete pool.focusChecks;
+    if (kind==='short'&&pool.failure!==3&&pool.exhaustion&&tireless(e)) pool.exhaustion--;
     if (kind === 'long' && pool.failure !== 3) {
       pool.hp = active?.maxHp ?? e.maxHp ?? pool.hp;
       pool.temporary = pool.success = pool.failure = 0;

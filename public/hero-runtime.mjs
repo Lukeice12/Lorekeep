@@ -1,4 +1,6 @@
-import {h, icon, input} from './shared.mjs';
+import {icon} from './shared.mjs';
+import {slotValue} from './rest-rules.mjs';
+import {reviewRest, changeMax, chooseCheck} from './hero-rest.mjs';
 import {portrait} from './interiors/people.mjs';
 import {sheetExpected} from './hero-actions.mjs';
 import {heroSheet} from './hero-sheet.mjs';
@@ -91,29 +93,6 @@ function popSheet(campaignId,id) {
   try { win.opener=null; win.focus(); } catch { /* The native window has its own focus. */ }
 }
 
-function reviewRest(name,long,apply) {
-  const dialog=document.createElement('dialog');
-  dialog.className='rest-review';
-  dialog.setAttribute('aria-label',long?'Long rest':'Short rest');
-  dialog.innerHTML='<form><div class="modal-head"><h2>'+(long?'Long rest':'Short rest')+'</h2>'+
-    '<button type="button" aria-label="Close" class="ico subtle">'+icon('X')+'</button></div>'+
-    '<div class="modal-body stack"><b>'+h(name)+'</b>'+
-    (long ? '<p>Restore HP and spell slots, clear temporary HP and death saves, and reduce exhaustion by one.</p>' :
-    input('heal','HP recovered from Hit Dice',0,'type="number" autofocus required min="0" max="9999999"')+
-    '<p>Enter the total healing you rolled. Short rests leave your spell slots unchanged.</p>')+
-    '<small>This ends concentration and restores features set to recover on this rest. Adjust Hit Dice and manual counters separately.</small></div>'+
-    '<div class="modal-foot"><button type="button">Cancel</button><button type="submit" class="gold">Finish rest</button></div></form>';
-  document.body.append(dialog);
-  for (const button of dialog.querySelectorAll('button[type=button]')) button.onclick=()=>dialog.close();
-  dialog.onclose=()=>dialog.remove();
-  dialog.onsubmit=event=>{
-    event.preventDefault();
-    const action=long?{action:'longRest'}:{action:'shortRest',amount:Number(dialog.querySelector('input').value)};
-    dialog.close();
-    apply(action);
-  };
-  dialog.showModal();
-}
 const hpKey={hp:'setHp',temporary:'setTemp'};
 const findInput=(root,name)=>root.querySelector('[data-hp-input="'+name+'"]');
 const number = (el,empty) => {
@@ -225,11 +204,27 @@ export function mountHero(root, adapter) {
       try {localStorage.setItem(themeKey,dark?'dark':'light');} catch { /* Per-window preference. */ }
       return;
     }
+    if (action==='checkMode') return chooseCheck(model,send,value,button);
+    if (action==='changeMax') return changeMax(model,send);
+    if (action==='builder') {
+      const before=model,available=()=>current()&&model?.sheet?.id===sheet.id;
+      return import('./creator/ui.mjs').then(({openBuilder})=>{
+        if (!available()) return;
+        return openBuilder({sheet,actor:before.actor,campaignId,player,request:adapter.request,current:available,spells:value==='spells',
+          after:async()=>{
+            sheetsChanged();
+            await adapter.refresh();
+            if (available()) {paint(true);tell('Character updated');}
+          }});
+      });
+    }
     if (action==='portrait') return editPortrait(model,send);
     if (action==='manage') return manageCustom(model,send);
     if (action==='custom') return editCustom(model,send,button.dataset.list,Number(button.dataset.row),value);
     if (action==='toggle') return quickChange(model,send,button.dataset.list,Number(button.dataset.row),value);
-    if (action==='cast') return castSpell(model,send,Number(button.dataset.row));
+    if (action==='cast') return castSpell(model,send,Number(button.dataset.row),initial=>{
+      if (current()&&model?.sheet?.id===sheet.id) adapter.dice(initial);
+    });
     if (action==='close') return adapter.close();
     if (action==='pop') return popSheet(campaignId,sheet.id);
     if (action==='edit' || action==='beyond') return adapter.edit(action);
@@ -240,15 +235,15 @@ export function mountHero(root, adapter) {
     if (action==='inspiration') return send({action,value:!sheet.details?.inspiration});
     if (action==='shortRest' || action==='longRest') {
       const before=model;
-      return reviewRest(sheet.name,action==='longRest',choice=>send(choice,before));
+      return reviewRest(before,action==='longRest',choice=>send(choice,before));
     }
-    if (action==='slot' || action==='feature') {
+    if (action==='slot' || action==='pact' || action==='feature') {
       const row=Number(button.dataset.row),level=Number(button.dataset.level);
-      const item=action==='slot'?sheet.details?.slots?.[level]:sheet.details?.features?.[row];
+      const item=action!=='feature'?slotValue(sheet,level,action==='pact'):sheet.details?.features?.[row];
       if (!item) throw Error('This counter has changed. Reopen the sheet.');
-      const spent=(action==='slot'?item.used:item.uses) ?? 0;
+      const spent=(action!=='feature'?item.used:item.uses) ?? 0;
       const n=spent+(Number(index)<spent?-1:1);
-      return send({action,...(action==='slot'?{level}:{row,name:item.name}),value:n});
+      return send({action,...(action!=='feature'?{level}:{row,name:item.name}),value:n});
     }
   }
   stage.onclick=async event=>{

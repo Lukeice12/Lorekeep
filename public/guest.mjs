@@ -222,6 +222,7 @@ async function refresh() {
       myHero=null;
       document.querySelector('.rest-review')?.close();
       document.querySelector('.hc-dialog')?.close();
+      document.querySelector('.character-builder')?.close();
       if (tab==='sheet') $('.guest-body')?.replaceChildren();
       if (modal.open) close();
     }
@@ -550,6 +551,7 @@ function showSheet() {
   if (sheetRoute && s?.id!==sheetRoute.characterId) {
     document.title='Character unavailable · Lorekeep';
     document.querySelector('.rest-review')?.close();
+    document.querySelector('.character-builder')?.close();
     surface.innerHTML=empty('BookUser','Character unavailable','Your assignment has changed. Close this window and return to the table.');
     return;
   }
@@ -566,7 +568,10 @@ function showSheet() {
           quickSummary(sheet)+legacyCards(data.legacy)+live()+'</div>';
         return {sheet,actor,extra};
       },
-      dice:()=>actions('dice'),
+      dice:initial=>{
+        if (!preview&&!spectating()&&!terminal&&data)
+          openDice({scope:me.id,initial,share:body=>sendParty({action:'note',body})});
+      },
       edit:mode=>sheetEditor(false,mode==='beyond'?data.sheet?.beyond?'refresh':'import':''),
       refresh: async()=>{
         if (checking) {
@@ -580,8 +585,8 @@ function showSheet() {
   }
   surface.innerHTML=`<article class="wide narrow guest-sheet">
  <div class="player-overline"><small class="caps">${h(data.campaign)}</small><h1>My character</h1></div>
- <section class="sheet-welcome"><div class="sheet-art"></div><div class="stack"><h2>Bring your adventurer</h2><p>Link your D&amp;D Beyond sheet and import its stats, or fill in the details yourself.</p>
- <div class="row wrap">${preview?'':btn('beyond','Link','Import character','','gold')+btn('edit', 'BookUser', 'Add character')+btn('edit', 'FileUp', 'Import Beyond PDF', 'pdf')}</div>
+ <section class="sheet-welcome"><div class="sheet-art"></div><div class="stack"><h2>Bring your adventurer</h2><p>Build a character from level one, or bring a D&amp;D Beyond sheet.</p>
+ <div class="row wrap">${preview?'':btn('createHero','UserRoundPlus','Create character','','gold')+btn('beyond','Link','Import character')+btn('edit', 'FileUp', 'Import Beyond PDF', 'pdf')+btn('edit', 'BookUser', 'Quick add')}</div>
  <small>Your PDF stays on this device. The reviewed stats are saved to your party with your DM.</small></div></section>
  <div class="party-next"><h3>Already in the party?</h3><p>Your host can assign your existing character under Play together. You’ll see the sheet here automatically.</p></div>
  </article>`;
@@ -849,6 +854,21 @@ async function actions(key, value, button, event) {
     return mapDialog(key,value,data,pageAPI?.camera?.() || view.cam,openPartyForm,panel,sendParty,close);
   if (key === 'answerRoll') return answerRoll(value);
   if (key === 'tab') return showTab(value);
+  if (key==='createHero'&&!preview&&!spectating()&&!data.sheet) {
+    const {openBuilder}=await import('./creator/ui.mjs');
+    const current=()=>!terminal&&!data?.sheet&&!spectating();
+    if (!current()) return;
+    return openBuilder({player:true,request:write,current,after:async()=>{
+      sheetsChanged();
+      tab='sheet';
+      etag='';
+      if (checking) {
+        ++sequence;
+        while (checking&&!terminal) await new Promise(resolve=>setTimeout(resolve,20));
+      }
+      await refresh();
+    }});
+  }
   if (key === 'beyond' && !preview && !spectating()) return sheetEditor(false,data.sheet?.beyond?'refresh':'import');
   if (key === 'edit') return sheetEditor(value === 'pdf');
   if (key === 'detail') return detail(value);

@@ -11,7 +11,8 @@
     "test": "node --test tests/*.test.mjs",
     "backup": "node lib/backups.mjs create",
     "test:memory": "node --expose-gc tests/memory-browser.mjs",
-    "test:ui": "node tests/browser.mjs && node tests/builder-browser.mjs && node tests/guest-browser.mjs && node tests/online-browser.mjs && node tests/bestiary-browser.mjs && node tests/kingdoms-browser.mjs && node tests/materials-browser.mjs && node tests/night-browser.mjs && npm run test:adventure && npm run test:expansion",
+    "test:characters": "node tests/hero-browser.mjs && node tests/hero-custom-browser.mjs && node tests/creator-browser.mjs && node tests/beyond-browser.mjs",
+    "test:ui": "npm run test:characters && node tests/browser.mjs && node tests/builder-browser.mjs && node tests/guest-browser.mjs && node tests/online-browser.mjs && node tests/bestiary-browser.mjs && node tests/kingdoms-browser.mjs && node tests/materials-browser.mjs && node tests/night-browser.mjs && npm run test:adventure && npm run test:expansion",
     "test:expansion": "node tests/run-browser.mjs && node tests/simulation-browser.mjs && node tests/table-expansion-browser.mjs && node tests/npc-roster-browser.mjs && node tests/npc-tags-browser.mjs && node tests/builder-expansion-browser.mjs && node tests/districts-browser.mjs && node tests/battle-browser.mjs && node tests/legacy-browser.mjs && node tests/studio-browser.mjs",
     "test:adventure": "node tests/explore-browser.mjs && node tests/adventuring-browser.mjs && node tests/world-browser.mjs && node tests/reaches-browser.mjs && node tests/reaches-codm-browser.mjs && node tests/steam-browser.mjs && node tests/treasury-browser.mjs && node tests/rolls-browser.mjs && node tests/cartographer-browser.mjs"
   }

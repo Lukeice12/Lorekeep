@@ -218,14 +218,38 @@ The **eye** in a private character's inspector lets you share their name, built-
 
 Preview **Player view** before using **Present**. A separate window receives only the chosen floor and updates to it. You can work on another floor privately while presenting. Stop presenting before switching the shared floor. Use a separate display for players and keep control of the DM computer.
 
+## Create or level a character
+
+DMs open **Characters → Create character**. An invited player without a sheet can choose **Character → Create character**. Saving assigns that character to their seat. **Quick add** still opens the short manual form. For a character already in play, open the sheet and choose **Manage** beside the name. You can do this in the separate sheet window too.
+
+Enter a name and select the portrait to choose a picture. Use **Back**, **Next**, or any step in the top bar. The preview updates as you make choices. **Fill open choices** offers a starting build, including any unclaimed equipment packs. You can undo it or change the selections. Changes stay in your draft until you save.
+
+| Step | What you can do |
+|---|---|
+| Settings | Choose milestones or XP, fixed or rolled HP, full or half Hit Dice recovery, homebrew, prerequisites, carrying rules and sheet preferences. |
+| 1. Class | Select a class and level. Expand features to choose skills, mastery, fighting style, subclass, feats and other options. Under **Spells**, search the class list by school, name or level. Wizards learn spells before preparing them. **Manage HP** shows the dice, modifiers and override. Use **Add another class** for multiclassing. |
+| 2. Background | Choose training, replacements for duplicate skills, starting ability bonuses, origin feat and personal history. |
+| 3. Species | Set size, ancestry or lineage options, innate magic, languages and traits. |
+| 4. Abilities | Use the standard array, 27-point buy, manual scores or sets of six rolls. Expand a score to see its sources and set a modifier or override. |
+| 5. Equipment | Take starting equipment or gold. Search the catalog, buy with sheet coins, add a gift for free, edit quantities and equip items. The campaign treasury is separate. |
+| What’s next | Check totals, open an unfinished choice, print a summary or save to the sheet. |
+
+To level up, use the level selector or **+** beside the class. In XP mode, enter XP in **Settings** first. Review new features, spells and HP, then select **Review & save → Save character**. Removing a class or lowering a level requires confirmation. You can discard invalid selections before saving. Existing damage and spent resources carry over. A live combatant keeps its current encounter values. Other players cannot edit your character. If another window saves conflicting changes, reopen Manage to review them.
+
+The built-in rules cover the twelve core classes at levels 1–20, one open subclass for each, nine species, four backgrounds, 339 spells and 183 equipment entries. Use **Custom** for other subclasses, backgrounds and species, then **Manage custom** for their special actions and spells. Rules from other books and table-specific interactions can need manual adjustments. The builder does not unlock D&D Beyond purchases or write changes back to Beyond.
+
+This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at [https://www.dndbeyond.com/srd](https://www.dndbeyond.com/srd). The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at [https://creativecommons.org/licenses/by/4.0/legalcode](https://creativecommons.org/licenses/by/4.0/legalcode). Lorekeep reorganizes the tables, summarizes mechanics, and calculates sheet values from your selections.
+
 ## Play from your character sheet
 
 DMs open **Characters** and select a character. Players open **Character** after joining. Use **Pop out** in the top bar to keep your sheet beside the map. Resize the window, maximize it or drag it to another monitor. Allow pop-ups for Lorekeep if your browser asks. The original window stays usable. Each player can open only their own sheet.
 
 - Type a number between **Heal** and **Damage**, then choose the effect. A blank amount counts as one. Damage uses temporary HP first. To correct a value, type directly in **Current** or **Temp** and press Enter or click away. Set maximum HP in **Edit sheet**. During shared combat, HP changes go to the live combatant.
 - Open **Actions** or **Spells**. Click an empty spell slot to spend one, or a filled slot to restore one. Set the maximum slots for each level in **Edit sheet → Spellcasting & spellbook**. Track limited-use features and inspiration directly on the sheet too.
-- Select **Cast** beside a levelled spell, then choose a slot to spend. Roll damage separately and adjust the dice for an upcast when needed.
-- **Short rest** accepts the healing you rolled and leaves spell slots alone. **Long rest** restores HP and spell slots, clears temporary HP and death saves, and reduces exhaustion by one. Both end concentration for this character. Tracked actions recover on their selected rest. Adjust Hit Dice and other class-specific resources separately.
+- Select **Cast** beside a levelled spell, then choose a spell slot, Pact Magic slot or an available free use. Roll damage separately. **Spells → Manage spells** opens your class list.
+- A green **A** or red **D** beside a skill, saving throw or initiative shows advantage or disadvantage. Click the label to see the source, make a one-time roll or choose a default. Conditional effects such as Powerful Build apply only when you choose them. Automatic rolls cancel opposing effects.
+- On a **Short rest**, roll a Hit Die or enter its face from Discord. Lorekeep adds Constitution and previews healing. Undo individual dice or turn off automatic healing before confirming. Pact Magic and eligible class features recover separately. Wizards, Circle of the Land Druids and Sorcerers can save optional recovery for another rest.
+- **Long rest** restores HP, spell slots, tracked uses and all or half of the Hit Dice. It clears temporary HP and death saves and reduces exhaustion by one. Click the HP maximum to set a temporary limit and choose when to reset it in the rest preview. Both rests end concentration for this character.
 - Select the moon or sun in the top bar to switch sheet themes. The preference is shared across sheet windows on this device. Each player can choose their own theme.
 - Click the portrait to upload a PNG, JPEG or WebP from your device. Lorekeep stores a smaller copy with the campaign. It takes priority over future Beyond updates. Select the default portrait in the same menu to switch back.
 - Use **Extras** for PDF refresh and the DM's notes and relationships. A shared table never grants players access to DM notes.

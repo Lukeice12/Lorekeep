@@ -3,8 +3,11 @@ import { h, icon } from './shared.mjs';
 import { abilities } from './table-share.mjs';
 import { d20, signed, parseDice } from './dice-model.mjs';
 import { checks, ranks, modifier } from './sheet-details.mjs';
+import { rollMode, modeName, checkDetails } from './check-modes.mjs';
+import { slotPools } from './rest-rules.mjs';
 import { vitals } from './beyond-sync.mjs';
 import { raceReference } from './species.mjs';
+import { spellGuide } from './creator/spell-guide.mjs';
 
 const tabs = {
   actions: 'Actions', spells: 'Spells', inventory: 'Inventory', features: 'Features & traits',
@@ -37,7 +40,7 @@ function mast(e, { portrait, player, popped, preview, combatAction, locked, dark
       ${preview?`<div class="hs-face">${portrait || icon('UserRound',28)}</div>`:
         `<button type="button" class="hs-face" data-hero="portrait" aria-label="Change portrait" title="Change portrait">${portrait||icon('UserRound',28)}<span>${icon('ImagePlus',12)}</span></button>`}
       <div class="hs-name">
-        <div><h2 title="${h(e.name)}">${h(e.name || 'Adventurer')}</h2>${level ? '<span class="hs-level">Level ' + level + '</span>' : ''}</div>
+        <div><h2 title="${h(e.name)}">${h(e.name || 'Adventurer')}</h2>${preview?'':'<button type="button" class="hs-build" data-hero="builder" title="Manage character and level up">Manage</button>'}${level ? '<span class="hs-level">Level ' + level + '</span>' : ''}</div>
         <div class="hs-subline">${h(sub || 'Player character')}${e.player ? ' · ' + h(e.player) : ''}
           ${!preview && status ? `<span class="hs-sync${sync.paused || sync.issue ? ' hs-paused' : ''}">${status}</span>` : ''}</div>
       </div>
@@ -59,15 +62,15 @@ function mast(e, { portrait, player, popped, preview, combatAction, locked, dark
 
 // Keep the dice tray's follow-up damage and Shift/Alt roll behavior available
 // on every calculated roll. A blank modifier must never become a +0 roll.
-function roll({ e, preview }, name, value, damage, weapon) {
+function roll({ e, preview }, name, value, damage, weapon, mode='normal') {
   const isDamage = typeof value === 'string';
   const display = isDamage ? h(value) : bonus(value);
   if (preview || (!isDamage && !Number.isSafeInteger(value)))
     return `<span class="hs-result">${display}</span>`;
   const formula = isDamage ? value : d20(value);
-  const tip = h(name + ' · ' + formula);
+  const tip = h(name + ' · ' + formula + (mode==='normal'?'':' · '+modeName[mode]));
   return `<button type="button" class="sheet-throw hs-result" data-do="sheetRoll" data-id="${h(formula)}"
-    data-person="${h(e.name)}" data-roll-title="${h(name)}" title="${tip}" aria-label="${tip}"
+    data-person="${h(e.name)}" data-roll-title="${h(name)}" data-roll-mode="${mode}" title="${tip}" aria-label="${tip}"
     ${damage ? `data-follow="${h(damage)}" data-weapon="${h(weapon)}"` : ''}>${display}</button>`;
 }
 
@@ -89,7 +92,7 @@ function rollText(ctx,name,value,inline=false) {
 }
 
 function abilitiesRow(ctx) {
-  return `<div class="sheet-checks hs-abilities">${abilities.map((name, i) => {
+  return `<div class="sheet-checks hs-abilities" data-order="${ctx.e.build?.settings?.display==='score'?'score':'modifier'}">${abilities.map((name, i) => {
     const score = ctx.e.scores?.[i];
     return `<div class="hs-frame hs-ability">
       <span class="hs-label" title="${name}"><span>${name}</span><b>${abbr(i)}</b></span>
@@ -125,7 +128,7 @@ function hitPoints({ hp, maxHp, temporary, live, locked, preview }) {
     <div class="hs-pool">
       <div><span class="hs-label">Current</span>${numeric('hp', 'Current HP', hp, hasMax ? maxHp : vitals.hp)}</div>
       <span class="hs-divider">/</span>
-      <div><span class="hs-label">Max</span><strong>${show(maxHp)}</strong></div>
+      <div><span class="hs-label">Max</span>${preview||locked||!hasMax?`<strong>${show(maxHp)}</strong>`:`<button type="button" class="hs-max" data-hero="changeMax" title="Temporary change to maximum HP"><strong>${show(maxHp)}</strong></button>`}</div>
       <div><span class="hs-label">Temp</span>${numeric('temporary', 'Temporary HP', temporary ?? 0, vitals.temporary)}</div>
       <div class="hs-hp-label">${locked ? icon('Lock', 11) : icon('Heart', 12)}${description}</div>
     </div>
@@ -146,9 +149,21 @@ function top(ctx) {
   </div>`;
 }
 
+function checkLabel(ctx,key,text,cls='') {
+  const {badge,conditional,selected,sources,explanation}=rollMode(ctx.d,key);
+  const mark=selected || sources.length ? `<i class="hs-mode" data-mode="${badge}" data-conditional="${conditional}" aria-label="${modeName[badge]}${conditional?' when applicable':''}">${modeName[badge][0]}</i>` : '';
+  const content=`<span class="${cls}">${text}</span>${mark}`;
+  if (ctx.preview) return `<span class="hs-check-name">${content}</span>`;
+  const tip=(explanation?explanation+'\n':'')+(conditional?'Conditional · Choose when to apply. ':'')+'Roll options for '+label(key);
+  return `<button type="button" class="hs-check-name" data-hero="checkMode" data-value="${key}" title="${h(tip)}" aria-label="${h(tip)}">${content}</button>`;
+}
+function checkRoll(ctx,key,name,n) {
+  return roll(ctx,name,n,undefined,undefined,rollMode(ctx.d,key).mode);
+}
 function check(ctx, group, key, index) {
   const saving = group === 'saves';
   const row = ctx.d[group]?.[key];
+  index=row?.stat??index;
   const n = modifier(ctx.e.scores?.[index], ctx.e.proficiency, row);
   const name = label(key) + (saving ? ' save' : ' check');
   const rank = row?.rank || 0;
@@ -156,8 +171,8 @@ function check(ctx, group, key, index) {
     row?.override != null ? 'Override ' + bonus(n) : row?.bonus && bonus(row.bonus) + ' bonus'].filter(Boolean).join(' · ');
   return `<div class="hs-check" title="${h(info)}">
       <i class="hs-dot" data-rank="${h(rank)}" role="img" aria-label="${h(info)}"></i>
-      <span class="hs-label">${abbr(index)}</span>${saving ? '' : '<span>' + label(key) + '</span>'}
-      ${roll(ctx, name, n)}
+      ${saving ? checkLabel(ctx,key,abbr(index),'hs-label') : '<span class="hs-label">'+abbr(index)+'</span>'+checkLabel(ctx,key,label(key))}
+      ${checkRoll(ctx,key,name,n)}
     </div>`;
 }
 
@@ -171,9 +186,11 @@ function skills(ctx) {
 
 function senses({ e, d }) {
   const scores = ['perception', 'investigation', 'insight'].map(key => {
-    const mod = modifier(e.scores?.[checks.skills[key]], e.proficiency, d.skills?.[key]);
+    const mod = modifier(e.scores?.[d.skills?.[key]?.stat??checks.skills[key]], e.proficiency, d.skills?.[key]);
     const score = (key === 'perception' ? e.passive : null) ?? (mod == null ? null : 10 + mod);
-    return `<div class="hs-sense"><strong>${show(score)}</strong>Passive ${label(key)}</div>`;
+    const mode=rollMode(d,key).mode;
+    const change=mode==='advantage'?5:mode==='disadvantage'?-5:0;
+    return `<div class="hs-sense"><strong>${show(score==null?null:score+change)}</strong>Passive ${label(key)}</div>`;
   });
   return `<div class="hs-frame hs-senses">${scores.join('')}
     ${d.senses ? '<div class="hs-scroll">' + prose(d.senses) + '</div>' : ''}
@@ -205,7 +222,7 @@ function combat(ctx) {
   const effects = [conditions?.join(', '), exhaustion && 'Exhaustion ' + exhaustion, focus && 'Concentrating on ' + focus,
     (hp === 0 || success || failure) && `Death saves · ${success || 0} ✓ / ${failure || 0} ×`].filter(Boolean);
   return `<div class="hs-combat">
-    <div class="hs-initiative"><span class="hs-label">Initiative</span>${roll(ctx, 'Initiative', e.initiativeBonus)}</div>
+    <div class="hs-initiative">${checkLabel(ctx,'initiative','Initiative','hs-label')}${checkRoll(ctx,'initiative','Initiative',e.initiativeBonus)}</div>
     <div class="hs-shield">
       <svg aria-hidden="true" viewBox="0 0 80 86" fill="none">
         <path d="M40 2Q54 9 73 10L78 21Q78 69 40 84Q2 69 2 21L7 10Q26 9 40 2Z" fill="#fffbef" stroke="#ab3535" stroke-width="3"/>
@@ -223,7 +240,7 @@ function counter({ preview }, type, key, name, spent, max) {
   spent ??= 0;
   const button = (index, used, symbol = '') => {
     const tip = h((used ? 'Restore ' : 'Use ') + name);
-    return `<button type="button" class="hs-pip" data-hero="${type}" data-${type === 'slot' ? 'level' : 'row'}="${h(key)}"
+    return `<button type="button" class="hs-pip" data-hero="${type}" data-${type === 'feature' ? 'row' : 'level'}="${h(key)}"
       data-index="${index}" title="${tip}" aria-label="${tip}" aria-pressed="${used}">${symbol}</button>`;
   };
   // Slots have counts, not identities. Large pools use the same commands
@@ -238,11 +255,11 @@ function counter({ preview }, type, key, name, spent, max) {
 }
 
 function slots(ctx) {
-  const rows = Object.entries(ctx.d.slots || {}).filter(([, row]) => row.max != null || row.used != null);
+  const rows = slotPools(ctx.e).filter(row => row.max != null || row.used != null);
   if (!rows.length) return '';
   return `<section class="hs-limited">${heading('Spell slots', 'WandSparkles')}
-    <div class="hs-slots">${rows.map(([level, row]) =>
-      `<div><b>Level ${h(level)}</b>${counter(ctx, 'slot', level, 'level ' + level + ' spell slot', row.used, row.max)}</div>`
+    <div class="hs-slots">${rows.map(row =>
+      `<div><b>${row.pact?'Pact · ':''}Level ${h(row.level)}</b>${counter(ctx, row.pact?'pact':'slot', row.level, (row.pact?'Pact Magic ':'')+'level ' + row.level + ' spell slot', row.used, row.max)}</div>`
     ).join('')}</div></section>`;
 }
 
@@ -345,24 +362,28 @@ function spells(ctx) {
   const base = modifier(e.scores?.[checks.saves[d.spellAbility]], e.proficiency, { rank: 1 });
   const dc = d.spellDc ?? (base == null ? null : 8 + base);
   const casting = slots(ctx);
-  const book = (d.spellbook||[]).map((s,i)=>[s,i]).sort(([a],[b]) => (a.level ?? 10) - (b.level ?? 10));
+  const book = (d.spellbook||[]).map((s,i)=>[s,i])
+    .filter(([s])=>e.build?.settings?.showUnprepared!==false||s.prepared!==false||s.level===0||s.meta?.granted)
+    .sort(([a],[b]) => (a.level ?? 10) - (b.level ?? 10));
   return `<div class="hs-spell-stats">
       ${fact('Ability', d.spellAbility ? label(d.spellAbility) : '—')}
       ${fact('Save DC', dc ?? '—')}
       <div class="hs-fact"><span class="hs-label">Spell attack</span>${roll(ctx, 'Spell attack', d.spellAttack ?? base)}</div>
     </div>
     ${casting || heading('Spell slots', 'WandSparkles') + empty(ctx.preview ? 'No spell slots recorded.' : 'Set maximum spell slots in Edit sheet → Spellcasting & spellbook.')}
-    <div class="hs-section-tools">${heading('Spellbook', 'BookOpen')}${addEntry(ctx,'spellbook','spell','Add spell')}</div>
+    <div class="hs-section-tools">${heading('Spellbook', 'BookOpen')}
+      ${ctx.preview?'':'<button type="button" class="hs-switch" data-hero="builder" data-value="spells">Manage spells</button>'}
+      ${addEntry(ctx,'spellbook','spell','Add spell')}</div>
     ${book.map(([row,i])=>{
       const m=row.meta||{}, linked=relatedRow(e,'spellbook',i).attack;
       const dice=linked||m;
       const hints=[m.activation&&actionTimes[m.activation],m.range,m.duration,m.components,m.concentration&&'Concentration',m.ritual&&'Ritual'].filter(Boolean);
       return `<div class="hs-item hs-spell"><div>${editName(ctx,'spellbook',i,row.name)}
         <span>${row.level==null?m.customized?'Custom':'':row.level?'Level '+row.level:'Cantrip'}</span>
-        ${flagButton(ctx,'spellbook',i,'prepared',row.prepared,['Prepare','Prepared'])}
-        ${!ctx.preview&&row.level?`<button type="button" class="hs-cast" data-hero="cast" data-row="${i}">Cast</button>`:''}</div>
+        ${m.granted?'<span>Always prepared</span>':m.managed&&row.level===0?'<span>Learned</span>':flagButton(ctx,'spellbook',i,'prepared',row.prepared,['Prepare','Prepared'])}
+        ${!ctx.preview&&row.level&&(!m.managed||row.prepared||m.granted)?`<button type="button" class="hs-cast" data-hero="cast" data-row="${i}">Cast</button>`:''}</div>
         ${effectRolls(ctx,row,dice,hints)}
-        ${rollText(ctx,row.name,row.notes?.split(' · ').filter(t=>!hints.includes(t)).join(' · '))}${rollText(ctx,row.name,m.description)}</div>`;
+          ${rollText(ctx,row.name,row.notes?.split(' · ').filter(t=>!hints.includes(t)).join(' · '))}${rollText(ctx,row.name,m.description||(m.managed&&!m.customized?spellGuide.get(row.name):''))}</div>`;
     }).join('')}
     ${prose(e.playbook?.spells) || (!book.length ? empty('No spells recorded.') : '')}
     ${fact('Resources', e.playbook?.supplies)}`;
@@ -424,7 +445,7 @@ export function heroSheet(e, options = {}) {
   const ctx = {
     hp: e.resources?.hp ?? e.vitals?.hp ?? e.maxHp, maxHp: e.maxHp,
     temporary: e.resources?.temporary ?? e.vitals?.temporary, ac: e.ac,
-    ...options, e, d: e.details || {},
+    ...options, e, d: checkDetails(e),
   };
   return `<section class="hero-sheet" aria-label="${h(e.name)} character sheet">
     ${mast(e, ctx)}
