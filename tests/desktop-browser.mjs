@@ -34,10 +34,10 @@ const wait=async(test,label,cycles=160)=>{
 let child, browser;
 // Each WebView2 control has its own DevTools target. Playwright's browser
 // context for the DM window does not always enumerate the second control.
-async function checkPlayer(local) {
+async function checkPopup(label,matches,inspect) {
   const targets=()=>fetch(origin+'/json/list').then(r=>r.json());
-  const player=await wait(async()=>(await targets()).find(t=>t.url.startsWith(local+'/#table/')),'player presentation');
-  const socket=new WebSocket(player.webSocketDebuggerUrl);
+  const popup=await wait(async()=>(await targets()).find(t=>matches(t.url)),label);
+  const socket=new WebSocket(popup.webSocketDebuggerUrl);
   await once(socket,'open');
   let nextId=0;
   async function evaluate(expression) {
@@ -50,14 +50,38 @@ async function checkPlayer(local) {
     return data.result.result.value;
   }
   try {
-    await wait(()=>evaluate('!!document.querySelector(".uncharted")'),'player fog');
-    assert.equal(await evaluate('document.querySelectorAll(".pin,.steam-door").length'),0);
+    await inspect(evaluate);
     assert.equal(await evaluate('document.querySelectorAll("#app-updates").length'),0);
   } finally {
     socket.close();
-    await fetch(origin+'/json/close/'+player.id);
-    await wait(async()=>!(await targets()).some(t=>t.id===player.id),'player window closing');
+    await fetch(origin+'/json/close/'+popup.id);
+    await wait(async()=>!(await targets()).some(t=>t.id===popup.id),label+' closing');
   }
+}
+async function checkSheet(page) {
+  const name='Ellis Grey';
+  await page.locator('aside [data-id=character]').click();
+  await page.locator('.page-title [data-do=new][data-id=character]').click();
+  await page.locator('#modal [name=name]').fill(name);
+  await page.locator('#modal [name=maxHp]').fill('29');
+  await page.locator('#modal button[type=submit]').click();
+  await page.locator('#modal').waitFor({state:'hidden'});
+  const card=page.locator('#results [data-do=detail]').filter({hasText:name});
+  const characterId=await card.getAttribute('data-id');
+  const campaignId=await page.evaluate(async()=>{
+    const response=await fetch('/api/state');
+    return (await response.json()).campaigns[0].id;
+  });
+  const url=new URL(page.url()).origin+'/#sheet/'+encodeURIComponent(campaignId)+'/'+encodeURIComponent(characterId);
+  await card.click();
+  await page.locator('.hero-sheet [data-hero=pop]').click();
+  await checkPopup('character sheet',target=>target===url,async evaluate=>{
+    await wait(()=>evaluate('!!document.querySelector(".hero-sheet")?.getClientRects().length'),'visible sheet');
+    assert((await evaluate('document.querySelector(".hero-sheet").textContent')).includes(name));
+  });
+  if (await page.locator('#modal').isVisible()) await page.locator('#modal [data-hero=close]').click();
+  await card.waitFor();
+  console.log('PASS Manual character opens in a separate WebView and closes independently');
 }
 async function run(){
   child=start();
@@ -95,6 +119,7 @@ try{
   await page.locator('.sheet-jumps button').filter({hasText:'Gear'}).click();
   await page.locator('#modal [name="detail.coins.gp"]').waitFor();
   await page.locator('#modal .modal-head [data-do=close]').click();
+  await checkSheet(page);
   await page.locator('aside [data-id=atlas]').click();
   await page.locator('#page div.atlas').waitFor();
   console.log('PASS Bundled character import shortcut and editable inventory');
@@ -115,7 +140,10 @@ try{
   console.log('PASS Single instance, campaign creation, Kana and return to atlas');
   await page.locator('[data-do=player]').first().click();
   await page.locator('[data-do=table]').first().click();
-  await checkPlayer(local);
+  await checkPopup('player presentation',url=>url.startsWith(local+'/#table/'),async evaluate=>{
+    await wait(()=>evaluate('!!document.querySelector(".uncharted")'),'player fog');
+    assert.equal(await evaluate('document.querySelectorAll(".pin,.steam-door").length'),0);
+  });
   await page.locator('[data-do=campaigns]').first().click();
   await page.locator('[data-do=nav][data-id=settings]:visible').last().click();
   await page.locator('[data-do=useLibrary]').waitFor();

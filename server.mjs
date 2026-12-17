@@ -8,6 +8,7 @@ import { check, checkRevision, InputError, isObject, openStore } from './lib/sta
 import { applyChanges } from './public/changes.mjs';
 import { MAX_REQUEST_BYTES } from './lib/assets.mjs';
 import { createHosting } from './lib/hosting.mjs';
+import { playSheet, sheetWindow } from './lib/hero-actions.mjs';
 import { assistantAccess, createAssistant } from './lib/assistant.mjs';
 import { createDiscordReader } from './lib/discord.mjs';
 import { createBeyondService } from './lib/beyond.mjs';
@@ -139,6 +140,16 @@ export async function createCampaignServer(store, directory = PUBLIC, assistant 
         const result = await room.host(payload, cancel.signal);
         if (!res.destroyed) return json(res,200,result);
         return;
+      }
+      if (path === '/api/sheet/play' || path === '/api/sheet/window') {
+        method(req, res, ['POST']);
+        check(req.headers.origin === 'http://' + req.headers.host, 'Use the host window to access this sheet.', 403);
+        const command = await body(req, 4096);
+        const state = store.read();
+        if (path === '/api/sheet/window') return json(res, 200, sheetWindow(state, command));
+        const result = playSheet(store, state, command);
+        room.changed();
+        return json(res, 200, result);
       }
       if (path === '/api/beyond') {
         method(req,res,['POST']);

@@ -115,7 +115,7 @@ async function ship(retry) {
   if (!retry || !existsSync(stamp) || readFileSync(stamp,'utf8')!==commit) {
     console.log('Testing Lorekeep '+current+' before publishing.');
     node('--test','tests/*.test.mjs');
-    for (const test of ['browser','dice-browser','dice-physics-browser','beyond-browser']) node('tests/'+test+'.mjs');
+    for (const test of ['browser','dice-browser','dice-physics-browser','beyond-browser','hero-browser']) node('tests/'+test+'.mjs');
     ready();
     node('desktop/build.mjs');
     node('desktop/package.mjs');

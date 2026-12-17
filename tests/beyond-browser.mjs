@@ -75,12 +75,12 @@ try {
   assert.doesNotMatch(JSON.stringify(elara),/SECRET_ACCOUNT|UNSAFE_PRIVATE_DMA|ignore=me|shortCode/);
   await shot(dm,'characters-page');
   await click(dm,'[data-do=detail][data-id="'+elara.id+'"]');
-  await click(dm,'.sd-read details:first-child summary');
+  await dm.locator('.hs-skills').waitFor();
   await shot(dm,'linked-skills');
-  await click(dm,'.sd-read [data-do=sheetRoll]');
+  await click(dm,'.hs-skills [data-do=sheetRoll]');
   await dm.locator('#dice-tray .roll strong').waitFor();
   await click(dm,'#dice-tray [data-do=close]');
-  await click(dm,'#modal [data-do=close]');
+  await click(dm,'#modal [data-hero=close]');
   console.log('PASS Prominent import, unavailable link recovery, DM review, private sheet fields and clickable skill rolls');
   await click(dm,'aside [data-do=nav][data-id=players]');
   await dm.locator('[name=address]').selectOption('127.0.0.1');
@@ -98,7 +98,7 @@ try {
   await player.getByRole('button',{name:'Story',exact:true}).click();
   await field(player,'detail.notes').fill('Find the archivist');
   await submit(player);
-  await player.locator('.beyond-status').waitFor();
+  await player.locator('.hs-sync').waitFor();
   assert.equal(find('702').details.notes,'Find the archivist');
   assert.equal(find('702').resources.hp,12);
   await shot(player,'mobile-linked');
@@ -112,7 +112,7 @@ try {
   assert.equal(find('702').resources.hp,12);
   assert.equal(find('702').details.notes,'Find the archivist');
   await player.waitForFunction(()=>document.querySelector('.sheet-checks')?.innerText.includes('18'));
-  await click(player,'.beyond-status [data-do=beyond]');
+  await click(player,'[data-hero=beyond]');
   await player.locator('[data-link-note]').filter({hasText:'Kept'}).waitFor();
   assert.equal(await field(player,'vital.hp').inputValue(),'12');
   await click(player,'[data-reset-beyond]');

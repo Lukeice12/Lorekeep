@@ -14,8 +14,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("Lorekeep")]
 [assembly: AssemblyProduct("Lorekeep")]
 [assembly: AssemblyDescription("Campaign workspace for Windows")]
-[assembly: AssemblyVersion("0.1.4.0")]
-[assembly: AssemblyFileVersion("0.1.4.0")]
+[assembly: AssemblyVersion("0.1.5.0")]
+[assembly: AssemblyFileVersion("0.1.5.0")]
 
 internal static class Program {
     [STAThread]
@@ -36,7 +36,7 @@ internal static class Program {
             using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, name, out owner)) {
                 if (!owner) { signal.Set(); return; }
                 using (var host = new Backend(home))
-                using (var window = new Workspace(host, true)) {
+                using (var window = new Workspace(host)) {
                     var redirect = ThreadPool.RegisterWaitForSingleObject(signal, delegate {
                         if (window.IsHandleCreated && !window.IsDisposed)
                             window.BeginInvoke(new Action(window.RestoreWindow));
@@ -134,24 +134,26 @@ internal sealed class Workspace : Form {
     private readonly bool main;
     private readonly WebView2 view;
     private Updates updates;
-    private readonly string playerUrl;
+    private readonly string popupUrl;
+    private readonly bool sheet;
     private bool ready, full;
     private FormWindowState previousState;
     private Rectangle previousBounds;
     private readonly Color dark = Color.FromArgb(18,23,21);
-    internal Workspace(Backend backend, bool primary, string presentation = null) {
+    internal Workspace(Backend backend, string target = null, bool characterSheet = false) {
         host = backend;
-        main = primary;
-        playerUrl = presentation;
+        main = target == null;
+        popupUrl = target;
+        sheet = characterSheet;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        Text = main ? "Lorekeep" : "Lorekeep  ·  Player view";
+        Text = main ? "Lorekeep" : sheet ? "Character sheet · Lorekeep" : "Lorekeep  ·  Player view";
         BackColor = dark;
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(640, 450);
         ClientSize = new Size(1200, 800);
         if (main) WindowState = FormWindowState.Maximized;
         var status = new Label { ForeColor = Color.FromArgb(229,192,132), Dock = DockStyle.Fill,
-            Text = main ? "Opening Lorekeep…" : "Opening player view…", Font = new Font("Georgia", 18),
+            Text = main ? "Opening Lorekeep…" : sheet ? "Opening character sheet…" : "Opening player view…", Font = new Font("Georgia", 18),
             TextAlign = ContentAlignment.MiddleCenter };
         Controls.Add(status);
         view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = dark, Visible = false, AllowExternalDrop = false };
@@ -201,8 +203,9 @@ internal sealed class Workspace : Form {
         return url != null && url.StartsWith(host.Origin + "/", StringComparison.Ordinal);
     }
 
-    internal async Task Prepare() {
+    private async Task Prepare(CoreWebView2NewWindowRequestedEventArgs request = null) {
         await view.EnsureCoreWebView2Async(host.EnvironmentView);
+        if (IsDisposed) return;
         var core = view.CoreWebView2;
         var settings = core.Settings;
         settings.AreHostObjectsAllowed = false;
@@ -211,13 +214,15 @@ internal sealed class Workspace : Form {
         settings.IsGeneralAutofillEnabled = false;
         settings.IsStatusBarEnabled = false;
         settings.IsWebMessageEnabled = main;
+        // WebView2 applies settings before the handoff and request filters to the new contents after it.
+        if (request != null) request.NewWindow = core;
         core.AddWebResourceRequestedFilter(host.Origin+"/*", CoreWebView2WebResourceContext.All,
             CoreWebView2WebResourceRequestSourceKinds.All);
         core.WebResourceRequested += (s,e) => {
             if (Local(e.Request.Uri)) e.Request.Headers.SetHeader("X-Lorekeep-Window", host.Key);
         };
         core.NavigationStarting += (s,e) => {
-            if (!main && e.Uri != playerUrl && e.Uri != "about:blank") e.Cancel = true;
+            if (!main && e.Uri != popupUrl && e.Uri != "about:blank") e.Cancel = true;
             if (!Local(e.Uri) && e.Uri != "about:blank" && !e.Uri.StartsWith("blob:" + host.Origin + "/")) e.Cancel = true;
         };
         core.FrameNavigationStarting += (s,e) => { if (!Local(e.Uri)) e.Cancel = true; };
@@ -225,6 +230,9 @@ internal sealed class Workspace : Form {
             if (IsDisposed || core.Source == "about:blank") return;
             if (!e.IsSuccess && !ready) { Program.Fail("Lorekeep was unable to load the workspace. " + e.WebErrorStatus); Close(); return; }
             ready = true; view.Visible = true; view.Focus();
+        };
+        if (sheet) core.DocumentTitleChanged += (s,e) => {
+            if (!string.IsNullOrWhiteSpace(core.DocumentTitle)) Text = core.DocumentTitle;
         };
         core.WindowCloseRequested += (s,e) => { if (!main) Close(); };
         core.NewWindowRequested += Popup;
@@ -251,18 +259,47 @@ internal sealed class Workspace : Form {
         };
     }
 
+    // lib/state.mjs IDs after encodeURIComponent. Only a colon needs escaping.
+    private const string SheetId = @"[A-Za-z0-9_](?:[A-Za-z0-9_.-]|%3[Aa]){0,127}";
+    private bool SheetRequest(CoreWebView2NewWindowRequestedEventArgs e) {
+        string prefix = host.Origin + "/#sheet/";
+        if (!e.IsUserInitiated || !e.Uri.StartsWith(prefix, StringComparison.Ordinal)) return false;
+        var source = e.OriginalSourceFrameInfo;
+        return source != null && source.Source == view.CoreWebView2.Source &&
+            source.Source.Split('#')[0] == host.Origin + "/" &&
+            Regex.IsMatch(e.Uri.Substring(prefix.Length), @"\A" + SheetId + "/" + SheetId + @"\z");
+    }
+
+    private void PlaceSheet(Rectangle area) {
+        StartPosition = FormStartPosition.Manual;
+        MinimumSize = new Size(Math.Min(480, area.Width), Math.Min(420, area.Height));
+        int width = Math.Min(1200, area.Width), height = Math.Min(880, area.Height);
+        Bounds = new Rectangle(area.Left + (area.Width - width) / 2, area.Top + (area.Height - height) / 2, width, height);
+    }
+
     private async void Popup(object sender, CoreWebView2NewWindowRequestedEventArgs e) {
         e.Handled = true;
         var target = e.Uri;
-        if (main && (target.StartsWith(host.Origin + "/#table/", StringComparison.Ordinal) ||
+        bool openSheet = main && SheetRequest(e);
+        if (main && (openSheet || target.StartsWith(host.Origin + "/#table/", StringComparison.Ordinal) ||
                      target.StartsWith(host.Origin + "/join.html#preview=", StringComparison.Ordinal))) {
             var pending = e.GetDeferral();
-            var player = new Workspace(host, false, target);
+            Workspace popup = null;
             try {
-                player.Show();
-                await player.Prepare();
-                e.NewWindow = player.view.CoreWebView2;
-            } catch (Exception ex) { player.Close(); Program.Fail(ex.Message); }
+                popup = new Workspace(host, target, openSheet);
+                if (openSheet) popup.PlaceSheet(Screen.FromControl(this).WorkingArea);
+                // An owned form would stay above the DM window and minimize with it.
+                FormClosedEventHandler close = (s,args) => popup.Close();
+                FormClosed += close;
+                popup.FormClosed += (s,args) => FormClosed -= close;
+                popup.Show();
+                await popup.Prepare(e);
+            } catch (Exception ex) {
+                if (!IsDisposed && (popup == null || !popup.IsDisposed)) {
+                    if (popup != null) popup.Close();
+                    Program.Fail(ex.Message);
+                }
+            }
             finally { pending.Complete(); }
             return;
         }

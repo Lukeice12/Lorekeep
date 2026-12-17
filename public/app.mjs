@@ -26,6 +26,8 @@ import {
   clamp,
 } from './shared.mjs';
 import { request, persist, draftLibrary, readChanges } from './store.mjs';
+import {dmSheets} from './hero-dm.mjs';
+import {sheetLocation,listenToSheets,sheetsChanged} from './hero-runtime.mjs';
 import { openDice, sheetThrow } from './dice-tray.mjs';
 import { camera, locations, atlas, bindAtlas } from './atlas.mjs';
 import {
@@ -108,7 +110,8 @@ import { bindSpecies } from './species.mjs';
 import { bindAttackFields } from './attack-fields.mjs';
 const remote = document.body.dataset.guest === 'dm' ? { name: document.body.dataset.name } : null;
 const tableKey = location.hash.match(/^#table\/([\da-f-]{36})$/i)?.[1];
-const desktop = !remote && !tableKey && document.body.hasAttribute('data-desktop') && window.chrome?.webview;
+const sheetRoute=sheetLocation(location.hash);
+const desktop = !remote && !tableKey && !sheetRoute && document.body.hasAttribute('data-desktop') && window.chrome?.webview;
 const leave = async () => {
   await request('/api/logout', 'POST', {});
   location.replace('/');
@@ -154,6 +157,31 @@ let state,
   remoteRead = false;
 const campaign = () => state.campaigns.find((c) => c.id === ui.campaign) || state.campaigns[0];
 const entry = (k) => campaign().entries.find((e) => e.id === k);
+const heroes=dmSheets({
+  route:sheetRoute,modal,page,dismiss,entry,campaign,dice:()=>actions.dice(),
+  async edit(key,mode,tab) {
+    if (sheetRoute) {
+      const current=await request('/api/state');
+      const owner=current.campaigns.find(c=>c.id===sheetRoute.campaignId);
+      if (!owner?.entries.some(e=>e.id===key && e.type==='character'))
+        throw Error('This character is no longer available.');
+      state=current;
+    }
+    if (mode==='pdf') return actions.pdf(key);
+    const hero=entry(key);
+    if (hero?.type!=='character') return;
+    const linkMode=mode==='beyond' ? hero.beyond ? 'refresh' : 'import' : '';
+    editEntry(hero,{},false,'',false,linkMode,tab);
+  },
+  async refresh() {
+    const start=state;
+    const next=await readChanges(start);
+    if (state===start || state.revision<next.revision) {
+      state=next;
+      draw();
+    }
+  },
+});
 const publicEntry = (e) => (tableKey ? e.visible : knownToParty(campaign(), e));
 const navItems = {
   atlas: ['Map', 'World atlas'],
@@ -192,6 +220,7 @@ function report(error) {
       ? 'Cannot reach Lorekeep. Restart the local server and try again.'
       : error.message;
   if (modal.open) {
+    if (modal.classList.contains('character-panel') && heroes.active()) return heroes.tell(text,true);
     const box = $('.form-error', modal);
     box.hidden = false;
     box.innerHTML =
@@ -218,6 +247,10 @@ function dismiss() {
   conflict = null;
   modal.innerHTML = '';
   activePrompt = null;
+  if (sheetRoute) {
+    state=null;
+    void heroes.load().catch(()=>{});
+  }
 }
 function closePop() {
   flyout.replaceChildren();
@@ -406,6 +439,7 @@ function builderHost() {
   };
 }
 function draw(keepScroll = true) {
+  if (sheetRoute) return;
   const c = campaign(),
     scroll = keepScroll ? page.scrollTop : 0;
   if (broadcast) broadcast.refresh(c, state.revision);
@@ -485,6 +519,7 @@ function draw(keepScroll = true) {
   $('aside nav .active')?.scrollIntoView({ block: 'nearest' });
   showAtmosphere(page, tableKey ? c.mood : sceneMood(c), ui.player, ui.page);
   page.scrollTop = scroll;
+  heroes.paint();
 }
 const workspaces = {
   ...(!remote ? {studio:()=>import('./studio.mjs').then(m=>m.mountStudio)} : {}),
@@ -539,8 +574,10 @@ async function commit(change, message = '', after = null) {
     change(current, next);
     if (current && next.campaigns.includes(current)) recordBattle(state.campaigns.find(c=>c.id===current.id), current);
     state = await persist(state, next, remote);
+    sheetsChanged();
     status(remote ? 'Synced with host' : 'Saved locally');
     dismiss();
+    if (sheetRoute) return;
     if (after) after();
     else draw();
     if (message) notify(message);
@@ -564,7 +601,7 @@ async function sync() {
     if (network === 'Offline') status(remote ? 'Synced with host' : 'Saved locally');
     if (revision === original.revision || savePending || state !== original) return;
     if (
-      modal.open ||
+      (modal.open && !heroes.active()) ||
       ui.place ||
       $('#assistant-input')?.value ||
       document.activeElement?.matches('input,textarea,select') ||
@@ -576,7 +613,7 @@ async function sync() {
     }
     const updated = await readChanges(original);
     if (
-      modal.open ||
+      (modal.open && !heroes.active()) ||
       savePending ||
       builderAPI?.busy() ||
       state !== original ||
@@ -587,7 +624,7 @@ async function sync() {
     state = updated;
     status(remote ? 'Synced with host' : 'Saved locally');
     draw();
-    if (!ui.player) notify('Updated from the local database');
+    if (!ui.player && !heroes.active()) notify('Updated from the local database');
   } catch {
     status('Offline');
   } finally {
@@ -1098,6 +1135,14 @@ const actions = {
     draw();
   },
   detail: (key) => showDetail(key),
+  heroRecord: key => {
+    const e=entry(key);
+    if (!ui.player && e?.type==='character')
+      dialog(e.name,detail(campaign(),e,false,true),null,'',{cls:'drawer'});
+  },
+  windowPdf: key => {
+    if (sheetRoute && sheetRoute.characterId===key) return heroes.edit(key,'pdf');
+  },
   new: (type) =>
     editEntry(null, { type: type && type !== 'all' ? type : 'location' }, !type || type === 'all'),
   edit: (key) => editEntry(entry(key)),
@@ -1252,6 +1297,7 @@ async function onPoint(point) {
 function showDetail(key, record = false) {
   const e = ui.player ? knownIdentity(entry(key)) : entry(key);
   if (!e || (ui.player && !publicEntry(e))) return;
+  if (!ui.player && e.type==='character') return heroes.show(e.id);
   const guide = !ui.player && siteFor(e);
   if (guide && !record && ui.page === 'atlas') return siteGuide(dialog, campaign(), e);
   const related = guide ? btn('siteScene', 'MapPinned', 'Explore local maps', e.id, 'gold') : '';
@@ -1284,7 +1330,7 @@ const splitTags = (s) =>
     .split(',')
     .map((a) => a.trim())
     .filter(Boolean);
-function editEntry(old, draft = {}, chooseType = false, notice = '', fromAI = false, linkMode='') {
+function editEntry(old, draft = {}, chooseType = false, notice = '', fromAI = false, linkMode='',returnTab='') {
   const start = old || draft,
     k = start.id || id();
   dialog(
@@ -1335,6 +1381,7 @@ function editEntry(old, draft = {}, chooseType = false, notice = '', fromAI = fa
           if (type === 'location') shareLocation(c, e, e.visible);
         },
         old ? 'Entry saved' : 'Added to the codex',
+        returnTab ? ()=>{draw();heroes.show(k,returnTab);} : null,
       );
     },
     old ? 'Save changes' : linkMode ? 'Save character' : 'Create entry',
@@ -1995,6 +2042,8 @@ document.addEventListener('change', (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
+  if (sheetRoute && !modal.open && !e.target.matches('input,textarea,select') && !e.altKey &&
+      !e.ctrlKey && !e.metaKey && e.key.toLowerCase()==='d') return actions.dice();
   if (!state || modal.open) return;
   if (e.key === 'Escape') {
     if (flyout.firstChild) closePop();
@@ -2019,7 +2068,16 @@ document.addEventListener('keydown', (e) => {
 });
 window.addEventListener('resize', closePop);
 try {
-  if (tableKey) {
+  if (sheetRoute) {
+    document.body.classList.add('hero-window');
+    ui.campaign=sheetRoute.campaignId;
+    await heroes.load();
+    const refresh=()=>{ if (!document.hidden) void heroes.load(); };
+    listenToSheets(refresh);
+    setInterval(refresh,2600);
+    window.addEventListener('focus',refresh);
+    document.addEventListener('visibilitychange',refresh);
+  } else if (tableKey) {
     ui.player = true;
     shell.classList.add('player');
     page.innerHTML = empty('Map', 'Waiting for the DM', 'Your shared atlas will appear here.');
@@ -2093,6 +2151,7 @@ try {
       window.history.replaceState(null, '', location.pathname + location.search + '#builder');
       builderAPI?.showLibrary(librarySection);
     }
+    listenToSheets(sync);
     setInterval(sync, 3500);
     if (!remote) void sync();
     window.addEventListener('focus', sync);

@@ -124,7 +124,7 @@ function sessionHistory(e) {
   return '<p>'+h(stats.join(' · '))+'</p><details><summary>Private timeline · '+e.sessionLog.length+'</summary>'+
     e.sessionLog.slice().reverse().map(row=>'<p class="prose"><b>'+h(row?.kind||'Note')+'</b> · '+h(row?.text||'')+'</p>').join('')+'</details>';
 }
-export function detail(c, e, player = false) {
+export function detail(c, e, player = false, dmRecord = false) {
   const connected = c.links.filter((l) => l.from === e.id || l.to === e.id);
   const location = c.entries.find((a) => a.id === e.locationId);
   const at = c.entries.filter((a) => a.locationId === e.id);
@@ -143,7 +143,7 @@ export function detail(c, e, player = false) {
  ${player ? '' : `<div class="row wrap">${btn('edit', 'Pencil', 'Edit', e.id, 'gold')}${e.type === 'location' ? btn('place', 'MapPin', held(e) ? 'Move pin' : 'Place pin', e.id) : ''}${held(e) ? btn('locate', 'LocateFixed', 'Show on map', e.id) : ''}${person ? btn('combatFrom', 'Swords', 'Add to combat', e.id) : ''}${btn('remove', 'Trash2', '', e.id, 'danger push', 'Delete entry')}</div>`}
  ${!player && held(e) ? `<div class="row wrap">${btn('travelTo', 'Footprints', 'Travel here', e.id)}${reached(fogFor(c, e.mapId || 'main'), e) ? btn('siteVisibility', knownToParty(c, e) ? 'EyeOff' : 'Eye', knownToParty(c, e) ? 'Hide pin' : 'Reveal pin', e.id) : ''}</div>` : ''}
  ${!player && e.portrait ? `<img class="entry-img" alt="" src="${h(e.portrait)}">` : ''}
- ${!player && e.type === 'character' ? sheetSummary(e,activeActor(c.combat,e.id)) : ''}
+ ${!player && e.type === 'character' ? dmRecord ? btn('detail','BookUser','Character sheet',e.id) : sheetSummary(e,activeActor(c.combat,e.id)) : ''}
  ${!player && e.type === 'npc' ? `<div class="row">${!e.portrait ? portrait(e) : ''}<b>${h([e.species, e.role].filter(Boolean).join(' · ') || 'NPC')}</b></div>` + statBlock(e, c.combat) : ''}
  ${!player ? `<div class="tags">${tagList([e.status, e.date, ...e.tags].filter(Boolean))}</div>` : ''}
  <p class="prose">${h(e.summary || (!player ? 'Add a description to this entry.' : ''))}</p>

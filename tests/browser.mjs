@@ -274,6 +274,7 @@ try {
   assert.equal(pc.ac, 15);
   assert.equal(pc.passive, 14);
   await act('detail', pc.id);
+  await q('[data-hero=tab][data-value=extras]').click();
   await act('pdf', pc.id);
   await field('file').setInputFiles(await sheet(34));
   await q('dialog button[type=submit]').click();

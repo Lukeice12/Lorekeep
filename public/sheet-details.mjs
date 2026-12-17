@@ -12,6 +12,7 @@ const skills = {
 };
 const checks = { saves, skills };
 const ranks = new Map([[0, 'None'], [0.5, 'Half'], [1, 'Proficient'], [2, 'Expertise']]);
+export { checks, ranks, modifier };
 const levels = Array.from({ length: 9 }, (_, i) => String(i + 1));
 const coins = { cp: 'Copper', sp: 'Silver', ep: 'Electrum', gp: 'Gold', pp: 'Platinum' };
 const identity = {

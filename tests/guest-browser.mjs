@@ -148,7 +148,7 @@ try {
   await f(guest, 'beyond').fill('https://ddb.ac/characters/123/abc?share=5');
   await f(guest, 'face').nth(3).check();
   await submit(guest);
-  await guest.locator('.hero-name').waitFor();
+  await guest.locator('.hero-sheet .hs-name').waitFor();
   assert.equal(db().entries.at(-1).player, 'Alice');
   assert.equal(db().entries.at(-1).beyond, 'https://www.dndbeyond.com/characters/123');
   assert.equal(db().entries.at(-1).maxHp, 27);

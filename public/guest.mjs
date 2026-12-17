@@ -1,15 +1,16 @@
 import { $, h, btn, icon, input, field, opt, select, types, findEntries, empty } from './shared.mjs';
 import { request } from './store.mjs';
-import { abilityRolls, attackRolls, openDice, sheetThrow, closeDice } from './dice-tray.mjs';
+import { openDice, sheetThrow, closeDice } from './dice-tray.mjs';
+import { mountHero, sheetLocation, listenToSheets, sheetsChanged } from './hero-runtime.mjs';
 import { clipboard } from './hosting.mjs';
-import { beyondLink, beyondURL, scoreFields, scoreSummary, readSheet, abilities, quickFields,
+import { beyondLink, beyondURL, scoreFields, readSheet, abilities, quickFields,
   quickSummary, playbookFrom, bindPDFReview } from './characters.mjs';
 import { applyChanges } from './changes.mjs';
 import { legacyCards } from './legacy-cards.mjs';
 import { partyPage, partyDialog, paintMarks, mapDialog, readyCard, objectives } from './guest-party.mjs';
-import { speciesInput, raceField, bindSpecies, raceReference } from './species.mjs';
+import { speciesInput, raceField, bindSpecies } from './species.mjs';
 import { attackFields, attacksFrom, bindAttackFields } from './attack-fields.mjs';
-import { detailFields, detailsSummary, detailsFrom } from './sheet-details.mjs';
+import { detailFields, detailsFrom } from './sheet-details.mjs';
 import { beyondFields, beyondStatus, bindBeyond, linkFrom, vitalsFields, vitalsFrom } from './beyond-ui.mjs';
 import { portrait, faceChoices } from './interiors/people.mjs';
 import { atlas, bindAtlas, camera } from './atlas.mjs';
@@ -24,6 +25,8 @@ const root = $('#shell'),
   modal = $('#modal');
 const params = new URLSearchParams(location.hash.slice(1));
 const preview = params.has('preview') && params.has('campaign');
+const sheetRoute=sheetLocation(location.hash,true);
+let myHero;
 const spectating = () => me?.role === 'spectator';
 let follow = 'dm', seenCamera, tokenFocus, queuedRefresh = false;
 const write = (...args) => {
@@ -171,7 +174,7 @@ async function refresh() {
   const n = ++sequence;
   checking = true;
   try {
-    const r = await fetch(preview?'/api/room':'/api/table', {
+    const r = await fetch(preview?'/api/room':sheetRoute?'/api/sheet/mine':'/api/table', {
       signal: AbortSignal.timeout(10000),
       ...(preview ? {method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({action:'preview',id:params.get('preview'),campaignId:params.get('campaign')})}
@@ -213,16 +216,27 @@ async function refresh() {
     // details, scroll positions and loaded handout images during camera pans.
     const changed = (...fields) => fields.some(key=>previous?.[key]!==incoming[key] &&
       JSON.stringify(previous?.[key])!==JSON.stringify(incoming[key]));
-    if (first) tab = incoming.sheet || spectating() ? 'table' : 'sheet';
+    if (first) tab = !sheetRoute && (incoming.sheet || spectating()) ? 'table' : 'sheet';
     if (data && data.sheet?.id !== incoming.sheet?.id) {
       closeDice(true);
+      myHero=null;
+      document.querySelector('.rest-review')?.close();
+      if (tab==='sheet') $('.guest-body')?.replaceChildren();
       if (modal.open) close();
     }
     if (!first && incoming.ready && incoming.ready.id!==data.ready?.id) tell(incoming.ready.prompt+' · Open Party to respond');
-    if (!first && incoming.handouts[0]?.id && incoming.handouts[0].id!==data.handouts[0]?.id)
+    if (!first && incoming.handouts?.[0]?.id && incoming.handouts[0].id!==data.handouts?.[0]?.id)
       tell('New handout · '+incoming.handouts[0].title);
     const bring = !first && incoming.camera?.bring && incoming.camera.id!==data.camera?.id;
     data = incoming;
+    if (sheetRoute) {
+      if (first) {
+        document.body.classList.add('hero-window');
+        root.innerHTML='<div class="guest-body"></div>';
+      }
+      showSheet();
+      return;
+    }
     if (modal.open && modal.dataset.entry && changed('entries')) {
       const current = e => e.id === modal.dataset.entry;
       if (JSON.stringify(previous.entries.find(current)) !== JSON.stringify(data.entries.find(current)))
@@ -264,6 +278,7 @@ function layout() {
   showTab(tab);
 }
 function showTab(next) {
+  if (sheetRoute) return showSheet();
   tab = next;
   if (tab !== 'table') showAtmosphere(null);
   pageAPI?.cleanup?.();
@@ -530,22 +545,44 @@ function showTable(update) {
   syncCamera(changed || !update);
 }
 function showSheet() {
-  const s = data.sheet;
-  $('.guest-body').innerHTML = `<article class="wide narrow guest-sheet">
+  const s=data.sheet, surface=$('.guest-body');
+  if (sheetRoute && s?.id!==sheetRoute.characterId) {
+    document.title='Character unavailable · Lorekeep';
+    document.querySelector('.rest-review')?.close();
+    surface.innerHTML=empty('BookUser','Character unavailable','Your assignment has changed. Close this window and return to the table.');
+    return;
+  }
+  if (s) {
+    if (myHero?.current()) {myHero.paint();return;}
+    myHero=mountHero(surface,{
+      player:true,popped:!!sheetRoute,preview,request:write,missing:showSheet,
+      read:()=>{
+        const sheet=data.sheet;
+        const actor=data.combat?.own ? {...data.resources,...data.combat.own} : null;
+        const extra='<div class="hero-extras"><div class="row">'+beyondLink(sheet)+
+          (preview?'':btn('edit','FileUp','Refresh from PDF','pdf'))+'</div>'+
+          (sheet.beyondSync?.issue && !preview?beyondStatus(sheet):'')+
+          quickSummary(sheet)+legacyCards(data.legacy)+live()+'</div>';
+        return {sheet,actor,extra};
+      },
+      dice:()=>actions('dice'),
+      edit:mode=>sheetEditor(false,mode==='beyond'?data.sheet?.beyond?'refresh':'import':''),
+      refresh: async()=>{
+        if (checking) {
+          ++sequence;
+          while (checking && !terminal) await new Promise(resolve=>setTimeout(resolve,20));
+        }
+        await refresh();
+      },
+    });
+    return;
+  }
+  surface.innerHTML=`<article class="wide narrow guest-sheet">
  <div class="player-overline"><small class="caps">${h(data.campaign)}</small><h1>My character</h1></div>
- ${
-   s
-     ? `<section class="panel stack hero-card"><div class="row spread wrap">${hero()}${preview?'':btn('edit', 'Pencil', 'Edit sheet')}</div>${stats()}${preview?'':beyondStatus(s)}${preview ? scoreSummary(s) : abilityRolls(s,abilities)+attackRolls(s)}${detailsSummary(s,{preview})}${raceReference(s.species)}
- <div class="row wrap">${beyondLink(s)}${preview?'':btn('edit', 'FileUp', 'Refresh from PDF', 'pdf')}</div>
- ${s.knownLanguages || s.originStory ? `<small>${h([s.originStory,s.knownLanguages].filter(Boolean).join(' · '))}</small>`:''}
- ${quickSummary(s)}
- <small>Sheet edits are shared with your DM. Only D&amp;D Beyond can update the original sheet.</small></section>
- ${legacyCards(data.legacy)}${live()}<div class="row wrap">${btn('tab', 'Map', 'Go to table', 'table', 'gold')}${btn('tab', 'MessageCircle', 'Discord rolls', 'discord')}${discord()}</div>`
-     : `<section class="sheet-welcome"><div class="sheet-art"></div><div class="stack"><h2>Bring your adventurer</h2><p>Link your D&amp;D Beyond sheet and import its stats, or fill in the details yourself.</p>
+ <section class="sheet-welcome"><div class="sheet-art"></div><div class="stack"><h2>Bring your adventurer</h2><p>Link your D&amp;D Beyond sheet and import its stats, or fill in the details yourself.</p>
  <div class="row wrap">${preview?'':btn('beyond','Link','Import character','','gold')+btn('edit', 'BookUser', 'Add character')+btn('edit', 'FileUp', 'Import Beyond PDF', 'pdf')}</div>
  <small>Your PDF stays on this device. The reviewed stats are saved to your party with your DM.</small></div></section>
- <div class="party-next"><h3>Already in the party?</h3><p>Your host can assign your existing character under Play together. You’ll see the sheet here automatically.</p></div>`
- }
+ <div class="party-next"><h3>Already in the party?</h3><p>Your host can assign your existing character under Play together. You’ll see the sheet here automatically.</p></div>
  </article>`;
 }
 function sheetEditor(showFile,linkMode='') {
@@ -642,6 +679,7 @@ function sheetEditor(showFile,linkMode='') {
       ++sequence;
       etag = null;
       data = next;
+      sheetsChanged();
       close();
       showTab('sheet');
       tell('Sheet saved to the party');
@@ -875,6 +913,11 @@ async function boot() {
     if (!document.hidden) checkSession();
   });
   if (me?.role === 'dm') return import('./app.mjs');
+  if (sheetRoute && me?.role!=='player') return welcome('', 'This character is unavailable.');
+  if (!preview && !spectating()) listenToSheets(()=>{
+    if (checking) queuedRefresh=true;
+    else void refresh().catch(()=>connection(false));
+  });
   npcTags = playerNpcTags(me, preview);
   if (npcTags) window.addEventListener('storage', event => {
     if (terminal || (event.key !== null && event.key !== npcTags.key)) return;

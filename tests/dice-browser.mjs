@@ -105,7 +105,7 @@ try {
   assert.equal(pc.attacks[0].hit,7);
   await click(dm,'[data-do=detail][data-id="'+pc.id+'"]');
   await exercise(dm,'dm');
-  await click(dm,'#modal [data-do=close]');
+  await click(dm,'#modal [data-hero=close]');
   await click(dm,'header [data-do=dice]');
   await dm.waitForFunction(()=>document.querySelector('#dice-tray canvas')?.width>300);
   await dm.waitForTimeout(300);

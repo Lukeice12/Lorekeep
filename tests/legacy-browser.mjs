@@ -85,6 +85,7 @@ try {
   const {token}=await room({action:'invite',name:'Ada',role:'player',characterId:'Ada'});
   await guest.goto(table+'/#join='+token);await guest.locator('#accept').click();
   await guest.locator('[data-do=tab][data-id=sheet]').first().click();
+  await guest.locator('[data-hero=tab][data-value=extras]').click();
   await guest.locator('[data-character-legacy]').waitFor();
   const read=async()=>await (await guest.request.get(table+'/api/table')).json();
   assert.doesNotMatch(JSON.stringify((await read()).legacy),/PRIVATE|Sealed letter/);

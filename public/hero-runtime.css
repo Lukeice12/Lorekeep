@@ -1,0 +1,38 @@
+/* One scroll surface for the inline, player and standalone versions. */
+dialog#modal.character-panel {
+  width:min(1550px,98vw); height:min(1100px,96dvh);
+  max-width:none; max-height:none; margin:auto;
+  padding:0; border-radius:12px; border:1px solid #6f4939;
+  background:#251b20; overflow:hidden;
+}
+dialog.character-panel::backdrop { background:#050806b8; backdrop-filter:blur(4px); }
+.hero-stage { position:absolute; inset:0; overflow:auto; overscroll-behavior:contain; background:#271b1e; color-scheme:light; }
+.hero-stage[aria-busy=true] { cursor:progress; }
+.hero-status {
+  position:absolute; z-index:12; left:50%; bottom:22px; transform:translateX(-50%);
+  padding:10px 17px; max-width:90%; border:1px solid #b08a5d; border-radius:8px;
+  background:#251d20; color:#ffe4ad; box-shadow:0 6px 26px #18060744;
+  font:500 14px/1.4 var(--sans, sans-serif); text-align:center; pointer-events:none;
+}
+.hero-status:empty { display:none; }
+.hero-status.bad { color:#fff1e0; border-color:#dd8774; background:#722921; }
+body.hero-window #shell,body.hero-window #shell > main,body.hero-window #shell #page,
+body.hero-window[data-guest] #shell .guest-body {
+  display:block; position:absolute; inset:0; width:100%; height:100%; padding:0; margin:0; overflow:hidden;
+}
+body.hero-window #shell > aside,body.hero-window #shell > main > header,
+body.hero-window .guest-head,body.hero-window .guest-nav { display:none!important; }
+.hero-window .sheet-missing { padding:50px 20px; text-align:center; }
+.hs-extras .hero-extras { display:grid; gap:14px; }
+.hs-extras .hero-extras .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.hs-extras .hero-extras :is(button,.sheet-link) { border:1px solid #a48f78; border-radius:5px; background:#fffaf0; color:#652326; font-size:12px; padding:7px 10px; }
+.hs-extras .hero-extras :is(button,.sheet-link):hover { background:#f6e8d8; }
+.hs-extras .hero-extras :is(small,p,summary,h3,b) { color:inherit; }
+.hs-extras .hero-extras details { border-color:#cdb6a1; }
+.hs-extras .hero-extras summary { cursor:pointer; }
+@media(max-width:760px) {
+  dialog#modal.character-panel { width:100vw; height:100dvh; border:none; border-radius:0; }
+}
+@media(max-height:500px){
+  dialog#modal.character-panel { height:100dvh; border-radius:0; }
+}

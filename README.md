@@ -218,9 +218,18 @@ The **eye** in a private character's inspector lets you share their name, built-
 
 Preview **Player view** before using **Present**. A separate window receives only the chosen floor and updates to it. You can work on another floor privately while presenting. Stop presenting before switching the shared floor. Use a separate display for players and keep control of the DM computer.
 
+## Play from your character sheet
+
+DMs open **Characters** and select a character. Players open **Character** after joining. Use **Pop out** in the top bar to keep your sheet beside the map. Resize the window, maximize it or drag it to another monitor. Allow pop-ups for Lorekeep if your browser asks. The original window stays usable. Each player can open only their own sheet.
+
+- Type a number between **Heal** and **Damage**, then choose the effect. A blank amount counts as one. Damage uses temporary HP first. To correct a value, type directly in **Current** or **Temp** and press Enter or click away. Set maximum HP in **Edit sheet**. During shared combat, HP changes go to the live combatant.
+- Open **Actions** or **Spells**. Click an empty spell slot to spend one, or a filled slot to restore one. Set the maximum slots for each level in **Edit sheet → Spellcasting & spellbook**. Track limited-use features and inspiration directly on the sheet too.
+- **Short rest** accepts the healing you rolled and leaves spell slots alone. **Long rest** restores HP and spell slots, clears temporary HP and death saves, and reduces exhaustion by one. Both end concentration for this character. Adjust Hit Dice and class-specific resources separately.
+- Use **Extras** for PDF refresh and the DM's notes and relationships. A shared table never grants players access to DM notes.
+
 ## Use D&D Beyond
 
-**DMs** can choose **Import character** near the top of the sidebar. **Players** can open **Character → Import character** after joining. For an existing hero, open the sheet and choose **Link D&D Beyond**. Paste the public character URL or enter an ID and select **Load sheet**. Review the values and save. Older bookmark links stay inactive until you load and save them.
+**DMs** can choose **Import character** near the top of the sidebar. **Players** can open **Character → Import character** after joining. For an existing hero, open the sheet and choose **Link Beyond**. Paste the public character URL or enter an ID and select **Load sheet**. Review the values and save. Older bookmark links stay inactive until you load and save them.
 
 The host reads the public character using its numeric ID. No Beyond password, session cookie, share code or extra account is needed. The [character service is unofficial](https://www.dndbeyond.com/forums/d-d-beyond-general/general-discussion/192944-api-questions) and may change or refuse access. If you prefer to keep the sheet private, use a PDF or a manual character. The last saved sheet stays usable when Beyond is offline.
 

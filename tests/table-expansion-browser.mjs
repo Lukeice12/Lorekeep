@@ -112,7 +112,8 @@ try {
   await el(a,'followToken').click();
   await a.getByText('Free camera',{exact:true}).waitFor();
   console.log('PASS reviewed ability threshold and personal camera follows actual token coordinates');
-  await tab(a,'sheet');await a.locator('[data-do=edit][data-id=pdf]').click();
+  await tab(a,'sheet');await a.locator('[data-hero=tab][data-value=extras]').click();
+  await a.locator('[data-do=edit][data-id=pdf]').click();
   await field(a,'file').setInputFiles(await pdf());await a.locator('[data-pdf-review]').waitFor();
   await a.locator('[data-pdf-review] label').filter({hasText:'Name'}).locator('input').uncheck();
   await a.locator('[data-pdf-review] label').filter({hasText:'Max HP'}).locator('input').uncheck();
