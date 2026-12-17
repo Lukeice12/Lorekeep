@@ -1,13 +1,15 @@
+import {catalogBrowser} from './catalog-browser.mjs';
 import {h,icon} from '../shared.mjs';
 import {signed} from '../dice-model.mjs';
 import {slotPools} from '../rest-rules.mjs';
-import {attribution,changes} from './attribution.mjs';
+import {attribution,earlier,changes} from './attribution.mjs';
 import {block,button,row,grid,group,badge,select,numeric,optional,field,toggle,descriptorsView,hint,segment,warn,chips,statLine} from './controls.mjs';
 import {stats,letters,label,core,backgrounds,species,standardArray,pointCost,xpLevel} from './catalog.mjs';
 import {pick} from './choices.mjs';
 import {pointsUsed} from './mechanics.mjs';
 import {tipFor} from './guide.mjs';
 import {projectBuild} from './project.mjs';
+import {ancestryRules,ancestryFor,availableSizes} from './ancestries.mjs';
 
 export function settingsView({b,r,sheet}) {
   const s=b.settings;
@@ -20,7 +22,7 @@ export function settingsView({b,r,sheet}) {
       choice('display','Ability score display',[['modifier','Modifiers on top'],['score','Scores on top']]))+
     (s.advancement==='xp'?row(numeric('xp','Experience points',b.xp,0,999999999)+badge('Eligible for level '+xpLevel(b.xp),'ready')+
       (xpLevel(b.xp)>r.level&&b.classes.length===1?button('applyXP','Apply level','','cb-link','ArrowUp'):'')).replace('cb-row ','cb-row cb-xp '):'')+
-    hint('Uses the 2024 core class progressions in SRD 5.2.1. You can change rest recovery separately.'),badge('2024 rules','ready'))+
+    hint('Core classes follow the 2024 rules. The revised Artificer and Critical Role’s Blood Hunter use their own level tables. Choose long-rest recovery separately.'),badge('2024 rules','ready'))+
     block('Sources and choices',
       check('homebrew','Homebrew and other sources','Enter custom options and keep material imported with a linked character.')+
       check('optional','Optional choices','Show suggestions for unfilled choices and starting equipment.')+
@@ -28,6 +30,7 @@ export function settingsView({b,r,sheet}) {
       check('featRules','Feat prerequisites','Check level, ability and class requirements.'))+
     block('At the table',
       check('dice','Dice rolling','Offer in-app rolls for abilities and hit points. Manual entry remains available.')+
+      check('showUnarmed','Show Unarmed Strike','Include your unarmed attack in the Actions list.')+
       check('scaling','Show level-scaled spells','Show higher-level casting options when spending slots.')+
       check('showUnprepared','Show unprepared spells','Include inactive entries when browsing the sheet’s spellbook.')+
       choice('weight','Encumbrance',[['standard','Use carrying capacity'],['variant','Variant encumbrance'],['off','Ignore carried weight']])+
@@ -35,14 +38,28 @@ export function settingsView({b,r,sheet}) {
     block('Access and sync',
       hint('The assigned player and campaign DMs can manage this character. Your private sheet is never published as a public link.')+
       (sheet?.beyondSync?hint('Your Beyond link stays connected. Changes made here are local to Lorekeep and are shared with your DMs.'):''),'','cb-access')+
-    group('license','Rules and attribution','System Reference Document 5.2.1',hint(attribution)+hint(changes));
+    group('license','Rules and attribution','SRD 5.2.1 and 5.1',hint(attribution)+hint(earlier)+hint(changes));
 }
 
-const alignments=['Lawful Good','Neutral Good','Chaotic Good','Lawful Neutral','Neutral','Chaotic Neutral','Lawful Evil','Neutral Evil','Chaotic Evil','Unaligned'];
-const lifestyles=['Wretched','Squalid','Poor','Modest','Comfortable','Wealthy','Aristocratic'];
+import {alignments,storyLimit} from '../sheet-profile.mjs';
+import {lifestyles as expenses} from '../coin-model.mjs';
+const lifestyles=Object.keys(expenses);
+function browseOrigin(ctx,type,rows,selected) {
+  const isSpecies=type==='species',id=isSpecies?'species':'backgrounds';
+  const placeholder=isSpecies?'Search species, traits, vision or spells':'Search backgrounds, skills or feats';
+  return group('browse-'+type,'Browse '+rows.length+' '+id,'Search and compare',
+    catalogBrowser(ctx,id,placeholder,()=>rows.map(name=>{
+      const rule=isSpecies?ancestryRules[name]:backgrounds[name];
+      const source=rule?.source||(!isSpecies&&rule.older?'Legacy / custom':'Player’s Handbook (2024)');
+      const sub=isSpecies?[...(rule?.traits||species[name]||[]),...(rule?.spells||[]).map(([s])=>s)]:
+        [...rule.stats.map(i=>letters[i]),...rule.skills.map(label),rule.tool,rule.feat||rule.featChoices?.join(' / ')||'Origin feat',
+          rule.school,rule.featureChoices?.join(' / ')||rule.feature];
+      return {value:type+':'+name,name,source,text:sub.filter(Boolean).join(' · '),selected:selected===name};
+    })));
+}
 export function backgroundView(ctx) {
   const {b}=ctx,bg=backgrounds[b.background];
-  const story=(key,title,area=0)=>field('story.'+key,title,b.story[key]||'',{area,max:area?4000:250});
+  const story=(key,title,area=0)=>field('story.'+key,title,b.story[key]||'',{area,max:storyLimit(key)});
   const personal=group('identity','Character details','Alignment · Faith · Lifestyle',grid(
     select('story.alignment','Alignment',optional(alignments,b.story.alignment,'Choose…',true),b.story.alignment)+
     select('lifestyle','Lifestyle',optional(lifestyles,b.lifestyle,'Choose…',true),b.lifestyle)+story('faith','Faith')))+
@@ -51,14 +68,20 @@ export function backgroundView(ctx) {
     group('personal','Personal characteristics','Personality · Ideals · Bonds · Flaws',
       ['traits','ideals','bonds','flaws'].map(k=>story(k,k==='traits'?'Personality traits':label(k),3)).join(''))+
     group('notes','Notes','Organizations · Allies · Enemies · Backstory · Other',
-      field('organizations','Organizations',b.organizations,{area:2})+story('allies','Allies',2)+field('enemies','Enemies',b.enemies,{area:2})+
-      story('backstory','Backstory',5)+story('notes','Other notes',3));
-  const options=optional(Object.keys(backgrounds),b.background,'Choose a background…',b.settings.homebrew);
-  return block('Choose a background',select('background','Background',options,b.background)+
-    (bg?chips([...bg.skills.map(label),bg.tool,bg.feat+(bg.school?' · '+bg.school:'')]):'')+
+      field('organizations','Organizations',b.organizations,{area:2,max:storyLimit('organizations')})+story('allies','Allies',2)+field('enemies','Enemies',b.enemies,{area:2,max:storyLimit('enemies')})+
+      story('backstory','Backstory',5)+story('notes','Other notes',3))+
+    group('holdings','Other possessions','Kept with your inventory',story('personalPossessions','Personal possessions',3)+
+      story('otherHoldings','Other holdings',3));
+  const benefit=bg?.featureChoices&&pick(b,'background.local')||bg?.feature;
+  const groups=Object.keys(backgrounds).sort((a,v)=>Number(!!backgrounds[a].older)-Number(!!backgrounds[v].older)||a.localeCompare(v));
+  const options=optional(groups,b.background,'Choose a background…',b.settings.homebrew);
+  return block('Choose a background',select('background','Background',options,b.background)+browseOrigin(ctx,'background',groups,b.background)+
+    (bg?chips([...bg.skills.map(label),bg.tool,...(bg.tools||[]),(bg.feat||(bg.featChoices?'Choose a background feat':'Choose an origin feat'))+(bg.school?' · '+bg.school:''),benefit].filter(Boolean)):'')+
+    (bg?.older?hint([bg.source,benefit&&tipFor(benefit),bg.feat?'Assign your three ability increases freely.':'Choose an origin feat and freely assign the 2024 background ability increases.'].filter(Boolean).join(' · ')):bg?.source?hint(bg.source):'')+
+    (bg?.spells?.length?group('origin-magic','Expanded spell list','Added to eligible class choices',chips(bg.spells)):'')+
     (b.background?hint('If a class already trained you in a background skill, choose a replacement below.')+descriptorsView(ctx,'Background','Skills')+
-      group('origin-feat',bg?.feat||'Origin feat',bg?.school||'Granted feat',
-        hint(tipFor(bg?.feat||pick(b,'background.feat')))+descriptorsView(ctx,'Background','Feat'),bg?.feat==='Magic Initiate'||!bg)+
+      group('origin-feat',bg?.feat||(bg?.featChoices?'Background feat':'Origin feat'),bg?.school||'Granted feat',
+        hint(tipFor(bg?.feat||pick(b,'background.feat')))+descriptorsView(ctx,'Background','Feat'),!bg?.feat||!!bg.older||!!bg.source||['Crafter','Musician','Skilled','Magic Initiate'].includes(bg.feat))+
       group('origin-boosts','Ability scores',b.origin.map((v,i)=>v?'+'+v+' '+letters[i]:'').filter(Boolean).join(' · ')||'Assign three points',
         hint('Increase one ability by 2 and a different ability by 1, or increase three abilities by 1 each.')+
         grid((bg?.stats||[0,1,2,3,4,5]).map(i=>select('origin.'+i,stats[i],[[0,'—'],[1,'+1'],[2,'+2']],b.origin[i])).join(''),'cb-three'),true):''))+
@@ -77,15 +100,19 @@ const summaries={
 };
 export function speciesView(ctx) {
   const {b,r}=ctx;
-  const list=Object.keys(species);
-  const sizes=['Human','Tiefling'].includes(b.species)||!list.includes(b.species)?['Small','Medium','Large']:['Gnome','Halfling'].includes(b.species)?['Small']:['Medium'];
+  const rule=ancestryFor(b),list=Object.keys(species).sort((a,v)=>a.localeCompare(v));
+  const sizes=list.includes(b.species)?availableSizes(b.species):['Small','Medium','Large'];
   const traits=Object.hasOwn(species,b.species)?species[b.species]:[];
+  const level=n=>rule?.at?.[n]||(['Draconic Flight','Large Form'].includes(n)?5:1);
+  const summary=rule?[rule.source,...(rule.skills||[]).map(label),...(rule.spells||[]).map(([n,l])=>n+(l>1?' (level '+l+')':''))].join(' · '):summaries[b.species];
   return block('Choose a species',grid(select('species','Species',optional(list,b.species,'Choose a species…',b.settings.homebrew),b.species)+
-    select('size','Size',optional(sizes,b.size,'Choose…'),b.size))+
-    (b.species?hint(summaries[b.species]||'Add custom traits and set your walking speed here. More custom actions can be added from the sheet.')+
-    chips(traits.map(n=>(['Draconic Flight','Large Form'].includes(n)&&r.level<5)?n+' · Level 5':n))+
+    select('size','Size',optional(sizes,b.size,'Choose…'),b.size))+browseOrigin(ctx,'species',list,b.species)+
+    (b.species?hint(summary||'Add custom traits and set your walking speed here. More custom actions can be added from the sheet.')+
+    chips(traits.map(n=>level(n)>r.level?n+' · Level '+level(n):n))+
     descriptorsView(ctx,'Species',b.species)+descriptorsView(ctx,'Species','Homebrew')+
-    row(badge('Walking speed '+r.speed+' ft.')+chips([...r.senses,...r.defenses]))+
+    row(badge('Walk '+r.speedText)+chips([...r.senses,...r.defenses]))+
+    (traits.some(n=>tipFor(n,b.species))?group('traits-'+b.species,'Species traits',traits.length+' traits',
+      traits.filter(n=>tipFor(n,b.species)).map(n=>`<div><b>${h(n)}</b>${hint(tipFor(n,b.species))}</div>`).join('')):'')+
     (list.includes(b.species)?'':numeric('speedBonus','Adjustment to 30 ft. base speed',b.speedBonus)):''),
     b.species?badge('Level '+(r.level||1)):'')+
     block('Languages',hint('Common is included. Class and feature languages appear automatically.')+

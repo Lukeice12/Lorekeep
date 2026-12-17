@@ -117,7 +117,10 @@ test('equipped armor, shield, finesse, magic, ranged and thrown weapons use diff
   assert.equal(s.attacks[0].meta.ref,s.details.inventory[3].meta.ref);
   assert.equal(s.details.inventory.length, 8);
   assert.deepEqual(fields(s.details.inventory[6]), { name: 'Stowed sword', quantity: 1, equipped: false, notes:'Martial' });
-  assert.equal(s.details.inventory[7].notes, '2/5 charges');
+  const wand=s.details.inventory[7];
+  assert.equal(wand.meta.chargeMax,5);
+  assert.equal(wand.meta.chargesUsed,3);
+  assert.ok(!wand.notes,'Changing a charge should never leave a stale charge count in the notes');
   hero.inventory[2].equipped = true;
   assert.equal(map(hero).ac, 21);
   hero.inventory[0].definition.grantedModifiers = [bonus('armor-class', 2)];
@@ -202,12 +205,12 @@ test('explicit overrides, zeroes, missing inputs and unsupported formulas do not
     { attacks: [], details: { inventory: [], spellbook: [], features: [] } });
 });
 
-test('private data, credentials, full descriptions and permission fields never enter the projection', () => {
+test('personal sheet fields are allowlisted without account data, raw rule descriptions or permissions', () => {
   const secret = 'PRIVATE';
   const s = map({
     name: 'Ari', username: secret, avatarUrl: secret, readonlyUrl: secret, campaign: { dmUsername: secret },
-    userId: 42, notes: { backstory: secret }, traits: { flaws: secret }, knownLanguages: secret, originStory: secret,
-    player: secret, details: { coins: { gp: 10 } }, secret, face: 14, hair: secret, age: secret, faith: secret,
+    userId: 42, notes: { backstory: 'A new story', dmNotes: secret }, traits: { flaws: 'Late', secret }, knownLanguages: secret, originStory: secret,
+    player: secret, details: { coins: { gp: 10 } }, secret, face: 14, hair: 'Black', age: 20, faith: 'Moon',
     modifiers: { forged: [proficient(secret)] },
     background: { definition: { name: 'Acolyte', description: secret } },
     spells: { race: [{ definition: { name: 'Ward', level: 1, description: secret, snippet: secret } }] },
@@ -218,7 +221,7 @@ test('private data, credentials, full descriptions and permission fields never e
   const plain=structuredClone(s);
   for (const list of ['spellbook','inventory','features']) plain.details[list]=plain.details[list].map(fields);
   assert.deepEqual(plain, { name: 'Ari', attacks: [], details: {
-    background: 'Acolyte', spellbook: [{ name: 'Ward', level: 1 }], features: [{ name: 'Jump' }],
+    background: 'Acolyte', backstory:'A new story',flaws:'Late',hair:'Black',age:'20',faith:'Moon',spellbook: [{ name: 'Ward', level: 1 }], features: [{ name: 'Jump' }],
     inventory: [{ name: 'Arrow', quantity: 1, equipped: true }],
   } });
   assert.doesNotMatch(JSON.stringify(s), /PRIVATE|https|<img/);

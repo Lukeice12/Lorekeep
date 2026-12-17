@@ -1,7 +1,8 @@
 import {input, h, check, btn, icon} from './shared.mjs';
 import {attackFields, attacksFrom, bindAttackFields} from './attack-fields.mjs';
 import {detailFields, detailsFrom, detailError} from './sheet-details.mjs';
-import {attackError} from './sheet-attacks.mjs';
+import {attackError,attackLimit} from './sheet-attacks.mjs';
+import {story,storyLimit,rowLimits} from './sheet-profile.mjs';
 import {beyondId,beyondURL,mergeBeyond,syncDraft,readVitals,issues,vitals,numeric} from './beyond-sync.mjs';
 
 export function beyondFields(e) {
@@ -18,7 +19,8 @@ export function beyondFields(e) {
       ${check('autoBeyond','Sync from Beyond every 2 minutes',!active?.paused)}
       <small>Changes you make here stay in Lorekeep and take priority. ${active ? 'Clear the link to disconnect.' : ''}</small>
     </div>
-    <small data-link-note role="status">${active?.issue ? h(issues[active.issue]) : active ? 'Use Sync now to review the latest values.' : 'Paste a public link to load stats, attacks and equipment. Save to start syncing.'}</small>
+    <small data-link-note role="status">${active?.issue ? h(issues[active.issue]) : active ? 'Use Sync now to review the latest values.' : 'Paste a public link to load stats, equipment, spells and personal notes for the assigned player and DMs. Save to start syncing.'}</small>
+    <div class="beyond-review" hidden></div>
     <button type="button" data-reset-beyond hidden>Use Beyond values for edited fields</button>
   </section>`;
 }
@@ -74,6 +76,67 @@ function populate(form, sheet) {
   put('linkState',JSON.stringify(sheet.beyondSync));
   form.elements.autoBeyond.checked=!sheet.beyondSync.paused;
 }
+// An existing sheet can have a local backstory as well as edited HP and
+// attacks. Resolve each story field without replacing the other local edits.
+function reviewNotes(form,box,sheet) {
+  const d=sheet.details||{},fields=Object.keys(story).filter(k=>d[k]);
+  const limits=Object.keys(rowLimits).filter(k=>d[k]?.length>=rowLimits[k]);
+  if (sheet.attacks?.length>=attackLimit) limits.push('attacks');
+  const full=[...limits,...fields.filter(k=>d[k].length>=storyLimit(k)).map(k=>story[k])];
+  const warning=full.length?`<small class="beyond-limit">At the sheet limit for ${h(full.join(', '))}. Check the last entries against Beyond.</small>`:'';
+  box.hidden=false;
+  if (!fields.length) {
+    box.innerHTML=warning+'<small>Beyond supplied no personal notes or traits. You can enter them under Story.</small>';
+    return;
+  }
+  box.innerHTML=warning+`<details><summary></summary>
+    <small>Select a section to review it under Story. Only this player and the DMs can read these fields.</small>
+    ${fields.map(k=>`<div class="beyond-story" data-story="${k}">
+      <button type="button" data-show-note="${k}">${h(story[k])} ${icon('ArrowUpRight',13)}</button>
+      <small data-note-label></small>
+      <details hidden><summary>Compare</summary>
+        <small>On this sheet</small><p data-local></p>
+        <small>D&amp;D Beyond</small><p data-remote></p>
+        <button type="button" data-copy-note="${k}">Use this note from Beyond</button>
+      </details></div>`).join('')}</details>`;
+  const heading=box.querySelector('summary');
+  const field=k=>form.elements.namedItem('detail.'+k);
+  const count=()=>{
+    const changed=fields.filter(k=>field(k).value!==d[k]).length;
+    heading.textContent='Review notes & traits · '+fields.length+' from Beyond'+(changed?' · '+changed+' kept local':'');
+  };
+  for (const k of fields) {
+    const row=box.querySelector('[data-story="'+k+'"]'),input=field(k);
+    const preview=row.querySelector('details'),copy=row.querySelector('[data-copy-note]');
+    let undo;
+    const refresh=()=>{
+      if (!row.isConnected||!input.isConnected) return;
+      const local=input.value!==d[k];
+      row.querySelector('[data-note-label]').textContent=local?'Kept local':'From Beyond';
+      preview.hidden=!local&&undo==null;
+      if (preview.open) {
+        row.querySelector('[data-local]').textContent=input.value||'Empty';
+        row.querySelector('[data-remote]').textContent=d[k];
+      }
+      copy.textContent=local?'Use this note from Beyond':'Undo replacement';
+      count();
+    };
+    preview.ontoggle=refresh;
+    row.querySelector('[data-show-note]').onclick=()=>{
+      input.closest('details').open=true;
+      input.focus({preventScroll:true});
+      input.scrollIntoView({block:'center'});
+    };
+    copy.onclick=()=>{
+      const previous=input.value;
+      if (previous!==d[k]) {undo=previous;input.value=d[k];}
+      else if (undo!=null) {input.value=undo;undo=undefined;}
+      refresh();
+    };
+    input.addEventListener('input',()=>{undo=undefined;refresh();});
+    refresh();
+  }
+}
 export function bindBeyond(form,request,mode='') {
   form?.querySelector('.sheet-jumps')?.remove();
   const section=form?.querySelector('.beyond-connect');
@@ -105,6 +168,8 @@ export function bindBeyond(form,request,mode='') {
   const note=section.querySelector('[data-link-note]'), load=section.querySelector('[data-load-beyond]');
   const reset=section.querySelector('[data-reset-beyond]'), label=section.querySelector('[data-link-state]');
   const options=section.querySelector('[data-sync-options]');
+  const report=section.querySelector('.beyond-review');
+  const clearReport=()=>{report.hidden=true;report.replaceChildren();};
   let timer, latest, pending=false;
   function refresh() {
     const s=linkFrom(Object.fromEntries(new FormData(form)));
@@ -127,14 +192,19 @@ export function bindBeyond(form,request,mode='') {
     reset.hidden=kept.length===0;
     refresh();
     const count=(n,label)=>n+' '+label+(n===1?'':'s');
-    note.textContent='Loaded '+response.sheet.name+' · '+count(next.attacks.length,'attack')+' · '+
-      count(next.details.inventory?.length || 0,'item')+'. '+(kept.length?'Kept '+count(kept.length,'local edit')+'. ':'')+'Review and save below.';
+    const contents=[count(next.attacks.length,'attack'),count(next.details.inventory?.length||0,'item'),
+      count(next.details.spellbook?.length||0,'spell'),count(next.details.features?.length||0,'feature')];
+    if (next.details.companions?.length) contents.push(count(next.details.companions.length,'companion'));
+    note.textContent='Loaded '+response.sheet.name+' · '+contents.join(' · ')+'. '+
+      (kept.length?'Kept '+count(kept.length,'local edit')+'. ':'')+'Review and save below.';
+    reviewNotes(form,report,response.sheet);
     const error=form.querySelector('.form-error');
     if (error) error.hidden=true;
     load.lastChild.textContent='Sync now';
   }
   async function fetchSheet() {
     clearTimeout(timer);
+    clearReport();
     const id=beyondId(link.value);
     if (!id) { note.textContent='Paste a D&D Beyond character link or numeric ID.'; link.focus();return; }
     if (pending || !form.isConnected || submit.disabled) return;
@@ -156,6 +226,7 @@ export function bindBeyond(form,request,mode='') {
   reset.onclick=()=>{try { apply(latest,true); } catch (e) {note.textContent=e.message;}};
   link.oninput=e=>{
     clearTimeout(timer);
+    clearReport();
     reset.hidden=true;
     const id=beyondId(link.value);
     const previous=JSON.parse(form.elements.linkState.value);

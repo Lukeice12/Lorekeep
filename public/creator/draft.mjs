@@ -3,7 +3,12 @@ import {mark} from '../beyond-sync.mjs';
 import {classDice} from '../rest-rules.mjs';
 import {defaultSettings,storyKeys} from './schema.mjs';
 import {classes,core,backgrounds,suggested,skills,stats,giants,styles,games,boons,standardArray} from './catalog.mjs';
-import {spellIndex} from './spells.mjs';
+import {spellIndex,canonicalSpell} from './spells.mjs';
+import {ruleForFeat} from './feats.mjs';
+import {originFeats} from './catalog.mjs';
+import {subclassesFor,savantSchool} from './choices.mjs';
+import {importedPath} from './legacy-paths.mjs';
+import {ancestryFor,availableSizes} from './ancestries.mjs';
 import {many,baseClass,featLevels,skillLimit,masteryLimit,expertiseLimit,expertiseOptions,magicLimits,availableSpells,descriptors,masteryOptions,totalLevel,savantProgress} from './choices.mjs';
 import {derive,newItem,lookup,takePack} from './mechanics.mjs';
 
@@ -44,7 +49,7 @@ export function selectBackground(b,name) {
 }
 export function selectSpecies(b,name) {
   b.species=name;
-  b.size=['Gnome','Halfling'].includes(name)?'Small':'Medium';
+  b.size=availableSizes(name)[0];
   for (const k of Object.keys(b.picks)) if (/^(giant|gnome|dragon|human|elf|tiefling|species)\./.test(k)) delete b.picks[k];
 }
 export function addClass(b,name,level=1) {
@@ -92,25 +97,33 @@ function readClasses(b,sheet) {
   const known=d.features?.map(f=>f.name)||[];
   const trained=skills.filter(k=>d.skills?.[k]?.rank>=1);
   const style=[...(origin?.feats||[]),...known].filter(n=>styles.includes(n));
-  const learned=new Set(),chosen=new Set();
-  const spells=(d.spellbook||[]).filter(s=>!s.meta?.customized);
+  const learned=new Set([backgrounds[b.background]?.feat]),chosen=new Set();
+  // Always-prepared spells come from class features, oaths or another grant.
+  // They do not occupy the ordinary preparation or cantrip choices.
+  const spells=(d.spellbook||[]).filter(s=>!s.meta?.customized&&!s.meta?.alwaysPrepared);
   for (const group of classDice(sheet)) {
     const name=match(classes,group.name),c=addClass(b,name,group.max);
     if (!c) continue;
     const cls=core[c.name], hint=origin?.classes.find(a=>a.name===name);
-    if (c.level>=3) c.subclass=hint?.subclass||match(known,cls.subclass)||'';
+    if (c.level>=3) {
+      const provided=hint?.subclass||'';
+      const short=n=>importedPath(name,n);
+      const options=subclassesFor(c.name);
+      c.subclass=options.find(n=>short(n)===short(provided))||provided||
+        options.find(n=>known.some(k=>short(k)===short(n)))||'';
+    }
     const list=origin?.skills?.length?origin.skills:trained;
     c.skills=list.filter(k=>cls.skills.includes(k)&&!chosen.has(k)).slice(0,skillLimit(b,c));
     for (const k of c.skills) chosen.add(k);
     c.expertise=trained.filter(k=>d.skills[k].rank===2).slice(0,expertiseLimit(c));
     c.masteries=masteryOptions(b).filter(n=>(origin?.options||[]).some(opt=>opt.startsWith(n+' ('))||known.some(f=>f.endsWith('('+n+')'))).slice(0,masteryLimit(c));
-    if (name==='Fighter'||['Paladin','Ranger'].includes(name)&&c.level>=2) {
+    if (name==='Fighter'||['Paladin','Ranger','Blood Hunter'].includes(name)&&c.level>=2) {
       // The service can list feat choices in reverse order. A style chosen
       // as an advancement remains independent from the class feature.
       const first=style.find(n=>n==='Great Weapon Fighting'&&c.masteries.includes('Greatsword'))||style[0];
       if (first) {b.picks[name+'.style']=[first];learned.add(first);}
     }
-    const feats=Array.from(new Set([...(origin?.feats||[]),...known])).filter(x=>[...boons,...styles,'Grappler'].includes(x)&&!learned.has(x));
+    const feats=Array.from(new Set([...(origin?.feats||[]),...known])).filter(x=>(ruleForFeat(x)||styles.includes(x))&&!learned.has(x));
     for (const l of featLevels(c)) {
       const feat=feats.shift();
       if (feat) {b.picks[name+'.feat'+l]=[feat];learned.add(feat);}
@@ -129,6 +142,13 @@ function readClasses(b,sheet) {
     for (const k of ['spells','cantrips','book']) c[k]=Array.from(new Set(c[k]));
   }
   const bg=backgrounds[b.background];
+  const opted=(origin?.feats||[]).filter(n=>originFeats.includes(n)&&n!==bg?.feat);
+  if (!bg?.feat&&opted.length) b.picks['background.feat']=[opted.shift()];
+  if (b.species==='Human'&&opted.length) b.picks['human.feat']=[opted.shift()];
+  if (b.species==='Variant Human'&&opted.length) b.picks['species.feat']=[opted.shift()];
+  const additional=[...new Set([...opted,...(origin?.feats||[]).filter(n=>n!=='Ability Score Improvement'&&
+    (ruleForFeat(n)||styles.includes(n))&&!learned.has(n))])];
+  if (additional.length) b.picks['extra.feats']=additional.slice(0,30);
   const bgSkills=origin?.background?.length?[...origin.background]:[...(bg?.skills||[]).filter(s=>trained.includes(s)&&!chosen.has(s)),
     ...trained.filter(s=>!chosen.has(s)&&!bg?.skills.includes(s))];
   if (bgSkills.length) b.picks['background.skills']=bgSkills.slice(0,2);
@@ -181,6 +201,9 @@ export function draftFrom(sheet) {
     size:d.size||sheet.build?.size||'Medium',xp:d.xp||0,coins:{...d.coins},
     story:Object.fromEntries(storyKeys.filter(k=>d[k]!=null).map(k=>[k,d[k]])),
     items:carriedItems(sheet)};
+  for (const k of ['gender','organizations','enemies','lifestyle']) if (d[k]!=null) b[k]=d[k];
+  b.settings={...defaultSettings,...o?.settings,...sheet.build?.settings};
+  if (d.wallet?.ignoreWeight!=null) b.settings.ignoreCoins=d.wallet.ignoreWeight;
   if (sheet.build) {
     // A replacement import or the quick editor can change a character's
     // class independently of Manage. Don't reopen a discarded class list.
@@ -204,13 +227,13 @@ export function draftFrom(sheet) {
     // Toggling preparation on the sheet must survive reopening Manage.
     for (const c of b.classes) {
       if (c.name!=='Wizard') {
-        c.spells=c.spells.filter(name=>!d.spellbook?.some(s=>s.name===name&&s.meta?.managed&&!s.meta.granted&&s.prepared===false));
+        c.spells=c.spells.filter(name=>!d.spellbook?.some(s=>canonicalSpell(s.name)===name&&s.meta?.managed&&!s.meta.granted&&s.prepared===false));
         continue;
       }
       // Retain the selected order. A Wizard's learned list can have a
       // different order from the spells prepared today.
       c.spells=[...new Set([...c.spells,...c.book])].filter(name=>{
-        const row=d.spellbook?.find(s=>s.name===name);
+        const row=d.spellbook?.find(s=>canonicalSpell(s.name)===name);
         const shared=row?.meta?.granted||b.classes.some(other=>other!==c&&other.spells.includes(name));
         return shared?c.spells.includes(name):row?.prepared===true;
       });
@@ -224,9 +247,9 @@ export function suggest(b) {
   const first=b.classes[0];
   if (!first) return;
   if (!b.background) selectBackground(b,({Barbarian:'Soldier',Bard:'Criminal',Cleric:'Acolyte',Druid:'Sage',Fighter:'Soldier',Monk:'Criminal',
-    Paladin:'Soldier',Ranger:'Criminal',Rogue:'Criminal',Sorcerer:'Sage',Warlock:'Acolyte',Wizard:'Sage'})[first.name]);
+    Artificer:'Sage','Blood Hunter':'Soldier',Paladin:'Soldier',Ranger:'Criminal',Rogue:'Criminal',Sorcerer:'Sage',Warlock:'Acolyte',Wizard:'Sage'})[first.name]);
   if (!b.species) selectSpecies(b,'Human');
-  const used=new Set([...many(b,'background.skills'),...b.classes.flatMap(c=>c.skills)]);
+  const used=new Set([...many(b,'background.skills'),...b.classes.flatMap(c=>c.skills),...(ancestryFor(b)?.skills||[])]);
   const fill=(arr,count,values,used)=>{for (const v of values) {
     if (arr.length>=count) break;
     if (arr.includes(v)||used?.has(v)) continue;
@@ -243,7 +266,7 @@ export function suggest(b) {
     fill(c.cantrips,limits.cantrips,spells.filter(s=>s.level===0).map(s=>s.name));
     if (c.name==='Wizard') {
       for (const cap of savantProgress(c).open) {
-        const free=spells.find(s=>s.level&&s.level<=cap&&s.school==='Evocation'&&!c.book.includes(s.name));
+        const free=spells.find(s=>s.level&&s.level<=cap&&s.school===savantSchool(c)&&!c.book.includes(s.name));
         if (free) c.book.push(free.name);
       }
       const extra=savantProgress(c).earned.length;
@@ -258,9 +281,14 @@ export function suggest(b) {
   for (let pass=0;pass<4;pass++) {
     for (const d of descriptors(b)) {
       if (d.optional) continue;
+      // Replacements depend on the primary artisan tool and on tool
+      // choices granted by an origin feat. Resolve those first.
+      if (d.key==='Artificer.replacements'&&pass<2) continue;
       const arr=b.picks[d.key]??=[];
       let opts=d.options;
-      if (['human.feat','warlock.feat'].includes(d.key)) opts=['Skilled',...opts.filter(k=>k!==backgrounds[b.background]?.feat)];
+      if (d.key==='species.cantrip'&&b.species==='Khoravar') opts=['Friends',...opts];
+      if (d.key==='species.cantrip'&&b.species==='Lorwyn-Shadowmoor Elf') opts=['Thorn Whip',...opts];
+      if (['human.feat','warlock.feat','species.feat'].includes(d.key)) opts=['Skilled',...opts.filter(k=>k!==backgrounds[b.background]?.feat)];
       if (/\.(?:style|extraStyle)$/.test(d.key)) {
         const taken=new Set(Object.entries(b.picks).filter(([k])=>k!==d.key&&/\.(?:style|extraStyle|feat\d+)$/.test(k)).flatMap(([,v])=>v));
         opts=(opts.includes('Defense')?['Defense',...opts]:opts).filter(value=>!taken.has(value));

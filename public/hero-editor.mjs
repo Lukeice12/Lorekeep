@@ -1,9 +1,11 @@
 import {h,icon} from './shared.mjs';
+import {coinBags} from './coin-model.mjs';
+import {bagLabel} from './coin-view.mjs';
 import {actionTimes,asAttack,collections,relatedRow,hasRoll,calculatedHit} from './sheet-links.mjs';
 import {attackDamage} from './sheet-attacks.mjs';
 import {portrait} from './interiors/people.mjs';
 import {slotPools} from './rest-rules.mjs';
-import {castEffect} from './creator/scaling.mjs';
+import {castEffect,canScale} from './creator/scaling.mjs';
 
 const names={weapon:'Weapon',item:'Item',spell:'Spell',action:'Action',unarmed:'Unarmed strike',attack:'Attack'};
 const kinds={weapon:'inventory',item:'inventory',spell:'spellbook',action:'features'};
@@ -112,7 +114,12 @@ export function editCustom(model,save,source,index,newKind) {
   const fields=`${base?`<div class="hc-base">${icon(weapon?'Sword':'Backpack',16)}Base item · ${h(base)}</div>`:''}
     ${text('name',names[kind]+' name',item.name,120,weapon?'Name your weapon':spell?'Name your spell':'Name')}
     ${gear ? line(num('quantity','Quantity',item.quantity??1,0,999999),check('equipped','Equipped',item.equipped??weapon),check('attuned','Attuned',item.attuned)) : ''}
-    ${gear ? text('base','Base item',base,120,'e.g. Greatsword') : ''}
+    ${gear ? text('base','Base item',base,120,'e.g. Greatsword')+
+      pair(`<label>Unit weight (lb.)<input type="number" step="any" min="0" max="99999" name="weight" value="${h(m.weight??'')}" placeholder="Use base weight"></label>`,
+        `<label>Unit cost (gp)<input type="number" step=".01" min="0" max="9999999.99" name="costGp" value="${m.costCp==null?'':m.costCp/100}" placeholder="Use base cost"></label>`)+
+      pair(choice('container','Location',m.container,{'':'Equipment',...Object.fromEntries(coinBags(sheet.details).filter(b=>b.meta.ref!==m.ref).map(b=>[b.meta.ref,bagLabel(sheet.details,b.meta.ref)]))}),
+        check('isContainer','Use as container',m.isContainer))+
+      pair(num('chargeMax','Maximum charges',m.chargeMax,0,999,'No charges'),num('chargesUsed','Charges spent',m.chargesUsed,0,999,'0')) : ''}
     ${spell ? line(num('level','Spell level',item.level,0,9,'0 for cantrip'),check('prepared','Prepared',item.prepared),check('concentration','Concentration',m.concentration),check('ritual','Ritual',m.ritual)) : ''}
     ${spell ? pair(text('school','School',m.school,60),text('components','Components',m.components,100,'V, S, M'))+text('duration','Duration',m.duration,100,'Instantaneous') : ''}
     ${pair(choice('activation',spell?'Casting time':'Activation',m.activation||(kind==='item'?'other':'action'),actionTimes),
@@ -133,7 +140,7 @@ export function editCustom(model,save,source,index,newKind) {
     ${feature?`<fieldset><legend>Limited use</legend>${pair(num('max','Maximum uses',item.max),num('uses','Uses spent',item.uses))}
       ${choice('recovery','Recover on',m.recovery||'manual',{manual:'Manual',short:'Short or long rest',long:'Long rest'})}</fieldset>`:''}
     ${area('notes','Notes',item.notes,loose?400:1000,'Properties, special rules or flavor')}
-    ${!loose?area('description','Description',m.description,1500,'Describe how it works') : ''}
+    ${!loose?area('description','Description',m.description,6000,'Describe how it works') : ''}
     ${add?'':`<div class="hc-remove"><button type="button" data-remove>Remove ${names[kind].toLowerCase()}</button>
       <button type="button" data-confirm hidden>Confirm removal</button></div>`}
     <p>Changes save to Lorekeep only. Your DMs see the updated sheet.</p>`;
@@ -168,11 +175,22 @@ export function editCustom(model,save,source,index,newKind) {
       if (v.damage.trim() && !damage) throw Error('Enter damage dice such as 2d6+4 or a fixed value such as 5.');
       const meta={...m,customized:true};
       if (!loose) meta.kind=kind;
+      if (gear) {
+        if (v.isContainer) meta.isContainer=true;else delete meta.isContainer;
+        if (v.container) meta.container=v.container;else delete meta.container;
+        if (v.weight) meta.weight=Number(v.weight);else delete meta.weight;
+        if (v.costGp) meta.costCp=Math.round(Number(v.costGp)*100);else delete meta.costCp;
+        const max=Number(v.chargeMax),spent=Number(v.chargesUsed);
+        if (spent>max) throw Error('Charges spent cannot exceed maximum charges.');
+        if (max) {meta.chargeMax=max;meta.chargesUsed=spent;}
+        else {delete meta.chargeMax;delete meta.chargesUsed;}
+      }
       for (const k of ['mode','activation','damageType','base','description','duration','components','school','save','recovery']) {
         if (v[k]?.trim()) meta[k]=v[k].trim();
         else if (k in v) delete meta[k];
       }
       for (const k of ['mastery','proficient','concentration','ritual']) {
+        if (k==='proficient'&&f.proficient.disabled&&m.proficient!=null&&!m.stat) continue;
         if (v[k]) meta[k]=true;
         else delete meta[k];
       }
@@ -260,7 +278,7 @@ export function castSpell(model,save,row,roll) {
   const features=sheet.details.features||[],m=spell.meta||{};
   const index=m.freeRef?features.findIndex(f=>f.meta?.ref===m.freeRef):-1;
   const free=features[index],left=free?.max-(free?.uses||0);
-  const scaling=sheet.build?.settings?.scaling!==false;
+  const scaling=(sheet.build?.settings||sheet.details?.origins?.settings)?.scaling!==false;
   const pools=slotPools(sheet).filter(s=>s.level>=spell.level&&s.max&&(s.level===spell.level||scaling||s.pact));
   const win=panel('Cast '+spell.name,`<p>Choose how to cast this spell.${m.damage&&roll?' Select the dice button to spend the slot and roll the effect.':''}</p>
     ${free?`<div class="hc-cast"><button type="button" data-free-cast ${left>0?'':'disabled'}>Cast without a slot<span>${h(free.notes||free.name)} · ${left} / ${free.max} available</span></button></div>`:''}
@@ -275,7 +293,7 @@ export function castSpell(model,save,row,roll) {
          aria-label="Cast with ${which} and roll ${h(formula)}">${icon('Dices',15)}${h(formula)}</button>`:''}
         ${note||formula&&!formula.includes('d')?`<small>${h([formula&&!formula.includes('d')?formula+' '+(m.damageType||''):'',note].filter(Boolean).join(' · '))}</small>`:''}</div>`;
     }).join('') || (free||m.atWill?'':scaling?'<p>No suitable slots. Set spell slot maximums under Edit sheet → Spells.</p>':'<p>Enable higher-level casting in Manage → Settings to see higher-level slots.</p>')}</div>
-    ${m.damage?`<p>Base effect · ${h(m.damage)} ${h(m.damageType||'')}. ${!m.managed||m.customized?'Adjust higher-level dice manually for imported or custom spells.':''}</p>`:''}`,'');
+    ${m.damage?`<p>Base effect · ${h(m.damage)} ${h(m.damageType||'')}. ${!canScale(spell)?'Adjust higher-level dice manually for this spell.':''}</p>`:''}`,'');
   win.form.onclick=e=>{
     if (e.target.closest('[data-free-cast]')&&left>0)
       return win.submit(()=>save({action:'feature',row:index,name:free.name,value:(free.uses||0)+1},model));
@@ -295,7 +313,12 @@ export function castSpell(model,save,row,roll) {
 }
 export function quickChange(model,save,list,row,flag) {
   const {item,attack}=relatedRow(model.sheet,list,row);
-  const value={...item,[flag]:!item[flag],meta:{kind:collections[list],...item.meta}};
+  const value={...item,meta:{kind:collections[list],...item.meta}};
+  if (list==='inventory'&&['spendCharge','restoreCharge'].includes(flag)) {
+    const spent=(item.meta?.chargesUsed||0)+(flag==='spendCharge'?1:-1);
+    if (!item.meta?.chargeMax||spent<0||spent>item.meta.chargeMax) throw Error('These charges have changed. Reopen this item.');
+    value.meta.chargesUsed=spent;
+  } else value[flag]=!item[flag];
   let pin=!!attack;
   if (flag==='equipped'&&value.meta.kind==='weapon'&&value.meta.autoEquip) pin=value.equipped&&hasRoll(asAttack(value));
   return save({action:'custom',list,row,pin,value},model);

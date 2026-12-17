@@ -23,7 +23,7 @@ const provider={readPortrait:async()=>image,fetchCharacter: async id=>{
     removedHitPoints:3,temporaryHitPoints:2,modifiers:{class:[{type:'proficiency',subType:'perception'}]},
     currencies:{gp:37},inventory:[{quantity:2,definition:{name:'Moonstone'}}],
     classSpells:[{spells:[{definition:{name:'Longstrider',level:1}}]}],
-    notes:{backstory:'UNSAFE_PRIVATE_DMA'},username:'SECRET_ACCOUNT'};
+    notes:{backstory:'The long road\nHome',allies:'Watch',dmNotes:'UNSAFE_PRIVATE_DMA'},username:'SECRET_ACCOUNT'};
 }};
 const server=await createCampaignServer(store,undefined,undefined,{guestPort:0,beyond:provider});
 const service=createBeyondService(store,()=>{},provider);
@@ -70,13 +70,19 @@ try {
   assert.equal(find('404'),undefined);
   await load(dm,'https://www.dndbeyond.com/characters/701/shortCode?ignore=me');
   assert.equal(await field(dm,'name').inputValue(),'Elara Willow');
+  assert.match(await dm.locator('.beyond-review summary').first().textContent(),/2 from Beyond/);
   await shot(dm,'import-character');
+  await click(dm,'.beyond-review summary');
+  await click(dm,'[data-show-note=backstory]');
+  assert.equal(await dm.evaluate(()=>document.activeElement.name),'detail.backstory');
   await field(dm,'stat1').fill('19');
   await submit(dm);
   const elara=find('701');
   assert(elara && elara.scores[1]===19 && elara.resources.temporary===2);
   assert.equal(elara.beyond,'https://www.dndbeyond.com/characters/701');
   assert.equal(elara.beyondPortrait,checkUpload(image));
+  assert.equal(elara.details.backstory,'The long road\nHome');
+  assert.equal(elara.details.allies,'Watch');
   assert.doesNotMatch(JSON.stringify(elara),/SECRET_ACCOUNT|UNSAFE_PRIVATE_DMA|ignore=me|shortCode/);
   await shot(dm,'characters-page');
   await click(dm,'[data-do=detail][data-id="'+elara.id+'"]');
@@ -102,6 +108,7 @@ try {
   await field(player,'vital.hp').fill('12');
   await player.getByRole('button',{name:'Story',exact:true}).click();
   await field(player,'detail.notes').fill('Find the archivist');
+  await field(player,'detail.allies').fill('Guard <img src=x>');
   await submit(player);
   await player.locator('.hs-sync').waitFor();
   assert.equal(find('702').details.notes,'Find the archivist');
@@ -122,6 +129,29 @@ try {
   await click(player,'[data-hero=beyond]');
   await player.locator('[data-link-note]').filter({hasText:'Kept'}).waitFor();
   assert.equal(await field(player,'vital.hp').inputValue(),'12');
+  await click(player,'.beyond-review summary');
+  await click(player,'[data-story=allies] summary');
+  const compare=player.locator('[data-story=allies]');
+  await compare.locator('[data-local]').filter({hasText:'Guard <img src=x>'}).waitFor();
+  assert.equal(await compare.locator('img').count(),0);
+  assert.equal(await compare.locator('[data-remote]').textContent(),'Watch');
+  await compare.scrollIntoViewIfNeeded();
+  await shot(player,'mobile-import-notes');
+  assert(await player.locator('#modal .modal-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await click(player,'[data-copy-note=allies]');
+  assert.equal(await field(player,'detail.allies').inputValue(),'Watch');
+  await click(player,'[data-copy-note=allies]');
+  assert.equal(await field(player,'detail.allies').inputValue(),'Guard <img src=x>');
+  await click(player,'[data-copy-note=allies]');
+  assert.equal(await field(player,'vital.hp').inputValue(),'12');
+  assert.equal(await field(player,'detail.notes').inputValue(),'Find the archivist');
+  await submit(player);
+  assert.equal(find('702').details.allies,'Watch');
+  assert.equal(find('702').details.notes,'Find the archivist');
+  assert.equal(find('702').resources.hp,12);
+  console.log('PASS Review imported writing, jump to a field and restore one note without resetting HP or other notes');
+  await click(player,'[data-hero=beyond]');
+  await player.locator('[data-link-note]').filter({hasText:'Kept'}).waitFor();
   await click(player,'[data-reset-beyond]');
   assert.notEqual(await field(player,'vital.hp').inputValue(),'12');
   await field(player,'autoBeyond').uncheck();

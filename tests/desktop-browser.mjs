@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { openStore } from '../lib/state.mjs';
+import { core } from '../public/creator/catalog.mjs';
 
 const {chromium}=createRequire(import.meta.url)('playwright');
 const folder=mkdtempSync(join(tmpdir(),'Lorekeep test '));
@@ -89,7 +90,9 @@ async function checkSheet(page) {
     await page.locator('.sheet-attack:has-text("Torchlight") [data-id="1d20+3"]').waitFor();
     await wait(()=>evaluate('!document.querySelector(".hc-dialog[open]")'),'custom entry saved');
     await evaluate('document.querySelector(".hs-name [data-hero=builder]").click()');
-    await wait(()=>evaluate('document.querySelectorAll(".character-builder .cb-class-tile").length===12'),'bundled class choices');
+    await wait(()=>evaluate('!!document.querySelector(".character-builder .cb-class-tile")'),'bundled class choices');
+    const choices=await evaluate('[...document.querySelectorAll(".character-builder .cb-class-tile")].map(b=>b.dataset.value).sort()');
+    assert.deepEqual(choices,Object.keys(core).sort(),'Every character class ships in the desktop builder');
     assert.equal(await evaluate('getComputedStyle(document.querySelector(".cb-summary")).backgroundImage.includes("gradient")'),true);
     await evaluate('document.querySelector("[data-cb=chooseClass][data-value=Paladin]").click()');
     await evaluate('for(let i=1;i<5;i++) document.querySelector("[data-cb=levelUp]").click()');
@@ -106,6 +109,17 @@ async function checkSheet(page) {
     await wait(()=>evaluate('document.querySelector(".hs-name").innerText.includes("Paladin 5")'),'level displayed in separate sheet');
     await page.locator('.hs-name').filter({hasText:'Paladin 5'}).waitFor();
     await page.locator('.sheet-attack:has-text("Torchlight") [data-id="1d20+3"]').waitFor();
+    await evaluate('[...document.querySelectorAll(".hs-edit-name")].find(b=>b.textContent.includes("Unarmed Strike")).click()');
+    await wait(()=>evaluate('document.querySelector(".hero-drawer:not([hidden])")?.innerText.includes("Grapple")'),'bundled Unarmed Strike details');
+    assert.equal(await evaluate('!!document.querySelector(".hc-dialog[open]")'),false);
+    await evaluate('document.querySelector("[data-panel-action=close]").click()');
+    await evaluate('document.querySelector("[data-hero=tab][data-value=inventory]").click()');
+    await evaluate('document.querySelector(".hs-balance").click()');
+    await wait(()=>evaluate('document.querySelectorAll(".hero-drawer .hd-amounts input").length===5'),'bundled money controls');
+    assert.equal(await evaluate('document.querySelectorAll(".hs-money .hs-coin").length'),5);
+    await evaluate('document.querySelector("[data-panel-action=close]").click()');
+    await evaluate('document.querySelector("[data-hero=tab][data-value=actions]").click()');
+    console.log('PASS Desktop pop-out with the full class catalog, Unarmed Strike info and five coin controls');
     await evaluate('document.querySelector("[data-hero=shortRest]").click()');
     await wait(()=>evaluate('!!document.querySelector(".rest-review [data-face]")'),'bundled rest dialog');
     assert.equal(await evaluate('document.querySelector(".rest-review [data-face]").options.length'),11);

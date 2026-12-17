@@ -152,7 +152,7 @@ export async function createCampaignServer(store, directory = PUBLIC, assistant 
       if (path === '/api/sheet/build' || path === '/api/sheet/play' || path === '/api/sheet/window' || path === '/api/sheet/portrait') {
         method(req, res, ['POST']);
         check(req.headers.origin === 'http://' + req.headers.host, 'Use the host window to access this sheet.', 403);
-        const command = await body(req, path==='/api/sheet/build'?portraitBodyLimit+1024*1024:path==='/api/sheet/portrait'?portraitBodyLimit:24576);
+        const command = await body(req, path==='/api/sheet/build'?portraitBodyLimit+1024*1024:path==='/api/sheet/portrait'?portraitBodyLimit:path==='/api/sheet/play'?224*1024:24576);
         if (path==='/api/sheet/portrait') check(command?.action==='portrait','Choose a portrait.');
         const state = store.read();
         if (path === '/api/sheet/build') {

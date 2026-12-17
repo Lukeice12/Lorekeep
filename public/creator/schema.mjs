@@ -1,6 +1,7 @@
 // The configuration lives on the private character. The host derives sheet
 // values from the same configuration as the preview. It never accepts an
 // entry, an owner, a portrait URL, or arbitrary inventory metadata here.
+import {storyLimit} from '../sheet-profile.mjs';
 const object=v=>!!v&&typeof v==='object'&&Object.getPrototypeOf(v)===Object.prototype;
 const subset=(v,keys)=>object(v)&&Object.keys(v).every(k=>keys.includes(k));
 const exact=(v,keys)=>subset(v,keys)&&Object.keys(v).length===keys.length;
@@ -9,13 +10,13 @@ const text=(s,n=120,multi=false)=>typeof s==='string'&&s.length<=n&&
   !(multi?/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/:/[\x00-\x1f\x7f]/).test(s);
 const names=(v,n=24)=>Array.isArray(v)&&v.length<=n&&v.every(s=>text(s)&&s.trim());
 const six=(v,lo,hi,nullable=false)=>Array.isArray(v)&&v.length===6&&v.every(n=>nullable&&n===null||integer(n,lo,hi));
-const key=k=>/^[a-zA-Z][a-zA-Z0-9.-]{0,62}$/.test(k)&&!Object.hasOwn(Object.prototype,k);
+const key=k=>/^(?:Blood Hunter\.|[a-zA-Z])[a-zA-Z0-9.-]{0,62}$/.test(k)&&!Object.hasOwn(Object.prototype,k);
 const classKeys=['name','level','subclass','skills','masteries','expertise','spells','cantrips','book'];
 // Keep validation independent of larger rule tables on guest pages.
-const classes=['Barbarian','Bard','Cleric','Druid','Fighter','Monk','Paladin','Ranger','Rogue','Sorcerer','Warlock','Wizard'];
+const classes=['Artificer','Blood Hunter','Barbarian','Bard','Cleric','Druid','Fighter','Monk','Paladin','Ranger','Rogue','Sorcerer','Warlock','Wizard'];
 export const defaultSettings={
   advancement:'milestone',hp:'fixed',homebrew:true,optional:true,dice:true,multiclass:true,featRules:true,
-  scaling:true,weight:'standard',ignoreCoins:false,display:'modifier',recovery:'all',showUnprepared:true,
+  scaling:true,weight:'standard',ignoreCoins:false,display:'modifier',recovery:'all',showUnprepared:true,showUnarmed:true,
 };
 const enums={advancement:['milestone','xp'],hp:['fixed','rolled'],weight:['standard','variant','off'],
   display:['modifier','score'],recovery:['all','half']};
@@ -23,16 +24,18 @@ const configKeys=['version','settings','classes','picks','method','base','origin
   'hpOverride','acBonus','speedBonus','initBonus','passiveBonus','castBonus','dcBonus','proficiencyBonus',
   'background','species','size','sourceClass','sourceOrigin','legacy','languages','lifestyle','gender','enemies','organizations'];
 export const storyKeys=['alignment','faith','age','height','weight','eyes','skin','hair','appearance','traits','ideals',
-  'bonds','flaws','allies','backstory','notes'];
+  'bonds','flaws','allies','backstory','notes','personalPossessions','otherHoldings'];
 const draftKeys=['name','items','coins','story','xp'];
 export function savedBuild(draft) {
   return structuredClone(Object.fromEntries(configKeys.map(k=>[k,draft[k]])));
 }
 export function configError(b,draft=false) {
   if (!exact(b,draft?[...configKeys,...draftKeys]:configKeys)||b.version!==1) return 'Reopen this character in the current builder.';
-  if (!exact(b.settings,Object.keys(defaultSettings)) || !Object.entries(b.settings).every(([k,v])=>
+  // Saved builds from 0.1.7 predate the visibility switch.
+  if (!subset(b.settings,Object.keys(defaultSettings)) || !Object.keys(defaultSettings).every(k=>k==='showUnarmed'||Object.hasOwn(b.settings,k)) ||
+    !Object.entries(b.settings).every(([k,v])=>
     Object.hasOwn(enums,k)?enums[k].includes(v):typeof v==='boolean')) return 'Check character settings.';
-  if (!Array.isArray(b.classes)||!b.classes.length||b.classes.length>12||
+  if (!Array.isArray(b.classes)||!b.classes.length||b.classes.length>classes.length||
     b.classes.some(c=>!exact(c,classKeys)||!classes.includes(c.name)||!integer(c.level,1,20)||!text(c.subclass)||
       !names(c.skills,18)||!names(c.expertise,18)||!names(c.masteries,12)||!names(c.spells,100)||!names(c.cantrips,40)||!names(c.book,200)||
       classKeys.slice(3).some(k=>new Set(c[k]).size!==c[k].length))||
@@ -49,15 +52,15 @@ export function configError(b,draft=false) {
     return 'Use whole numbers for character bonuses.';
   if (!['species','size','background','lifestyle','gender'].every(k=>text(b[k],250))||
       [b.species,b.background].some(k=>Object.hasOwn(Object.prototype,k))||
-      !['enemies','organizations'].every(k=>text(b[k],4000,true))||!text(b.languages,2000,true)||
+      !['enemies','organizations'].every(k=>text(b[k],storyLimit(k),true))||!text(b.languages,2000,true)||
       !['sourceClass','sourceOrigin','legacy'].every(k=>typeof b[k]==='boolean'))
     return 'Check character identity and starting options.';
-  if (JSON.stringify(savedBuild(b)).length>60000) return 'Shorten the saved character options.';
+  if (JSON.stringify(savedBuild(b)).length>90000) return 'Shorten the saved character options.';
   if (!draft) return '';
   if (!text(b.name,250)||!b.name.trim()) return 'Enter a character name.';
   if (!integer(b.xp,0,999999999)||!subset(b.coins,['cp','sp','ep','gp','pp'])||
       Object.values(b.coins).some(v=>!integer(v,0,999999999))) return 'Enter non-negative whole numbers for coins and XP.';
-  if (!subset(b.story,storyKeys)||Object.entries(b.story).some(([k,v])=>!text(v,storyKeys.indexOf(k)<8?250:4000,storyKeys.indexOf(k)>=8)))
+  if (!subset(b.story,storyKeys)||Object.entries(b.story).some(([k,v])=>!text(v,storyLimit(k),storyLimit(k)>250)))
     return 'Check the length of the background details.';
   if (!Array.isArray(b.items)||b.items.length>150||b.items.some(i=>!exact(i,['from','name','quantity','equipped','attuned','notes','weight'])||
     !integer(i.from,-1,149)||!text(i.name,120)||!i.name.trim()||!integer(i.quantity,0,999999)||!text(i.notes,1000,true)||
@@ -69,10 +72,14 @@ export function configError(b,draft=false) {
 }
 // Only named, normalized game choices from a linked character are retained.
 // No IDs, campaign fields, descriptions or account settings are needed.
+// These switches control this character's rules and sheet only.
 export function validOrigins(o) {
-  return exact(o,['base','override','increases','classes','skills','background','options','feats'])&&
+  const settings=object(o)&&Object.hasOwn(o,'settings');
+  if (settings&&(!subset(o.settings,['advancement','display','weight','showUnarmed','scaling','multiclass','featRules'])||
+      !Object.entries(o.settings).every(([k,v])=>Object.hasOwn(enums,k)?enums[k].includes(v):typeof v==='boolean'))) return false;
+  return exact(o,['base','override','increases','classes','skills','background','options','feats',...(settings?['settings']:[])])&&
     six(o.base,1,99,true)&&six(o.override,1,99,true)&&six(o.increases,0,2)&&
     names(o.skills,18)&&names(o.background,18)&&names(o.options,60)&&names(o.feats,60)&&
-    Array.isArray(o.classes)&&o.classes.length<=12&&o.classes.every(c=>exact(c,['name','subclass','spells','book'])&&
+    Array.isArray(o.classes)&&o.classes.length<=classes.length&&o.classes.every(c=>exact(c,['name','subclass','spells','book'])&&
       text(c.name)&&text(c.subclass)&&names(c.spells,200)&&names(c.book,200))&&JSON.stringify(o).length<=30000;
 }

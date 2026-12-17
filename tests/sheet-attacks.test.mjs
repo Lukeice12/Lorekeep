@@ -49,7 +49,7 @@ test('Hit bonuses, save DCs, fixed damage and alternate field names stay distinc
   ]);
   assert.equal(attackError(attacks), '');
   assert.deepEqual(mapBeyondFields([['Wpn Name','Spurious'], ['Wpn1 Damage', '999d20'],
-    ['Wpn1 AtkBonus','+2 or +4'], ['Wpn2 Damage','1d4'], ['SpellAttackBonus', '+7']]), {});
+    ['Wpn1 AtkBonus','+2 or +4'], ['Wpn2 Damage','1d4'], ['SpellAttackBonus', '+7']]), {details:{spellAttack:7}});
 });
 
 test('Refreshing a sheet keeps manually entered attacks and omitted details, including duplicate named variants', () => {

@@ -1,5 +1,7 @@
 // Concise play notes based on SRD 5.2.1, pp. 107–175. See attribution.mjs.
+import {extraSpells} from './extra-spells.mjs';
 export const spellGuide=new Map([
+  ...extraSpells.map(s=>[s.name,s.note]),
   ["Acid Arrow","An acid bolt burns on impact and again at the end of the target’s next turn. A miss deals half the initial damage only."],
   ["Acid Splash","Burst acid in a 5-foot sphere. Each creature in the splash saves separately."],
   ["Aid","Raise both current and maximum HP for three creatures by 5 each. Each higher slot adds another 5."],

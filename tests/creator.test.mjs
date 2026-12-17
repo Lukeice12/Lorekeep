@@ -6,7 +6,7 @@ import {projectBuild} from '../public/creator/project.mjs';
 import {builderError,inspectDraft} from '../public/creator/review.mjs';
 import {magicLimits,availableSpells,invocationOptions,levelOf,savantProgress} from '../public/creator/choices.mjs';
 import {core,classes,xpLevels} from '../public/creator/catalog.mjs';
-import {spells,spellIndex} from '../public/creator/spells.mjs';
+import {spells,spellIndex,findSpell} from '../public/creator/spells.mjs';
 import {spellGuide} from '../public/creator/spell-guide.mjs';
 import {gearIndex} from '../public/creator/gear.mjs';
 import {configError} from '../public/creator/schema.mjs';
@@ -43,16 +43,26 @@ test('A quick character without a class can take its first class in Manage',()=>
     assert.equal(projectBuild(draftFrom(next),next).maxHp,next.maxHp);
   }
 });
-test('Every built-in spell has a short play note and a page reference',()=>{
+test('Every built-in spell has a short play note, casting details and its own rules source',()=>{
   assert.equal(spellGuide.size,spells.length);
+  assert.equal(spells.filter(s=>s.page).length,339);
+  assert.equal(spells.filter(s=>s.source==='Player’s Handbook (2024)').length,52);
   for (const s of spells) {
     assert.ok(spellGuide.get(s.name)?.length>20,s.name);
-    assert.ok(s.page>=107&&s.page<=175,s.name);
+    if (s.source) assert.ok(s.source.length>=3,s.name);
+    else assert.ok(s.page>=107&&s.page<=175,s.name);
+    assert.ok(s.time&&s.range&&s.school&&s.components&&s.duration&&s.classes.length,s.name);
+    assert.equal(findSpell(s.name.replaceAll('’',"'").toLowerCase()),s);
+    if (s.alias) assert.equal(findSpell(s.alias.replaceAll('’',"'")),s);
   }
 });
 test('Casting previews the selected slot with separate modifiers, per-hit effects, and custom dice',()=>{
   const at=(name,base,level,damage,customized=false)=>castEffect({name,level:base,meta:{managed:true,damage,customized}},level);
   assert.equal(at('Cure Wounds',1,3,'2d8+4').formula,'6d8+4');
+  assert.equal(at("Melf's Acid Arrow",2,4,'4d4').formula,'6d4');
+  assert.equal(at('Cloud of Daggers',2,5,'4d4').formula,'10d4');
+  assert.equal(at('Armor of Agathys',1,4,'5').formula,'20');
+  assert.equal(at('Thunderous Smite',1,3,'2d6').formula,'4d6');
   assert.equal(at('Fireball',3,5,'8d6').formula,'10d6');
   assert.equal(at('Divine Smite',1,2,'2d8').formula,'3d8');
   assert.equal(at('Disintegrate',6,9,'10d6+40').formula,'19d6+40');
@@ -63,9 +73,9 @@ test('Casting previews the selected slot with separate modifiers, per-hit effect
 const full=[[],[2],[3],[4,2],[4,3],[4,3,2],[4,3,3],[4,3,3,1],[4,3,3,2],[4,3,3,3,1],[4,3,3,3,2],
   [4,3,3,3,2,1],[4,3,3,3,2,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1,1],
   [4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1,1],[4,3,3,3,3,1,1,1,1],[4,3,3,3,3,2,1,1,1],[4,3,3,3,3,2,2,1,1]];
-test('All 12 core classes, levels 1–20, use the right dice, proficiency and slot table and can reopen without drift',()=>{
-  assert.equal(classes.length,12);
-  assert.equal(spells.length,339);
+test('All 14 classes, levels 1–20, use the right dice, proficiency and slot table and can reopen without drift',()=>{
+  assert.equal(classes.length,14);
+  assert.ok(new Set(spells.map(s=>s.name)).size>=599);
   assert.equal(spellIndex.size,spells.length);
   assert(gearIndex.size>=180);
   for (const n of classes) for (let l=1;l<=20;l++) {
@@ -81,7 +91,7 @@ test('All 12 core classes, levels 1–20, use the right dice, proficiency and sl
     if (n==='Warlock') {
       assert.deepEqual(slots,[{level:Math.min(5,Math.ceil(l/2)),max:l===1?1:l<=10?2:l<=16?3:4,used:0,pact:true}],message);
     } else {
-      const caster=['Ranger','Paladin'].includes(n)?Math.ceil(l/2):['Bard','Cleric','Druid','Sorcerer','Wizard'].includes(n)?l:0;
+      const caster=['Ranger','Paladin','Artificer'].includes(n)?Math.ceil(l/2):['Bard','Cleric','Druid','Sorcerer','Wizard'].includes(n)?l:0;
       assert.deepEqual(slots.map(s=>s.max),full[caster],message);
     }
     for (const key of ['maxHp','ac','passive','speed','initiativeBonus','proficiency','scores','attacks'])

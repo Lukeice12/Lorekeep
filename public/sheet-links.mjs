@@ -10,14 +10,16 @@ const choices = {
   mode:['melee','ranged','other'], activation:Object.keys(actionTimes),
   recovery:['short','long','manual'],
 };
-const lengths={base:120,damageType:60,range:80,description:1500,duration:100,components:100,school:60};
-const flags=['customized','mastery','proficient','concentration','ritual','autoEquip','managed','granted','atWill'];
-const numeric={hit:[-999,999],dc:[1,999],stat:[1,6],bonus:[-999,999],shortRecover:[1,999]};
+const lengths={base:120,damageType:60,range:80,description:6000,duration:100,components:100,school:60,
+  source:120,category:100,rarity:60,material:400,area:90,casting:160,tags:250,attunement:300,properties:400,book:120};
+const flags=['customized','mastery','proficient','concentration','ritual','autoEquip','managed','granted','atWill','isContainer','canAttune','magic','consumable','canEquip','legacy','alwaysPrepared'];
+const numeric={hit:[-999,999],dc:[1,999],stat:[1,6],bonus:[-999,999],shortRecover:[1,999],restValue:[0,999],shortMinimum:[1,999],costCp:[0,999999999],armor:[0,999],strength:[0,99],chargeMax:[1,999],chargesUsed:[0,999],capacity:[0,999999],ability:[1,6],castAt:[0,9]};
 const plain=(s,n)=>typeof s==='string' && s.length<=n && !/[\x00-\x1f\x7f]/.test(s);
 export function validMeta(meta) {
   if (!meta || typeof meta!=='object' || Object.getPrototypeOf(meta)!==Object.prototype) return false;
+  if ('chargesUsed' in meta&&(!meta.chargeMax||meta.chargesUsed>meta.chargeMax)) return false;
   for (const [k,v] of Object.entries(meta)) {
-    if (k==='ref'||k==='freeRef') {
+    if (k==='ref'||k==='freeRef'||k==='container') {
       if (typeof v!=='string' || !/^[a-z][a-z0-9-]{1,48}$/.test(v)) return false;
     } else if (k==='weight') {
       if (!Number.isFinite(v) || v<0 || v>99999) return false;

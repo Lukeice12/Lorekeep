@@ -236,9 +236,13 @@ Enter a name and select the portrait to choose a picture. Use **Back**, **Next**
 
 To level up, use the level selector or **+** beside the class. In XP mode, enter XP in **Settings** first. Review new features, spells and HP, then select **Review & save → Save character**. Removing a class or lowering a level requires confirmation. You can discard invalid selections before saving. Existing damage and spent resources carry over. A live combatant keeps its current encounter values. Other players cannot edit your character. If another window saves conflicting changes, reopen Manage to review them.
 
-The built-in rules cover the twelve core classes at levels 1–20, one open subclass for each, nine species, four backgrounds, 339 spells and 183 equipment entries. Use **Custom** for other subclasses, backgrounds and species, then **Manage custom** for their special actions and spells. Rules from other books and table-specific interactions can need manual adjustments. The builder does not unlock D&D Beyond purchases or write changes back to Beyond.
+The builder offers 14 classes, 159 subclass paths, 100 species and variants, 180 backgrounds, 287 feats, 599 spells and 184 equipment entries. The counts include legacy options and distinct versions of revised options. The core classes use 2024 progression. The revised Artificer and [Blood Hunter](https://www.dndbeyond.com/classes/357975-blood-hunter) use separate level tables.
 
-This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at [https://www.dndbeyond.com/srd](https://www.dndbeyond.com/srd). The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at [https://creativecommons.org/licenses/by/4.0/legalcode](https://creativecommons.org/licenses/by/4.0/legalcode). Lorekeep reorganizes the tables, summarizes mechanics, and calculates sheet values from your selections.
+Use **Class → Manage feats** to find bonus feats by source, type or words in the benefit. Enable **Available to me** to hide choices with unmet requirements. Pick level-up feats under their class feature. Browse backgrounds and species by source or search for a particular trait. The catalogs open on demand.
+
+Some conditional benefits need a ruling or manual adjustment at the table. Use **Custom** for other subclasses, backgrounds and species, then **Manage custom** for their special actions and spells. Lorekeep does not unlock books or write changes back to Beyond.
+
+This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at [https://www.dndbeyond.com/srd](https://www.dndbeyond.com/srd). The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at [https://creativecommons.org/licenses/by/4.0/legalcode](https://creativecommons.org/licenses/by/4.0/legalcode). Lorekeep reorganizes the tables, summarizes mechanics, and calculates sheet values from your selections. See [SRD sources](SRD.md) for the older rules and credits.
 
 ## Play from your character sheet
 
@@ -254,11 +258,25 @@ DMs open **Characters** and select a character. Players open **Character** after
 - Click the portrait to upload a PNG, JPEG or WebP from your device. Lorekeep stores a smaller copy with the campaign. It takes priority over future Beyond updates. Select the default portrait in the same menu to switch back.
 - Use **Extras** for PDF refresh and the DM's notes and relationships. A shared table never grants players access to DM notes.
 
+### Inspect a rule or update a note
+
+Select a name to open the details panel beside the sheet. For example, **Actions → Unarmed Strike** shows the character’s attack modifier, damage, reach and save DC, with separate explanations for damage, grappling and shoving. Selecting the number still rolls immediately. A skill or saving throw opens its roll options. Use the panel’s back button to return from a related entry.
+
+Open **Notes** and select a section to read or edit it. These notes are visible to the assigned player and DMs. Keep secrets in the separate DM notes. If someone changes the same section while you type, you can review their edit before saving.
+
+### Manage personal money
+
+Under **Inventory**, click the coin balance. Enter whole amounts of platinum, gold, electrum, silver or copper and select **Add** or **Remove**. With **Make change** on, the sheet can spend a larger coin and return the difference. **Clear** resets the input boxes and leaves the balance alone.
+
+In the panel’s **Settings**, choose whether coins count toward encumbrance. Enable **Keep coins in containers** to move coins between your purse and bags. Removing a bag returns its coins to the purse. Under **Lifestyle expenses**, choose a lifestyle and number of days. Only **Pay** spends money. Your campaign treasury is separate.
+
 ### Customize an attack, item or spell
 
-Open **Actions → Manage custom** to create a weapon, item, spell or action. Click a name in **Actions**, **Spells**, **Inventory** or **Features & traits** to edit it directly. For a renamed weapon, leave its original type in **Base item**. Change the name, range, damage dice, mastery and notes as needed.
+Open **Actions → Manage custom** to create a weapon, item, spell or action. Click a name in **Actions**, **Spells**, **Inventory** or **Features & traits**, then select **Customize** in the details panel. For a renamed weapon, leave its original type in **Base item**. Change the name, range, damage dice, mastery and notes as needed.
 
 Select **Show in Attacks** to give an entry a roll button or save DC in the attack list. Clear it to leave the entry in its original tab. Use **Calculate to hit** for a modifier based on the chosen ability, proficiency and an optional bonus, or choose **Manual** to set a fixed number. For a feature that has limited uses, set its maximum, uses spent and recovery rule.
+
+For a wand or another charged item, set **Maximum charges** and **Charges spent** under **Customize**. Choose **Spend charge** or **Restore charge** in the details panel during play. Use the item’s recharge rule to decide when to restore charges.
 
 For conditional damage, put dice such as **2d8+4** and **1d8** in the notes. Click each underlined roll when the effect applies. Your usual damage button keeps its original formula.
 
@@ -270,9 +288,11 @@ The assigned player and DMs see saved changes in their open sheets. If a connect
 
 The host reads the public character using its numeric ID. No Beyond password, session cookie, share code or extra account is needed. The [character service is unofficial](https://www.dndbeyond.com/forums/d-d-beyond-general/general-discussion/192944-api-questions) and may change or refuse access. If you prefer to keep the sheet private, use a PDF or a manual character. The last saved sheet stays usable when Beyond is offline.
 
-The link imports the public character portrait when available, item customizations and custom spells marked for the attack list. Spells that only require a saving throw stay under **Spells** unless explicitly added to **Attacks**. A customized weapon and its attack share an entry, so renaming it updates both tabs.
+The link imports the fields Beyond makes available for that character. These can include the portrait, backstory, traits, organizations, allies, enemies, possessions, other notes, equipment containers, item details, coin, lifestyle, features, conditions, companions, spells and custom attacks. Check **Background**, **Notes** and **Inventory** after your first sync. A public link cannot retrieve sections withheld by Beyond. Spells that only require a saving throw stay under **Spells** unless explicitly added to **Attacks**. A customized weapon and its attack share an entry, so renaming it updates both tabs.
 
 While the host is running, linked characters refresh about every two minutes. Very large libraries rotate in batches of 30. Select **Sync now** to review changes immediately. Local changes take priority when a value differs from the last import. **Use Beyond values for edited fields** lets you review the source values again before saving. Local-only items and personal notes stay in place. Open **Edit → D&D Beyond · Manage sync** to pause automatic updates or clear the link to disconnect. Lorekeep never writes back to D&D Beyond.
+
+Open **Review notes & traits** to see the sections Beyond supplied. If a section has a local edit, expand **Compare** and choose **Use this note from Beyond** to replace just that section. You can undo that choice before saving. To keep the current local version, leave it alone. A warning identifies lists or text fields that hit a sheet limit.
 
 Use the shortcuts across the editor to reach stats, skills and saving throws, attacks, spells and slots, equipment, coins, features, training and personal history. Check bonuses on homebrew or conditional abilities after importing. The combat tracker controls active turns and HP in combat. Personal equipment and coins stay separate from market transactions. Only DMs manage handout permissions. Sheet details are for the assigned player and DMs.
 
@@ -282,7 +302,7 @@ DMs can choose **Characters → Import Beyond PDF**. Get a fresh fillable export
 
 Players can open **Character → Import Beyond PDF** after joining. For an assigned character, use **Refresh from PDF** instead. Both sides can review individual attacks and correct their hit bonus, save DC, damage, range and notes. If a sheet uses unusual field names or an unsupported damage combination, use **Edit sheet → Add attack** to enter it manually.
 
-Lorekeep reads PDF form fields locally. It offers a review before saving the name, player, species, class and level, AC, maximum HP, initiative modifier, Passive Perception, speed, proficiency bonus and six ability scores. Check the values because field names differ between exports. You can fill fields manually and link the original sheet even without a PDF. Uploaded sheet PDFs are not kept. Portraits added separately are stored locally.
+Lorekeep reads PDF form fields locally. It offers a review before saving the name, player, species, class and level, AC, maximum HP, initiative modifier, Passive Perception, speed, proficiency bonus and six ability scores. When present, it can also read fillable note and background fields, identity, proficiencies, languages, defenses, spellcasting values and coins. Check the values because field names differ between exports. Scans and flattened text lack the named fields this importer uses. You can fill fields manually and link the original sheet even without a PDF. Uploaded sheet PDFs are not kept. Portraits added separately are stored locally.
 
 **Refresh from PDF** on an existing character updates that record. Missing fields keep their old values. PDF imports are snapshots. Refresh after leveling up or connect a public link to enable sync. Combatants already in an encounter keep their current values.
 

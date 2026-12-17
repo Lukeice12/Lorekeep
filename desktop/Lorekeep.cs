@@ -14,8 +14,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("Lorekeep")]
 [assembly: AssemblyProduct("Lorekeep")]
 [assembly: AssemblyDescription("Campaign workspace for Windows")]
-[assembly: AssemblyVersion("0.1.7.0")]
-[assembly: AssemblyFileVersion("0.1.7.0")]
+[assembly: AssemblyVersion("0.1.8.0")]
+[assembly: AssemblyFileVersion("0.1.8.0")]
 
 internal static class Program {
     [STAThread]

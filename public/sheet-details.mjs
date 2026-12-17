@@ -1,8 +1,11 @@
+import {coinIcon} from './coin-view.mjs';
 import { field, h, icon, input, opt, select } from './shared.mjs';
 import { abilities } from './table-share.mjs';
 import { d20, signed } from './dice-model.mjs';
 import { validMeta } from './sheet-links.mjs';
 import { validOrigins } from './creator/schema.mjs';
+import { identity, story, storyLimit, companionFields, conditionNames, detailLimit, rowLimits } from './sheet-profile.mjs';
+import { validWallet, reconcileBags } from './coin-model.mjs';
 import { validModes } from './check-modes.mjs';
 
 // These fields belong to the private sheet. Personal languages, background and
@@ -15,34 +18,26 @@ const skills = {
 };
 const checks = { saves, skills };
 export const modeKeys=[...Object.keys(skills),...Object.keys(saves),'initiative'];
-const playKeys=['rollSources','rollChoices','hitRecovery','pact','restMax','origins'];
+const playKeys=['rollSources','rollChoices','hitRecovery','pact','restMax','origins','wallet','companions','conditions'];
 const ranks = new Map([[0, 'None'], [0.5, 'Half'], [1, 'Proficient'], [2, 'Expertise']]);
 export { checks, ranks, modifier };
 const levels = Array.from({ length: 9 }, (_, i) => String(i + 1));
 const coins = { cp: 'Copper', sp: 'Silver', ep: 'Electrum', gp: 'Gold', pp: 'Platinum' };
-const identity = {
-  background: 'Personal background', alignment: 'Alignment', faith: 'Faith', size: 'Size',
-  age: 'Age', height: 'Height', weight: 'Weight', eyes: 'Eyes', hair: 'Hair', skin: 'Skin',
-};
 const training = {
   senses: 'Senses', defenses: 'Resistances, immunities & vulnerabilities',
   proficiencies: 'Armor, weapons, tools & other proficiencies', languages: 'Languages spoken or signed',
 };
-const story = {
-  appearance: 'Appearance', traits: 'Personality traits', ideals: 'Ideals', bonds: 'Bonds',
-  flaws: 'Flaws', allies: 'Allies & organizations', backstory: 'Backstory', notes: 'Character notes',
-};
 const texts = { hitDice: 'Hit dice', ...identity, ...training, ...story };
-const textLimit = key => Object.hasOwn(story, key) ? 4000 : Object.hasOwn(training, key) ? 2000 : 250;
+const textLimit = key => Object.hasOwn(training, key) ? 2000 : storyLimit(key);
 const numbers = {
   xp: [0, 999999999], spellDc: [0, 999], spellAttack: [-999, 999], bonus: [-999, 999],
   override: [-999, 999], used: [0, 999], uses: [0, 999], max: [0, 999], quantity: [0, 999999],
   level: [0, 9], coin: [0, 999999999],
 };
 const lists = {
-  inventory: { title: 'Inventory', noun: 'item', limit: 150, numbers: ['quantity'], flags: ['equipped', 'attuned'] },
-  spellbook: { title: 'Spellbook', noun: 'spell', limit: 200, numbers: ['level'], flags: ['prepared'] },
-  features: { title: 'Features & feats', noun: 'feature', limit: 100, numbers: ['uses', 'max'], flags: [] },
+  inventory: { title: 'Inventory', noun: 'item', limit: rowLimits.inventory, numbers: ['quantity'], flags: ['equipped', 'attuned'] },
+  spellbook: { title: 'Spellbook', noun: 'spell', limit: rowLimits.spellbook, numbers: ['level'], flags: ['prepared'] },
+  features: { title: 'Features & feats', noun: 'feature', limit: rowLimits.features, numbers: ['uses', 'max'], flags: [] },
 };
 const keys = [
   ...Object.keys(texts), ...Object.keys(checks), ...Object.keys(lists), ...playKeys,
@@ -87,6 +82,11 @@ export function detailError(d) {
   }
   if ('coins' in d && (!allowed(d.coins, Object.keys(coins)) ||
       !Object.values(d.coins).every(n => integer(n, numbers.coin)))) return 'Use whole, non-negative coin amounts.';
+  if ('companions' in d && (!Array.isArray(d.companions)||d.companions.length>rowLimits.companions||d.companions.some(c=>
+    !allowed(c,Object.keys(companionFields))||!c.name||Object.entries(c).some(([k,v])=>!plain(v,companionFields[k],k==='notes')))))
+    return 'Check the names and details of companion creatures.';
+  if ('conditions' in d && (!Array.isArray(d.conditions)||d.conditions.length>conditionNames.length||
+      !d.conditions.every(c=>conditionNames.includes(c)))) return 'Check the character conditions.';
   if ('slots' in d) {
     if (!allowed(d.slots, levels)) return 'Use spell slot levels 1 to 9.';
     for (const [level, row] of Object.entries(d.slots)) {
@@ -107,7 +107,8 @@ export function detailError(d) {
           !withinMax(row.uses, row.max)) return 'Check the name, notes and values for each ' + list.noun + '.';
     }
   }
-  return JSON.stringify(d).length > 160000 ? 'Shorten the character details before saving.' : '';
+  if ('wallet' in d && !validWallet(d)) return 'Check your container coin allocations.';
+  return JSON.stringify(d).length > detailLimit ? 'Shorten the character details before saving.' : '';
 }
 
 const label = key => key[0].toUpperCase() + key.slice(1);
@@ -121,7 +122,7 @@ function numeric(key, value, title, kind = key.split('.').at(-1)) {
   return `<input type="number" aria-label="${h(title)}" name="${path(key)}" value="${h(value)}" min="${min}" max="${max}">`;
 }
 function multiline(key, title, value, limit) {
-  return field(title, `<textarea rows="${limit === 4000 ? 3 : 2}" name="${path(key)}" maxlength="${limit}">\n${h(value)}</textarea>`);
+  return field(title, `<textarea rows="${limit > 2000 ? 3 : 2}" name="${path(key)}" maxlength="${limit}">\n${h(value)}</textarea>`);
 }
 
 // FormData omits unchecked boxes. Preserve explicit false, empty containers
@@ -172,6 +173,7 @@ export function detailsFrom(v) {
     }
     if (get(key) || rows.length) result[key] = rows;
   }
+  reconcileBags(result);
   const error = detailError(result);
   if (error) throw Error(error);
   return result;
@@ -218,7 +220,8 @@ function spellFields(d) {
 }
 const usage = (used, max) => used == null ? (max == null ? '' : max + ' max') : used + (max == null ? '' : ' / ' + max) + ' used';
 function rowInfo(key, row) {
-  const values = key === 'inventory' ? [row.quantity == null ? '' : '×' + row.quantity, row.equipped && 'Equipped', row.attuned && 'Attuned'] :
+  const values = key === 'inventory' ? [row.quantity == null ? '' : '×' + row.quantity, row.equipped && 'Equipped', row.attuned && 'Attuned',
+    row.meta?.chargeMax&&(row.meta.chargeMax-(row.meta.chargesUsed||0))+' / '+row.meta.chargeMax+' charges'] :
     key === 'spellbook' ? [row.level == null ? '' : row.level ? 'Level ' + row.level : 'Cantrip', row.prepared && 'Prepared'] :
     [usage(row.uses, row.max)];
   return values.filter(Boolean).join(' · ');
@@ -255,7 +258,7 @@ function textFields(d, group) {
 function gearFields(d) {
   return `<h3>Coins</h3>${keep('coins', d.coins)}
     <div class="sd-coins">${Object.entries(coins).map(([k, title]) =>
-      field(k.toUpperCase(), numeric('coins.' + k, d.coins?.[k], title + ' pieces', 'coin'))).join('')}</div>
+      field(k.toUpperCase(), numeric('coins.' + k, d.coins?.[k], title + ' pieces', 'coin')).replace(k.toUpperCase(),coinIcon(k,14)+k.toUpperCase())).join('')}</div>
     <small>Sheet coins and equipment are separate from the campaign market.</small>
     ${listFields('inventory', d.inventory)}`;
 }

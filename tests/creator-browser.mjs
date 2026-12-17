@@ -14,6 +14,22 @@ const cb=(p,action,value)=>click(p,'.character-builder [data-cb="'+action+'"]'+(
 const step=(p,name)=>click(p,'.character-builder nav [data-value="'+name+'"]');
 const input=(p,name)=>p.locator('.character-builder [data-field="'+name+'"]').first();
 const set=(p,key,value)=>input(p,key).selectOption(value);
+async function openField(p,key) {
+  const field=input(p,key);
+  const wrapper=field.locator('xpath=ancestor::details[1]');
+  if (await wrapper.count()&&!await wrapper.getAttribute('open')&&await wrapper.evaluate(el=>!el.open)) await wrapper.locator('summary').first().click();
+  await field.waitFor({state:'visible'});
+}
+async function browse(p,key,value,query=value) {
+  const group=p.locator('[data-panel="browse-'+key+'"]');
+  await group.locator('summary').click();
+  const search=group.locator('[data-catalog-search]');
+  await search.fill('definitely-no-hit');
+  assert.equal(await group.locator('.cb-catalog-option:visible').count(),0);
+  await search.fill(query);
+  await cb(p,'origin-option',key+':'+value);
+  assert.equal(await input(p,key).inputValue(),value);
+}
 const pc=()=>store.read().campaigns[0].entries.find(e=>e.name==='Linden Harth');
 const check=(p,key)=>p.locator('.hs-check-name[data-value="'+key+'"]');
 const hero=(p,k)=>click(p,'[data-hero="'+k+'"]');
@@ -78,7 +94,7 @@ try {
   await player.locator('.cb-avatar img').waitFor();
   await shot(player,'settings');
   await cb(player,'next');
-  assert.equal(await player.locator('.cb-class-tile').count(),12);
+  assert.equal(await player.locator('.cb-class-tile').count(),14);
   await shot(player,'choose');
   await cb(player,'chooseClass','Paladin');
   await set(player,'level:Paladin','5');
@@ -93,17 +109,46 @@ try {
   assert.doesNotMatch(await player.locator('.cb-hit').innerText(),/Maximum · 123 HP/);
   await cb(player,'hp');
   await step(player,'Background');
-  await set(player,'background','Soldier');
+  await browse(player,'background','Haunted One');
+  await browse(player,'background','Soldier','Soldier');
   await click(player,'[data-panel=notes] summary');
   await input(player,'story.backstory').fill('Private character history.');
   await step(player,'Species');
-  await set(player,'species','Goliath');
+  await browse(player,'species','Deep Gnome');
+  await browse(player,'species','Goliath');
   await set(player,'pick:giant.power',{label:'Fire’s Burn (Fire Giant)'});
   await cb(player,'suggest');
   await shot(player,'species');
   await step(player,'Class');
   await shot(player,'class');
   assert.match(await player.locator('.cb-class-card').innerText(),/Oath of Devotion/);
+  await openField(player,'subclass:Paladin');
+  await set(player,'subclass:Paladin','Oath of the Open Sea');
+  assert.match(await player.locator('.cb-class-card').innerText(),/Marine Layer/);
+  await set(player,'subclass:Paladin','Oath of Devotion');
+  const catalog=player.locator('[data-panel="manage-feats"]');
+  assert.equal(await catalog.locator('.cb-catalog-option').count(),0);
+  await click(player,'[data-panel="manage-feats"] summary');
+  await catalog.locator('[data-catalog-filter=kind]').selectOption('Dragonmark');
+  assert.equal(await catalog.locator('.cb-catalog-option').count(),13);
+  await catalog.locator('[data-catalog-filter=source]').selectOption('Eberron • Forge of the Artificer');
+  await catalog.locator('[data-catalog-search]').fill('Cure Wounds');
+  assert.ok(await catalog.locator('[data-value="Mark of Healing"]').isVisible());
+  await shot(player,'feats-filtered');
+  await catalog.locator('[data-catalog-clear]').click();
+  await catalog.locator('[data-catalog-filter=eligible]').check();
+  assert.equal(await catalog.locator('.cb-catalog-option:disabled').count(),0);
+  assert.equal(await catalog.locator('[data-value="Boon of Fate"]').count(),0);
+  await catalog.locator('[data-catalog-clear]').click();
+  await catalog.locator('[data-catalog-search]').fill('Tough');
+  await cb(player,'bonusFeat','Tough');
+  assert.equal(await catalog.locator('[data-catalog-search]').inputValue(),'Tough');
+  await catalog.locator('[data-catalog-clear]').click();
+  assert.match(await player.locator('.cb-bonus-choice').innerText(),/Tough/);
+  await shot(player,'extra-feat');
+  await cb(player,'bonusFeat','Tough');
+  assert.equal(await player.locator('.cb-bonus-choice').count(),0);
+  await click(player,'[data-panel="manage-feats"] summary');
   await cb(player,'magic','Paladin');
   await shot(player,'magic');
   await player.locator('[data-search=spell]').fill('Fireball');
@@ -164,7 +209,8 @@ try {
   const dieFor=(p,key)=>p.locator('.hs-check').filter({has:check(p,key)}).locator('[data-do=sheetRoll]');
   assert.equal(await dieFor(player,'athletics').getAttribute('data-roll-mode'),'normal');
   await check(player,'athletics').click();
-  await click(player,'.hc-dialog [data-once=advantage]');
+  await shot(player,'skill');
+  await click(player,'.hero-drawer .hd-check-quick [data-roll-mode=advantage]');
   await player.locator('#dice-tray .roll strong').waitFor();
   assert.match(await player.locator('#dice-tray .roll').first().innerText(),/advantage/);
   await click(player,'#dice-tray [data-do=close]');
@@ -204,9 +250,10 @@ try {
   await cb(player,'close');
   await click(player,'[data-hero=tab][data-value=actions]');
   await check(player,'athletics').click();
-  assert.match(await player.locator('.hc-dialog').innerText(),/Powerful Build/);
-  await player.locator('.hc-dialog [name=mode]').selectOption('advantage');
-  await finish(player);
+  assert.match(await player.locator('.hero-drawer').innerText(),/Powerful Build/);
+  await player.locator('.hero-drawer [name=mode]').selectOption('advantage');
+  await click(player,'.hd-check-form [type=submit]');
+  await player.locator('.hero-drawer').waitFor({state:'hidden'});
   await dm.locator('.hs-check-name[data-value=athletics] [data-conditional=false]').waitFor();
   await player.locator('[data-hp-input=amount]').fill('15');
   await hero(player,'damage');
@@ -281,6 +328,51 @@ try {
   await click(dm,'[data-hero=tab][data-value=spells]');
   assert.equal(await dm.locator('.hs-spell').count(),mica.details.spellbook.filter(r=>r.prepared).length);
   console.log('PASS Draft portrait, free casts, ordinary casting, Wizard recovery and display preferences')
+  for (const [cls,sub,level] of [['Artificer','Armorer',9],['Blood Hunter','Order of the Profane Soul',7],['Rogue','Arcane Trickster',7]]) {
+    await hero(dm,'close');
+    await click(dm,'[data-do=createHero]');
+    await input(dm,'name').fill('Test '+cls);
+    await step(dm,'Class');
+    await cb(dm,'chooseClass',cls);
+    await set(dm,'level:'+cls,String(level));
+    await openField(dm,'subclass:'+cls);
+    await set(dm,'subclass:'+cls,sub);
+    await cb(dm,'suggest');
+    if (cls==='Artificer') {
+      await openField(dm,'pick:Artificer.armor');
+      await set(dm,'pick:Artificer.armor','Infiltrator');
+      await shot(dm,'armorer');
+    }
+    if (cls==='Blood Hunter') {
+      await openField(dm,'pick:Blood Hunter.ability');
+      await set(dm,'pick:Blood Hunter.ability','Wisdom');
+      await openField(dm,'pick:Blood Hunter.patron');
+      await set(dm,'pick:Blood Hunter.patron','Fiend');
+      await shot(dm,'hunter');
+    }
+    await cb(dm,'magic',cls);
+    if (cls==='Rogue') {
+      await dm.locator('[data-search=spell]').fill("Melf's Acid Arrow");
+      assert.match(await dm.locator('[data-results=spell]').innerText(),/Acid Arrow/);
+      await set(dm,'view:spellSource','Xanathar’s Guide to Everything');
+      assert.doesNotMatch(await dm.locator('[data-results=spell]').innerText(),/Acid Arrow/);
+      await dm.locator('[data-search=spell]').fill('Shadow Blade');
+      assert.match(await dm.locator('[data-results=spell]').innerText(),/Shadow Blade/);
+      await shot(dm,'magic-expanded');
+      await set(dm,'view:spellSource','');
+    }
+    await save(dm);
+    const saved=store.read().campaigns[0].entries.find(e=>e.name==='Test '+cls);
+    assert.equal(saved.build.classes[0].subclass,sub);
+    if (cls==='Artificer') assert.ok(saved.attacks.some(a=>a.name==='Lightning Launcher'));
+    if (cls==='Blood Hunter') {
+      assert.equal(saved.details.spellAbility,'wisdom');
+      assert.equal(saved.details.pact.level,2);
+      assert(saved.details.spellbook.some(s=>s.name==='Scorching Ray'&&s.meta.granted));
+    }
+    if (cls==='Rogue') assert(saved.details.spellbook.some(s=>s.name==='Mage Hand'&&s.meta.granted));
+  }
+  console.log('PASS Searchable origins, bonus feats, oath changes, Artificer, Blood Hunter and Arcane Trickster saved and verified');
   assert.deepEqual(errors,[]);
   console.log('PASS All builder steps fit a phone, DM creation opens the new Wizard sheet');
 } catch(error) {

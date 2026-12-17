@@ -1,5 +1,6 @@
 // Level tables adapted from SRD 5.2.1, pp. 28-82. See attribution.mjs.
 // Entries are indexed from 0 for level 1, except subclass levels, keyed by level.
+import {specialistFeatures,specialistProgress,specialistDefaults} from './specialists.mjs';
 export const slotTable=[[],
   [2],
   [3],
@@ -23,6 +24,7 @@ export const slotTable=[[],
   [4,3,3,3,3,2,2,1,1]
 ];
 export const progress={
+  ...specialistProgress,
   Barbarian:{"rage":[2,2,3,3,3,4,4,4,4,4,4,5,5,5,5,5,6,6,6,6],"rageBonus":[2,2,2,2,2,2,2,2,3,3,3,3,3,3,3,4,4,4,4,4],"masteries":[2,2,2,3,3,3,3,3,3,4,4,4,4,4,4,4,4,4,4,4]},
   Bard:{"bardic":[6,6,6,6,8,8,8,8,8,10,10,10,10,10,12,12,12,12,12,12],"cantrips":[2,2,2,3,3,3,3,3,3,4,4,4,4,4,4,4,4,4,4,4],"prepared":[4,5,6,7,9,10,11,12,14,15,16,16,17,17,18,18,19,20,21,22]},
   Cleric:{"divinity":[0,2,2,2,2,3,3,3,3,3,3,3,3,3,3,3,3,4,4,4],"cantrips":[3,3,3,4,4,4,4,4,4,5,5,5,5,5,5,5,5,5,5,5],"prepared":[4,5,6,7,9,10,11,12,14,15,16,16,17,17,18,18,19,20,21,22]},
@@ -37,6 +39,7 @@ export const progress={
   Wizard:{"cantrips":[3,3,3,4,4,4,4,4,4,5,5,5,5,5,5,5,5,5,5,5],"prepared":[4,5,6,7,9,10,11,12,14,15,16,16,17,18,19,21,22,23,24,25]},
 };
 export const classFeatures={
+  ...specialistFeatures,
   Barbarian:[["Rage","Unarmored Defense","Weapon Mastery"],["Danger Sense","Reckless Attack"],["Barbarian Subclass","Primal Knowledge"],["Ability Score Improvement"],["Extra Attack","Fast Movement"],["Subclass feature"],["Feral Instinct","Instinctive Pounce"],["Ability Score Improvement"],["Brutal Strike"],["Subclass feature"],["Relentless Rage"],["Ability Score Improvement"],["Improved Brutal Strike"],["Subclass feature"],["Persistent Rage"],["Ability Score Improvement"],["Improved Brutal Strike"],["Indomitable Might"],["Epic Boon"],["Primal Champion"]],
   Bard:[["Bardic Inspiration","Spellcasting"],["Expertise","Jack of All Trades"],["Bard Subclass"],["Ability Score Improvement"],["Font of Inspiration"],["Subclass feature"],["Countercharm"],["Ability Score Improvement"],["Expertise"],["Magical Secrets"],[],["Ability Score Improvement"],[],["Subclass feature"],[],["Ability Score Improvement"],[],["Superior Inspiration"],["Epic Boon"],["Words of Creation"]],
   Cleric:[["Spellcasting","Divine Order"],["Channel Divinity"],["Cleric Subclass"],["Ability Score Improvement"],["Sear Undead"],["Subclass feature"],["Blessed Strikes"],["Ability Score Improvement"],[],["Divine Intervention"],[],["Ability Score Improvement"],[],["Improved Blessed Strikes"],[],["Ability Score Improvement"],["Subclass feature"],[],["Epic Boon"],["Greater Divine Intervention"]],
@@ -51,6 +54,7 @@ export const classFeatures={
   Wizard:[["Spellcasting","Ritual Adept","Arcane Recovery"],["Scholar"],["Wizard Subclass"],["Ability Score Improvement"],["Memorize Spell"],["Subclass feature"],[],["Ability Score Improvement"],[],["Subclass feature"],[],["Ability Score Improvement"],[],["Subclass feature"],[],["Ability Score Improvement"],[],["Spell Mastery"],["Epic Boon"],["Signature Spells"]],
 };
 export const subclasses={
+  ...specialistDefaults,
   Barbarian:["Path of the Berserker",{"3":["Frenzy"],"6":["Mindless Rage"],"10":["Retaliation"],"14":["Intimidating Presence"]}],
   Bard:["College of Lore",{"3":["Bonus Proficiencies","Cutting Words"],"6":["Magical Discoveries"],"14":["Peerless Skill"]}],
   Cleric:["Life Domain",{"3":["Disciple of Life","Life Domain Spells","Preserve Life"],"6":["Blessed Healer"],"17":["Supreme Healing"]}],

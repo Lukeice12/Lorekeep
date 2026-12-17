@@ -113,7 +113,7 @@ test('Host rejects bad origin, injected campaign fields, unearned spells, invali
     c=>{c.draft.classes[0].name='constructor';},c=>{c.draft.species='__proto__';},
     c=>{c.draft.classes.push(c.draft.classes[0]);},c=>{c.draft.picks.constructor=[];},
     c=>{c.draft.items[0].from=4;},c=>{c.draft.items[0].meta={ref:'my-item'};},
-    c=>{c.draft.story.notes='x'.repeat(4001);},c=>{c.draft.coins.gp=-1;},
+    c=>{c.draft.story.notes='x'.repeat(32769);},c=>{c.draft.coins.gp=-1;},
     c=>{c.draft.settings.hp='rolled';c.draft.hitRolls['Wizard.2']=12;},
     c=>{c.draft.adjust[3]=0.1;},c=>{c.draft.override[4]=99999;},
   ]) {

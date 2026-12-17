@@ -261,3 +261,39 @@ test('A request started on one seat assignment cannot finish against its replace
     req.destroy();
   }
 });
+
+test('Journal and money belong to one sheet, reject stale input, and never touch the party market or expose notes',async t=>{
+  const {act,post,view,store,guest,join,host,campaignId}=await setup(t,true);
+  const old=store.read(),account=structuredClone(old.campaigns[0].economy);
+  const spectator=await join('spectator'),other=await join('player','b');
+  const personal={action:'journal',name:'backstory',value:'An old promise\nOld friends.'};
+  const oldCmd=guestRequest(await view(),personal);
+  assert.equal((await post(oldCmd)).status,200);
+  assert.equal((await post({...oldCmd,value:'Stale text'})).status,409);
+  assert.equal((await guest(play,oldCmd,spectator.cookie)).status,403);
+  assert.equal((await guest(play,oldCmd,other.cookie)).status,403);
+  assert.equal((await act({...personal,name:'secret'})).status,400);
+  assert.equal((await act({...personal,value:'x'.repeat(32769)})).status,400);
+  assert.equal((await act({...personal,name:'notes',value:'x'.repeat(32768)})).status,200);
+  const command={action:'wallet',value:{op:'add',from:'',amount:{gp:21,sp:6}}};
+  const snapshot=guestRequest(await view(),command);
+  assert.equal((await post(snapshot)).status,200);
+  assert.equal((await post(snapshot)).status,409);
+  for (const amount of [{gp:-5},{gp:1.75},{gp:'7'},{gp:1,credit:44},{gp:0},{pp:1e9}])
+    assert.equal((await act({...command,value:{...command.value,amount}})).status,400);
+  assert.equal((await act({...command,value:{op:'remove',from:'',amount:{gp:22}}})).status,400);
+  assert.equal((await act({...command,value:{op:'move',from:'',to:'admin',amount:{gp:5}}})).status,400);
+  assert.equal((await guest(play,snapshot,other.cookie)).status,403);
+  assert.equal((await guest(play,snapshot,spectator.cookie)).status,403);
+  assert.equal((await host(play,{...snapshot,campaignId})).status,409);
+  const now=store.read(),d=hero(now).details;
+  assert.equal(d.backstory,personal.value);
+  assert.deepEqual(d.coins,{gp:21,sp:6});
+  assert.deepEqual(now.campaigns[0].economy,account);
+  assert.equal(hero(now).secret,hero(old).secret);
+  assert.equal(hero(now).notes,hero(old).notes);
+  for(const seat of [other,spectator]) {
+    const data=(await guest('/api/table',null,seat.cookie)).data;
+    assert.doesNotMatch(JSON.stringify(data),/An old promise|Old friends/);
+  }
+});

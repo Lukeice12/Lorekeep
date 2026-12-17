@@ -1,6 +1,7 @@
 // Spell facts adapted from SRD 5.2.1, pp. 107-175. See attribution.mjs.
 // A trailing plus applies the casting modifier. Effects are per target,
 // beam, ray or initial impact; do not aggregate separately rolled attacks.
+import {extraSpells,spellAliases,artificerList} from './extra-spells.mjs';
 const rows=[
   ["Acid Arrow",2,"Evocation",["Wizard"],"Action","90 feet","V, S, M","Instantaneous",0,107,"ranged","","4d4","Acid"],
   ["Acid Splash",0,"Evocation",["Sorcerer","Wizard"],"Action","60 feet","V, S","Instantaneous",0,107,"","dexterity","1d6","Acid"],
@@ -342,6 +343,20 @@ const rows=[
   ["Word of Recall",6,"Conjuration",["Cleric"],"Action","5 feet","V","Instantaneous",0,175],
   ["Zone of Truth",2,"Enchantment",["Bard","Cleric","Paladin"],"Action","60 feet","V, S","10 minutes",0,175,"","charisma"]
 ];
-export const spells=rows.map(([name,level,school,classes,time,range,components,duration,ritual,page,attack,save,roll,type])=>
-  ({name,level,school,classes,time,range,components,duration,ritual:!!ritual,page,attack,save,roll,type,concentration:duration.startsWith('Concentration')}));
+const base=rows.map(([name,level,school,classes,time,range,components,duration,ritual,page,attack,save,roll,type])=>
+  ({name,level,school,classes:artificerList.has(name)?[...classes,'Artificer']:classes,
+    time,range,components,duration,ritual:!!ritual,page,alias:spellAliases[name],attack,save,roll,type,concentration:duration.startsWith('Concentration')}));
+export const spells=[...base,...extraSpells];
+export const spellSource=s=>s.source||'SRD 5.2.1';
 export const spellIndex=new Map(spells.map(s=>[s.name,s]));
+export const spellKey=name=>String(name||'').trim().toLowerCase().replaceAll("'",'’').replace(/[‐–]/g,'-');
+const byName=new Map();
+for (const spell of spells) {
+  byName.set(spellKey(spell.name),spell);
+  if (spell.alias) byName.set(spellKey(spell.alias),spell);
+}
+for (const [alias,name] of [['Maximillian’s Earthen Grasp','Maximilian’s Earthen Grasp'],['Power Word: Pain','Power Word Pain'],
+  ['Power Word: Heal','Power Word Heal'],['Power Word: Kill','Power Word Kill'],['Power Word: Stun','Power Word Stun']])
+  if (spellIndex.has(name)) byName.set(spellKey(alias),spellIndex.get(name));
+export const findSpell=name=>spellIndex.get(name)||byName.get(spellKey(name));
+export const canonicalSpell=name=>findSpell(name)?.name||name;

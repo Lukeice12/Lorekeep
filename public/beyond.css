@@ -23,6 +23,13 @@ aside .nav-extra summary:hover, aside .nav-extra[open] summary { color:var(--gol
 .beyond-connect button { min-height:40px; }
 .beyond-connect .stack { gap:6px; }
 .beyond-connect small,.beyond-status small,.character-import small { line-height:1.55; overflow-wrap:anywhere; }
+.beyond-review { min-width:0; border-top:1px solid var(--hair); padding-top:9px; }
+.beyond-review summary { font-size:14px; color:var(--gold); cursor:pointer; padding:4px 0; }
+.beyond-review .beyond-limit { display:block; color:#ffc78f; }
+.beyond-story { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 10px; padding:6px 0; border-top:1px solid var(--hair); }
+.beyond-story details { grid-column:1/-1; min-width:0; }
+.beyond-story button { min-height:32px; justify-self:start; font-size:13px; padding:5px 9px; }
+.beyond-story p { margin:2px 0 7px; padding:7px; background:#0002; white-space:pre-wrap; overflow-wrap:anywhere; max-height:9em; overflow:auto; }
 .beyond-status { display:grid; gap:6px; padding:11px 13px; }
 .import-alternate { justify-content:space-between; }
 [data-sheet-vitals] { gap:12px; }

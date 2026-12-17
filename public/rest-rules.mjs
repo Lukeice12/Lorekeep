@@ -1,11 +1,11 @@
 // Resource rules shared by the rest preview, private actions and the party rest.
 // Preserve free-form Hit Dice on older sheets unless we can read every group.
 const dice={barbarian:12,bard:8,cleric:8,druid:8,fighter:10,monk:8,paladin:10,ranger:10,
-  rogue:8,sorcerer:6,warlock:8,wizard:6,artificer:8};
+  rogue:8,sorcerer:6,warlock:8,wizard:6,artificer:8,'blood hunter':10};
 export function classDice(sheet) {
   const groups=[];
   for (const part of (sheet.classLevel||'').split(/[\/,;+]/)) {
-    const m=/\b(barbarian|bard|cleric|druid|fighter|monk|paladin|ranger|rogue|sorcerer|warlock|wizard|artificer)\b[\w ()'’.-]*?\b(\d{1,2})\s*$/i.exec(part);
+    const m=/\b(barbarian|bard|cleric|druid|fighter|monk|paladin|ranger|rogue|sorcerer|warlock|wizard|artificer|blood hunter)\b[\w ()'’.-]*?\b(\d{1,2})\s*$/i.exec(part);
     if (!m || +m[2]<1 || +m[2]>20) continue;
     groups.push({name:m[1],max:+m[2],left:+m[2],sides:dice[m[1].toLowerCase()]});
   }
@@ -81,6 +81,10 @@ export function spendSlot(sheet,level,pact,value) {
 }
 export function recoverUses(feature,long) {
   const m=feature.meta||{}, used=feature.uses||0;
+  // Some resources accumulate in play and reset to a fixed balance at
+  // dawn. A negative recovery means the unused surplus is lost.
+  if (long&&m.restValue!=null&&feature.max) return used-Math.max(0,feature.max-m.restValue);
+  if (!long&&m.shortMinimum&&feature.max) return Math.max(0,used-Math.max(0,feature.max-m.shortMinimum));
   if (m.recovery==='short' || (long && m.recovery==='long')) return used;
   if (!long && m.recovery==='long' && m.shortRecover) return Math.min(used,m.shortRecover);
   return 0;

@@ -1,3 +1,4 @@
+import {mountCatalog} from './catalog-browser.mjs';
 import {h,icon} from '../shared.mjs';
 import {checks,modifier} from '../sheet-details.mjs';
 import {rollMode} from '../check-modes.mjs';
@@ -7,8 +8,9 @@ import {mark} from '../beyond-sync.mjs';
 import {portrait} from '../interiors/people.mjs';
 import {castDice,signed} from '../dice-model.mjs';
 import {core,stats,label,standardArray,suggested,xpLevel} from './catalog.mjs';
-import {descriptors,totalLevel,many} from './choices.mjs';
-import {derive,itemRule,buy,newItem,takePack} from './mechanics.mjs';
+import {descriptors,totalLevel,many,magicLimits} from './choices.mjs';
+import {bonusKey} from './feats.mjs';
+import {derive,itemRule,buy,newItem,takePack,purchasePrice} from './mechanics.mjs';
 import {draftFrom,buildMark,rollStat,addClass,removeClass,selectSpecies,selectBackground,pruneChoices,suggest} from './draft.mjs';
 import {inspectDraft} from './review.mjs';
 import {gearIndex} from './gear.mjs';
@@ -91,7 +93,7 @@ function printPage(ctx) {
     ${Object.values(story).some(Boolean)?'<h2>Background</h2>':''}${Object.entries(story).filter(([,v])=>v).map(([k,v])=>`<p><b>${h(label(k))}</b> ${h(v)}</p>`).join('')}`;
 }
 
-export function openBuilder({sheet=null,actor=null,campaignId,player=false,request,after,current=()=>true,spells=false}) {
+export function openBuilder({sheet=null,actor=null,campaignId,player=false,request,after,current=()=>true,spells=false,section}) {
   if (document.querySelector('.character-builder[open]')) return;
   const dialog=document.createElement('dialog');
   dialog.className='character-builder';
@@ -100,10 +102,12 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
   let b=draftFrom(sheet),saving=false,active,lastChange='',prompt,portraitDraft;
   const initial=JSON.stringify(b),undo=[],redo=[];
   const ui={step:sheet?1:0,expanded:b.classes[0]?.name||'',magic:'',hp:false,addClass:false,
-    spellSearch:'',spellLevel:'',magicView:'available',gearView:'owned',itemSearch:'',gearGroup:'',
+    spellSearch:'',spellLevel:'',spellSource:'',magicView:'available',gearView:'owned',itemSearch:'',gearGroup:'',
     customItem:false,customName:'',rolled:[],nameIdeas:false};
+  const destination=['settings','class','background','species','abilities','equipment'].indexOf(section);
+  if (sheet&&destination>=0) ui.step=destination;
   if (spells) {
-    const caster=b.classes.find(c=>core[c.name]?.stat!=null);
+    const caster=b.classes.find(c=>magicLimits(b,c).prepared||magicLimits(b,c).cantrips);
     if (caster) ui.magic=ui.expanded=caster.name;
   }
   const find=s=>dialog.querySelector(s);
@@ -151,10 +155,12 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
     const open=reset?new Map():new Map([...screen.querySelectorAll('details[data-panel]')].map(e=>[e.dataset.panel,e.open]));
     if (profile.value!==b.name) profile.value=b.name;
     const ctx=updateSummary();
+    ui.catalogViews?.clear();
     const body=screens[ui.step](ctx);
     if (editing) refreshAround(screen,body,editing);
     else screen.innerHTML=body;
     for (const el of screen.querySelectorAll('details[data-panel]')) if (open.has(el.dataset.panel)) el.open=open.get(el.dataset.panel);
+    for (const panel of screen.querySelectorAll('details[open][data-panel]')) mountCatalog(ui,panel);
     if (focus) [...screen.querySelectorAll('[data-field]')].find(e=>e.dataset.field===focus)?.focus({preventScroll:true});
     scroller.scrollTop=reset?0:top;
     if (reset) nav.querySelector('[aria-current]')?.scrollIntoView({block:'nearest',inline:'center'});
@@ -196,7 +202,7 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
     render(true);
     if (!ui.step&&!b.name) profile.focus();
   }
-  function resetMagic() {ui.magicView='available';ui.spellSearch='';ui.spellLevel='';}
+  function resetMagic() {ui.magicView='available';ui.spellSearch='';ui.spellLevel='';ui.spellSource='';}
   const cls=name=>b.classes.find(c=>c.name===name);
   function setField(key,value) {
     const [type,name,index]=key.split(':');
@@ -304,6 +310,19 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
     const [a,k,...rest]=v.split(':'),c=cls(a);
     switch (key) {
       case 'close':return cancel();
+      case 'bonusFeat':change(()=>{
+        const chosen=many(b,'extra.feats');
+        if (chosen.includes(v)) {
+          b.picks['extra.feats']=chosen.filter(n=>n!==v);
+          for (const k of Object.keys(b.picks)) if (k.startsWith(bonusKey(v)+'.')) delete b.picks[k];
+        } else if (chosen.length<30) b.picks['extra.feats']=[...chosen,v];
+      });break;
+      case 'origin-option':{
+        const panel=find('[data-panel="browse-'+a+'"]');
+        if (panel) panel.open=false;
+        if (b[a]!==k) change(()=>setField(a,k),a);
+        render();return;
+      }
       case 'picture':{
         const preview={...sheet,name:b.name.trim()||'New adventurer'};
         if (portraitDraft!==undefined) preview.sheetPortrait=portraitDraft;
@@ -354,7 +373,7 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
       case 'features':ui.magic='';break;
       case 'magic':ui.magic=v;ui.expanded=v;resetMagic();break;
       case 'savant':ui.magic=v;ui.expanded=v;resetMagic();ui.magicView='savant';break;
-      case 'magicView':ui.magicView=v;ui.spellLevel='';break;
+      case 'magicView':ui.magicView=v;ui.spellLevel='';ui.spellSource='';break;
       case 'extraPick':return pickList(v);
       case 'spell':change(()=>{
         const name=rest.join(':');
@@ -385,8 +404,8 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
       case 'buy':case 'addItem':{
         const g=gearIndex.get(v);
         change(()=>{
-          if (key==='buy'&&!buy(b.coins,g.price)) throw Error('Not enough coins.');
-          const prior=b.items.find(x=>x.name===v&&x.from===-1&&!x.equipped&&!x.attuned&&!x.notes&&!g.mastery&&!g.ac);
+          if (key==='buy'&&!buy(b.coins,purchasePrice(g.price,active.r.feats))) throw Error('Not enough coins.');
+          const prior=b.items.find(x=>x.name===v&&x.from===-1&&!x.equipped&&!x.attuned&&!x.notes&&!g.die&&!g.ac);
           if (prior) prior.quantity+=g.size;else b.items.push(newItem(v,g.size));
         });
         warn('Added '+g.name+' to inventory.');break;
@@ -411,6 +430,9 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
     if ((key==='magic'||key==='savant')&&ui.magic) find('.cb-class-tabs')?.scrollIntoView({block:'nearest'});
   }
   const safe=fn=>async e=>{try {await fn(e);} catch (err) {warn(err.message);}};
+  screen.addEventListener('toggle',safe(e=>{
+    if (e.target.matches('details[data-panel]')) mountCatalog(ui,e.target);
+  }),true);
   dialog.addEventListener('input',safe(inputMessage));
   dialog.addEventListener('change',safe(changed));
   dialog.addEventListener('keydown',e=>{

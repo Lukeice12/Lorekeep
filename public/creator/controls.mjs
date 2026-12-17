@@ -1,9 +1,11 @@
+import {coinIcon} from '../coin-view.mjs';
 import {h,icon} from '../shared.mjs';
 import {signed} from '../dice-model.mjs';
 import {pick,many} from './choices.mjs';
 import {stats,letters,label,skills} from './catalog.mjs';
+import {optionTips,optionCost} from './option-guide.mjs';
 
-export const glyphs={Barbarian:'Swords',Bard:'Music',Cleric:'Cross',Druid:'Trees',Fighter:'ShieldHalf',Monk:'Hand',
+export const glyphs={Artificer:'Hammer','Blood Hunter':'Droplets',Barbarian:'Swords',Bard:'Music',Cleric:'Cross',Druid:'Trees',Fighter:'ShieldHalf',Monk:'Hand',
   Paladin:'ShieldCheck',Ranger:'Target',Rogue:'Feather',Sorcerer:'Flame',Warlock:'Moon',Wizard:'WandSparkles'};
 export const sections=['Settings','Class','Background','Species','Abilities','Equipment','Review'];
 export const steps=['Settings','1. Class','2. Background','3. Species','4. Abilities','5. Equipment','What’s next'];
@@ -25,7 +27,7 @@ export function field(name,title,value,opts={}) {
   const input=opts.area?`<textarea ${attrs} maxlength="${opts.max??4000}" rows="${opts.area}">${h(value)}</textarea>`:
     opts.number?`<input ${attrs} type="number" step="${opts.step||1}" min="${opts.min??-999}" max="${opts.max??999}" inputmode="${opts.min>=0?'numeric':'decimal'}"${opts.nullable?' data-null':''}>`:
     `<input ${attrs} type="text" maxlength="${opts.max??120}" autocomplete="off">`;
-  return `<label class="cb-field ${opts.cls||''}"><span>${h(title)}</span>${input}</label>`;
+  return `<label class="cb-field ${opts.cls||''}"><span>${/^coins\.(pp|gp|ep|sp|cp)$/.test(name)?coinIcon(name.slice(6),14):''}${h(title)}</span>${input}</label>`;
 }
 export const numeric=(key,title,value,min=-999,max=999,nullable=false)=>field(key,title,value,{number:true,min,max,nullable});
 export const options=(values,current)=>values.map(v=>{
@@ -49,6 +51,18 @@ export function multiple(id,title,values,current,count,display=pretty,allow=fals
     ${allow?button('extraPick','Custom choice',id,'cb-link','Plus'):''}</div>`;
 }
 export function descriptor(b,d) {
+  const fields=choiceFields(b,d);
+  if (!/\.(?:maneuvers|shots|metamagic|invocations?|power)$/.test(d.key)) return fields;
+  const options=d.options.filter(name=>Object.hasOwn(optionTips,name)||Object.hasOwn(optionTips,name.replace(/ \(.+\)$/,'')));
+  if (!options.length) return fields;
+  const selected=many(b,d.key);
+  const rules=options.map(name=>{
+    const tip=optionTips[name]||optionTips[name.replace(/ \(.+\)$/,'')],cost=optionCost(name);
+    return `<div>${row(`<b>${h(name)}</b>`+(cost?badge(cost.label):'')+(selected.includes(name)?badge('Selected','ready'):''))}${hint(tip)}</div>`;
+  }).join('');
+  return fields+group('options-'+d.key,'Compare options',d.title+' · '+options.length,rules);
+}
+function choiceFields(b,d) {
   const {key,title,limit,options:values}=d;
   const custom=d.custom&&b.settings.homebrew;
   const chosen=many(b,key);

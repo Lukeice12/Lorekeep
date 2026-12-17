@@ -95,7 +95,7 @@ test('the detail allowlist rejects unsupported or oversized nested guest data wi
   assert.equal(detailError({ slots: { 1: { used: 1 } }, features: [{ name: 'Surge', uses: 2 }] }), '');
   for (const bad of [
     null, [], 0, 'x', { knownLanguages: 'All' }, { originStory: 'Member' }, { wealth: 1 }, { hp: 100 },
-    { notes: 'x'.repeat(4001) }, { languages: 'a'.repeat(2001) }, { background: 'a\nb' }, { hitDice: '1\0d6' },
+    { notes: 'x'.repeat(32769) }, { languages: 'a'.repeat(2001) }, { background: 'a\nb' }, { hitDice: '1\0d6' },
     { inspiration: 0 }, { spellAbility: 'INT' }, { spellAbility: { toString: 1 } }, { spellAttack: '3' },
     { xp: -1 }, { spellDc: -1 }, { coins: { gp: 1.5 } }, { coins: { gold: 2 } },
     { slots: { 0: { max: 2 } } }, { slots: { 1: { used: -1 } } }, { slots: { 3: { used: 5, max: 4 } } },
@@ -104,7 +104,7 @@ test('the detail allowlist rejects unsupported or oversized nested guest data wi
     { spellbook: [{ name: '!', level: 10 }] }, { features: [{ name: '!', uses: 2, max: 1 }] },
     { inventory: [{ name: '!', equipped: 1 }] }, { inventory: [{ name: '!', quantity: -1 }] },
     { inventory: [{ name: '!', price: 10 }] }, { inventory: [{}] }, { spellbook: [null] },
-    { features: Array(101).fill({ name: '!' }) }, { spellbook: Array(200).fill({ name: '!', notes: 'a'.repeat(999) }) },
+    { features: Array(101).fill({ name: '!' }) }, { spellbook: Array(200).fill({ name: '!', notes: 'a'.repeat(999), meta:{description:'a'.repeat(1500)} }) },
     JSON.parse('{"__proto__":{}}'), JSON.parse('{"skills":{"constructor":{}}}'),
   ]) assert.ok(detailError(bad));
 });

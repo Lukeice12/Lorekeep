@@ -110,6 +110,8 @@ try {
   assert.equal(await dm.locator('.sheet-attack').filter({hasText:'Silver Roots'}).locator('[data-id="1d20+3"]').count(),1);
   console.log('PASS Five accurate rows, class filtering, calculated spell and live player edits in both DMs’ sheets without polling');
   await item(dm,'Lionheart').click();
+  assert.equal(await dm.locator('.hc-dialog[open]').count(),0);
+  await click(dm,'.hero-drawer .hd-custom');
   assert.equal(await field(dm,'base').inputValue(),'Greatsword');
   await field(dm,'name').fill('Sunblade');
   await field(dm,'damage').fill('2d8+4');
@@ -118,6 +120,8 @@ try {
   await find(player,'Sunblade');
   await find(coDM,'Sunblade');
   await item(coDM,'Create flowers').click();
+  assert.equal(await coDM.locator('.hc-dialog[open]').count(),0);
+  await click(coDM,'.hero-drawer .hd-custom');
   assert.equal(await field(coDM,'stat').inputValue(),'6');
   assert.equal(await field(coDM,'hit').inputValue(),'3');
   await field(coDM,'name').fill('Bloom');
@@ -152,6 +156,8 @@ try {
   await tab(player,'actions');
   await player.locator('.hs-pip[data-level="1"][data-index="1"][aria-pressed=true]').waitFor();
   await item(player,'Silver Roots').click();
+  assert.equal(await player.locator('.hc-dialog[open]').count(),0);
+  await click(player,'.hero-drawer .hd-custom');
   await field(player,'pin').uncheck();
   await submit(player);
   assert.equal(await item(player,'Silver Roots').count(),0);
@@ -201,6 +207,8 @@ try {
   await submit(player);
   await find(player,'Ash bow');
   await item(player,'Ash bow').click();
+  assert.equal(await player.locator('.hc-dialog[open]').count(),0);
+  await click(player,'.hero-drawer .hd-custom');
   await click(player,'[data-remove]');
   await click(player,'[data-confirm]');
   await player.locator('.hc-dialog').waitFor({state:'hidden'});

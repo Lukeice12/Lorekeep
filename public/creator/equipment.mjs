@@ -2,7 +2,7 @@ import {h,icon} from '../shared.mjs';
 import {block,button,grid,group,badge,select,numeric,field,toggle,hint,warn,filters,segment} from './controls.mjs';
 import {core,backgrounds} from './catalog.mjs';
 import {gear} from './gear.mjs';
-import {itemRule,packContents,copper,costText} from './mechanics.mjs';
+import {itemRule,packContents,copper,costText,purchasePrice} from './mechanics.mjs';
 const number=n=>Number(n.toFixed(2));
 const info=g=>[g.group,g.die?g.die+' '+g.type:'',g.ac?(g.group==='Shield'?'+':'')+g.ac+' AC':'',
   g.stealth?'Stealth D':'',g.required?'STR '+g.required:'',g.mastery,g.traits].filter(Boolean).join(' · ');
@@ -17,26 +17,27 @@ function kit(ctx,section) {
       const list=packContents(b,pack).map(item=>(item.quantity>1?item.quantity+' × ':'')+item.name);
       return `<div><span><b>Option ${String.fromCharCode(i+65)} · ${pack[0]} GP</b>${hint(list.join(', '))}</span>${button('pack','Take equipment',section+':'+i,'cb-small','Package')}</div>`;
     }).join('')}
-    <div><span><b>Gold only</b>${hint('Buy your own starting items below.')}</span>
-    ${button('pack','Take '+(base.gold??50)+' GP',section+':gold','','Plus')}</div></div>`;
+    ${base.gold===0?'':`<div><span><b>Gold only</b>${hint('Buy your own starting items below.')}</span>
+    ${button('pack','Take '+(base.gold??50)+' GP',section+':gold','','Plus')}</div>`}</div>`;
 }
 const groups=['Weapons','Armor','Gear','Tools','Ammunition','Focus','Gaming','Instrument'];
 export function storeList(ctx) {
   const {ui,b}=ctx,q=ui.itemSearch.trim().toLowerCase(),funds=copper(b.coins);
   const items=gear.filter(g=>(!q||(g.name+' '+info(g)).toLowerCase().replaceAll('’',"'").includes(q.replaceAll('’',"'")))&&
-    (!ui.gearGroup||ui.gearGroup===(g.mastery?'Weapons':g.ac?'Armor':g.group)));
-  return items.map(g=>`<div class="cb-stock">
-    <i>${icon(g.mastery?'Sword':g.ac?'Shield':'Package',18)}</i>
+    (!ui.gearGroup||ui.gearGroup===(g.die?'Weapons':g.ac?'Armor':g.group)));
+  const cost=g=>purchasePrice(g.price,ctx.r.feats);
+  return (ctx.r.feats.includes('Crafter')?hint('Crafter · prices include your 20% discount.'):'')+(items.map(g=>`<div class="cb-stock">
+    <i>${icon(g.die?'Sword':g.ac?'Shield':'Package',18)}</i>
     <div><b>${h(g.name)}${g.size>1?' × '+g.size:''}</b><small>${h(info(g))} · ${number(g.weight*g.size)} lb.</small></div>
-    ${button('buy',costText(g.price),g.name,'cb-small','','Buy '+g.name+' for '+costText(g.price),funds<g.price)}
+    ${button('buy',costText(cost(g)),g.name,'cb-small','','Buy '+g.name+' for '+costText(cost(g)),funds<cost(g))}
     ${button('addItem','',g.name,'cb-icon','Plus','Add '+g.name+' without paying')}
-    </div>`).join('')||hint('No matches. Choose another category or add your own item.');
+    </div>`).join('')||hint('No matches. Choose another category or add your own item.'));
 }
 function inventory(ctx) {
   const {b,sheet}=ctx;
   return b.items.map((item,i)=>{
     const g=itemRule(item,sheet);
-    const status=g?.mastery?['Wield','Wielding']:g?.ac?['Wear','Wearing']:['Use','In use'];
+    const status=g?.die?['Wield','Wielding']:g?.ac?['Wear','Wearing']:['Use','In use'];
     const extra=[g?.group,(item.weight??g?.weight)!=null?number(item.quantity*(item.weight??g?.weight))+' lb.':'',item.attuned?'Attuned':''].filter(Boolean).join(' · ');
     return `<div class="cb-own">
       <details data-panel="gear-${i}"><summary>${icon('ChevronRight',15)}<span><b>${h(item.name||'Unnamed item')}</b><small>${h(extra||'Custom item')}</small></span></summary>

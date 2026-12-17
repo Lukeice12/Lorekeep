@@ -1,10 +1,19 @@
 import {mark} from '../beyond-sync.mjs';
 import {signed} from '../dice-model.mjs';
-import {core,stats,skills,species,giants,draconic,label} from './catalog.mjs';
-import {pick,many,activeSubclass,featuresOf,levelOf,step,descriptors,featsOf} from './choices.mjs';
+import {core,stats,backgrounds,skills,species,giants,draconic,label} from './catalog.mjs';
+import {pick,many,activeSubclass,featuresOf,levelOf,step,descriptors,featsOf,originChoices} from './choices.mjs';
 import {gearIndex} from './gear.mjs';
 import {tipFor} from './guide.mjs';
 import {spellIndex} from './spells.mjs';
+import {ancestryFor,gemElements} from './ancestries.mjs';
+import {castingStat,pathLevel,invocationsOf,pactFor} from './choices.mjs';
+import {featTiers,rites} from './specialists.mjs';
+import {revisedPower,revisedActions} from './revised-features.mjs';
+import {earlierPower,additionalPowers} from './earlier-features.mjs';
+import {revisedAction} from './revised-benefits.mjs';
+import {settingAction} from './feat-benefits.mjs';
+import {ruleForFeat} from './feats.mjs';
+import {expandedMagic} from './legacy-paths.mjs';
 
 export const keyFor=s=>String(s||'').replace(/[’']/g,'').trim().toLowerCase();
 export const refFor=(kind,name)=>'build-'+kind+'-'+mark(keyFor(name));
@@ -14,14 +23,93 @@ const dmg=(damage,damageType,activation='other')=>({damage,damageType,activation
 const die=(n,mod)=>n+(mod?signed(mod):'');
 export function featureStats(c,name,r) {
   const level=c.level, [,dex,,int,wis,cha]=r.mods;
+  const psi=level>=17?12:level>=11?10:level>=5?8:6;
+  const martial='1d'+step(c,'martial');
   switch (name) {
+    case 'Hunter’s Bane':return {note:'Hemocraft DC '+(8+r.pb+r.mods[r.bloodStat])+' · 1d'+step(c,'hemocraft')};
+    case 'Blood Maledict':return {...use(1+featTiers(level,6,13,17)+Number(level>=3&&c.subclass==='Order of the Ghostslayer'),'short'),
+      ...dmg('1d'+step(c,'hemocraft'),'Amplify cost'),note:'Roll the cost only when amplifying a curse.'};
+    case 'Crimson Rite':return dmg('1d'+step(c,'hemocraft'),'Activation cost','bonus');
+    case 'Brand of Castigation':return {...use(1,'short'),...dmg(String((level>=13?2:1)*Math.max(1,r.mods[r.bloodStat])),'Psychic')};
+    case 'Dark Augmentation':return {note:'Speed +5 ft. · STR, DEX and CON saves +'+Math.max(1,r.mods[r.bloodStat])};
+    case 'Rite of the Dawn':return {...dmg('1d'+step(c,'hemocraft'),'Radiant'),note:'Roll a second die against undead.'};
+    case 'Aether Walk':return {...use(level>=15?2:1,'short'),activation:'bonus'};
+    case 'Hybrid Transformation':return {...(level<18?use(level>=11?2:1,'short'):{}),activation:'bonus',
+      note:level>=18?'Unlimited uses':'Change current form in the class builder.'};
+    case 'Mutagencraft':return {...use(1+featTiers(level,7,15),'short'),activation:'bonus'};
+    case 'Strange Metabolism':return {...use(1),activation:'bonus',note:'Ignore side effects for one minute.'};
+    case 'Exalted Mutation':return {...use(r.mods[r.bloodStat]),activation:'bonus'};
+    case 'Revealed Arcana':return {...use(1),note:'Requires a Pact Magic slot.'};
+    case 'Tinker’s Magic':return {...use(int),activation:'action'};
+    case 'Replicate Magic Item':return {note:step(c,'plans')+' plans · '+step(c,'items')+' active items'};
+    case 'Flash of Genius':return {...use(int,level>=20&&r.attuned?'short':'long',level>=14&&!(level>=20&&r.attuned)?1:undefined),
+      activation:'reaction',range:'30 ft.',note:'Add '+signed(int)+' to a failed check or save.'};
+    case 'Spell-Storing Item':return {...use(2*Math.max(1,int)),activation:'action'};
+    case 'Experimental Elixir':return {...use(2+featTiers(level,5,9,15)),...dmg('1d6','Elixir effect'),note:'Spend a spell slot to brew another.'};
+    case 'Chemical Mastery':return dmg('2d8','Force');
+    case 'Armor Model':return {note:r.model?'Active while wearing your arcane armor.':'Equip armor to activate the model.'};
+    case 'Eldritch Cannon':return {...use(1),activation:'action',range:'5 ft.',note:'AC 18 · '+(5*level)+' HP · spend a spell slot to build another.'};
+    case 'Arcane Firearm':return dmg('1d8','Spell damage');
+    case 'Explosive Cannon':return {...dmg('3d10','Force','reaction'),range:'20 ft. radius',save:'dexterity',dc:8+r.pb+int};
+    case 'Steel Defender':return {note:'AC '+(12+int)+' · '+(5+5*level)+' HP · '+level+'d8 Hit Dice'};
+    case 'Arcane Jolt':return {...use(int),...dmg(level>=15?'4d6':'2d6','Force or healing')};
+    case 'Improved Defender':return dmg(die('1d4',int),'Force','reaction');
+    case 'Vitality of the Tree':return dmg(step(c,'rageBonus')+'d6','Temporary HP');
+    case 'Branches of the Tree':return {activation:'reaction',range:'30 ft.',save:'strength',dc:8+r.pb+r.mods[0]};
+    case 'Divine Fury':return dmg(die('1d6',Math.floor(level/2)),'Radiant or necrotic');
+    case 'Warrior of the Gods':return {...use(4+[6,12,17].filter(l=>level>=l).length),...dmg('1d12','Healing','bonus'),note:'Spend one use per die.'};
+    case 'Zealous Presence':case 'Rage of the Gods':case 'Mantle of Majesty':case 'Unbreakable Majesty':case 'Trance of Order':
+    case 'Living Legend':case 'Avenging Angel':case 'Elder Champion':case 'Mythic Swashbuckler':return {...use(1),activation:'bonus'};
+    case 'Inspiring Movement':case 'Projected Ward':case 'Guided Strike':case 'Soul of Vengeance':case 'Shadowy Dodge':
+    case 'Misty Escape':case 'Beguiling Twist':case 'Bend Luck':return {activation:'reaction'};
+    case 'Beguiling Magic':case 'Illusory Self':case 'Clairvoyant Combatant':return use(1,'short');
+    case 'Radiance of the Dawn':return {...dmg('2d10+'+level,'Radiant','action'),range:'30 ft.',save:'constitution',dc:8+r.pb+wis,note:'Spend Channel Divinity.'};
+    case 'Warding Flare':return {...use(wis,level>=6?'short':'long'),activation:'reaction',range:'30 ft.'};
+    case 'Corona of Light':return {...use(wis),activation:'action'};
+    case 'War Priest':return {...use(wis,'short'),activation:'bonus'};
+    case 'Circle Forms':return {note:'Beasts up to CR '+Math.floor(level/3)+' · AC at least '+(13+wis)+' · '+(3*level)+' temporary HP'};
+    case 'Moonlight Step':return {...use(wis),activation:'bonus',range:'30 ft.'};
+    case 'Wrath of the Sea':return {...dmg(Math.max(1,wis)+'d6','Cold','bonus'),range:(level>=6?10:5)+' ft.',save:'constitution',dc:8+r.pb+wis,note:'Spend Wild Shape to activate.'};
+    case 'Cosmic Omen':return {...use(wis),...dmg('1d6','Weal or woe','reaction'),range:'30 ft.'};
+    case 'Combat Superiority':return {...use(4+(level>=7?1:0)+(level>=15?1:0),'short'),...dmg('1d'+(level>=18?12:level>=10?10:8),'Superiority die'),
+      note:'Maneuver DC '+(8+r.pb+Math.max(r.mods[0],dex))};
+    case 'Psionic Power':return {...use(4+2*[5,9,13,17].filter(l=>level>=l).length,'long',1),...dmg('1d'+psi,'Psionic Energy die')};
+    case 'Protective Field':return {...dmg(die('1d'+psi,int),'Reduction','reaction'),range:'30 ft.'};
+    case 'Psionic Strike':return {...dmg(die('1d'+psi,int),'Force'),range:'30 ft.'};
+    case 'Psychic Blades':return c.name==='Bard'?earlierPower(c,name,r):{...dmg(die('1d6',Math.max(dex,r.mods[0])),'Psychic','action'),range:'5 ft. or 60/120 ft.',
+      mode:'melee',hit:r.pb+Math.max(dex,r.mods[0]),proficient:true,stat:dex>=r.mods[0]?2:1,mastery:true};
+    case 'Adept Marksman':return {...use(wis,'short'),note:'Grit points · Trick Shot DC '+(8+r.pb+dex)};
+    case 'Hand of Harm':return dmg(die(martial,wis),'Necrotic');
+    case 'Hand of Healing':return {...dmg(die(martial,wis),'Healing','action'),range:'Touch'};
+    case 'Flurry of Healing and Harm':return use(wis);
+    case 'Hand of Ultimate Mercy':return {...use(1),...dmg(die('4d10',wis),'Healing','action')};
+    case 'Elemental Burst':return {...dmg('3d'+step(c,'martial'),'Elemental','action'),range:'120 ft.',save:'dexterity',dc:8+r.pb+wis};
+    case 'Inspiring Smite':return {...dmg('2d8+'+level,'Temporary HP'),range:'30 ft.',note:'Spend Channel Divinity.'};
+    case 'Glorious Defense':return {...use(cha),activation:'reaction',range:'10 ft.'};
+    case 'Marine Layer':return {activation:'action',range:'20 ft.',note:'Spend Channel Divinity.'};
+    case 'Fury of the Tides':case 'Vow of Enmity':case 'Peerless Athlete':return {note:'Spend Channel Divinity.'};
+    case 'Stormy Waters':return {...dmg('1d12','Bludgeoning','reaction'),save:'strength',dc:8+r.pb+cha};
+    case 'Dread Ambusher':return {...use(wis),...dmg(level>=11?'2d8':'2d6','Psychic'),note:'Track Dreadful Strike uses.'};
+    case 'Dreadful Strikes':return dmg(level>=11?'1d6':'1d4','Psychic');
+    case 'Envenom Weapons':return dmg('2d6','Poison');
+    case 'Telekinetic Movement':return {...use(1,'short'),activation:'action',range:'30 ft.'};
+    case 'Warping Implosion':return {...use(1),...dmg('3d10','Force','action'),save:'strength',dc:8+r.pb+cha};
+    case 'Restore Balance':return {...use(cha),activation:'reaction',range:'60 ft.'};
+    case 'Wild Magic Surge':return dmg('1d100','Surge table');
+    case 'Healing Light':return {...use(level+1),...dmg('1d6','Healing','bonus'),range:'60 ft.',note:'Up to '+Math.max(1,cha)+' dice per bonus action. Spend one use per die.'};
+    case 'Arcane Ward':return {...use(level*2+int),note:'Ward HP · restore 2 per slot level of Abjuration magic.'};
+    case 'Portent':return {...use(level>=14?3:2),...dmg('1d20','Foretelling')};
+    case 'The Third Eye':return {...use(1,'short'),activation:'bonus'};
+    case 'Spell Thief':case 'Undying Sentinel':case 'Psychic Veil':case 'Rend Mind':case 'Bulwark of Force':case 'Searing Vengeance':
+    case 'Know Your Enemy':case 'Clockwork Cavalcade':case 'Tamed Surge':case 'Beguiling Defenses':return use(1);
     case 'Rage': return {...use(step(c,'rage'),'long',1),activation:'bonus',note:'Strength damage +'+step(c,'rageBonus')};
     case 'Intimidating Presence':case 'Divine Intervention':case 'Uncanny Metabolism':case 'Holy Nimbus':
     case 'Natural Recovery':case 'Sorcerous Restoration':case 'Dragon Wings':case 'Hurl Through Hell':case 'Magical Cunning':
     case 'Arcane Recovery':case 'Contact Patron':case 'Dragon Companion':return use(1);
     case 'Bardic Inspiration':return {...use(cha,level>=5?'short':'long'),activation:'bonus',note:'Inspiration die · 1d'+step(c,'bardic')};
     case 'Channel Divinity':return {...use(step(c,'divinity'),'long',1),note:c.name==='Paladin'?'Divine Sense':'Divine Spark · Turn Undead'};
-    case 'Wild Shape':return {...use(step(c,'wild'),'long',1),activation:'bonus',note:'Maximum CR '+(level>=8?'1 · Fly speed allowed':level>=4?'½':'¼')};
+    case 'Wild Shape':return {...use(step(c,'wild'),'long',1),activation:'bonus',note:'Maximum CR '+
+      (c.subclass==='Circle of the Moon'&&level>=3?Math.floor(level/3):level>=8?'1':level>=4?'½':'¼')+(level>=8?' · Fly speed allowed':'')};
     case 'Second Wind':return {...use(step(c,'wind'),'long',1),...dmg('1d10+'+level,'Healing','bonus')};
     case 'Action Surge':return use(level>=17?2:1,'short');
     case 'Indomitable':return use(level>=17?3:level>=13?2:1);
@@ -43,13 +131,14 @@ export function featureStats(c,name,r) {
     case 'Radiant Strikes':return dmg('1d8','Radiant');
     case 'Uncanny Dodge':case 'Retaliation':case 'Cutting Words':case 'Countercharm':case 'Slow Fall':return {activation:'reaction'};
     case 'Cunning Action':case 'Steady Aim':case 'Fast Hands':case 'Instinctive Pounce':return {activation:'bonus'};
-    default:return {};
+    default:return earlierPower(c,name,r)||{};
   }
 }
 function speciesFeatures(b,r,add) {
-  const prof=r.pb;
+  const prof=r.pb,race=ancestryFor(b);
   for (const name of Object.hasOwn(species,b.species)?species[b.species]:[]) {
     let extra={};
+    if (r.level<(race?.at?.[name]||0)) continue;
     if (['Draconic Flight','Large Form'].includes(name)&&r.level<5) continue;
     switch (name) {
       case 'Draconic Flight':case 'Large Form':extra={...use(1),activation:'bonus'};break;
@@ -60,7 +149,7 @@ function speciesFeatures(b,r,add) {
           const effect=[{activation:'bonus',range:'30 ft.',note:'Teleport to a visible, unoccupied space.'},
             dmg('1d10','Fire'),dmg('1d6','Cold'),{note:'Knock a Large or smaller creature prone on a hit.'},
             dmg(die('1d12',r.mods[2]),'Reduction','reaction'),dmg('1d8','Thunder','reaction')][index];
-          add(power,{...use(prof),...effect});
+          add(power,{source:b.species,...use(prof),...effect});
         }
         continue;
       }
@@ -68,7 +157,18 @@ function speciesFeatures(b,r,add) {
         range:'15 ft. cone / 30 ft. line',save:'dexterity',dc:8+prof+r.mods[2]};break;
       case 'Draconic Ancestry':extra.note=pick(b,'dragon.type');break;
       case 'Keen Senses':extra.note=label(pick(b,'elf.skill'));break;
-      case 'Elven Lineage':extra.note=pick(b,'elf.lineage');break;
+      case 'Elven Lineage':extra.note=pick(b,race?'species.lineage':'elf.lineage');break;
+      case 'Draconic Resistance':extra.note=(b.species==='Gem Dragonborn'?gemElements:draconic)[pick(b,'dragon.type')];break;
+      case 'Chromatic Warding':extra={...use(1),activation:'action',note:draconic[pick(b,'dragon.type')]+' immunity for 1 minute.'};break;
+      case 'Gem Flight':extra={...use(1),activation:'bonus'};break;
+      case 'Metallic Breath Weapon':extra={...use(1),activation:'action',range:'15 ft. cone',dc:8+prof+r.mods[2],
+        note:'Constitution against Enervating Breath or Strength against Repulsion Breath.'};break;
+      case 'Faerie Realm':extra.note=pick(b,'species.lineage');break;
+      case 'Fey Gift (Khoravar)':extra.note=pick(b,'species.cantrip');break;
+      case 'Inner Magic':extra={...use(prof),activation:'bonus',note:pick(b,'species.inner')};break;
+      case 'Howl':extra={...use(prof),activation:'bonus',range:'15 ft.',save:'wisdom',dc:8+prof+r.mods[2]};break;
+      case 'Shape Self':extra.activation='action';break;
+      case 'Werewolf Instincts':case 'Delightful Imitator':case 'Wanderer’s Instincts':extra.note=label(pick(b,'species.skill'));break;
       case 'Fiendish Legacy':extra.note=pick(b,'tiefling.lineage');break;
       case 'Gnomish Lineage':extra.note=pick(b,'gnome.lineage');break;
       case 'Skillful':extra.note=label(pick(b,'human.skill'));break;
@@ -80,8 +180,47 @@ function speciesFeatures(b,r,add) {
       case 'Darkvision':extra.note=r.senses[0];break;
       case 'Resourceful':extra.note='Gain Heroic Inspiration after a long rest.';break;
       case 'Dwarven Toughness':extra.note='+'+r.level+' maximum HP';break;
+      case 'Healing Hands':extra={...use(1),...dmg(prof+'d4','Healing','action'),range:'Touch'};break;
+      case 'Celestial Revelation':extra={...use(1),activation:'bonus',note:'Choose Heavenly Wings, Inner Radiance or Necrotic Shroud. Once a turn add '+prof+' radiant or necrotic damage for 1 minute.'};break;
+      case 'Stone’s Endurance':extra={...use(1,'short'),...dmg(die('1d12',r.mods[2]),'Reduction','reaction')};break;
+      case 'Fey Step':extra={...use(race?.shortStep?1:prof,race?.shortStep?'short':'long'),activation:'bonus',range:'30 ft.',note:pick(b,'species.season')};break;
+      case 'Starlight Step':case 'Blessing of the Raven Queen':extra={...use(prof),activation:'bonus',range:'30 ft.'};break;
+      case 'Hidden Step':case 'Draconic Cry':case 'Shifting':case 'Rabbit Hop':case 'Fey Gift':case 'Taunt':
+        extra={...use(prof),activation:'bonus'};
+        if (name==='Shifting') extra.note=pick(b,'species.shift')+' · '+(2*prof)+' temporary HP';
+        if (name==='Rabbit Hop') extra.range=prof*5+' ft.';
+        break;
+      case 'Fortune from the Many':case 'Svirfneblin Camouflage':case 'Built for Success':case 'Kenku Recall':case 'Knowledge from a Past Life':case 'Astral Spark':
+        extra=use(prof);break;
+      case 'Fury of the Small':extra={...use(prof),...dmg(String(prof),'Extra')};break;
+      case 'Vampiric Bite':extra={...use(prof),...dmg(die('1d4',r.mods[2]),'Piercing','action'),hit:r.mods[2]+prof,
+        mode:'melee',stat:3,proficient:true,range:'5 ft.',note:'Track empowered bites only.'};break;
+      case 'Surprise Attack':extra=dmg('2d6','Extra');break;
+      case 'Hadozee Dodge':extra={...use(prof),...dmg(die('1d6',prof),'Reduction','reaction')};break;
+      case 'Daunting Roar':extra={...use(1,'short'),activation:'bonus',range:'10 ft.',save:'wisdom',dc:8+prof+r.mods[2]};break;
+      case 'Hungry Jaws':extra={...use(prof),activation:'bonus',note:'Gain '+prof+' temporary HP on a hit.'};break;
+      case 'Flight':extra.note=r.speedText.split(', ').find(x=>x.startsWith('Fly '))||'Requires light armor or no armor.';break;
+      case 'Bonus Feat':extra.note=pick(b,'species.feat');break;
+      case 'Kobold Legacy':extra.note=pick(b,'species.legacy');break;
+      case 'Animal Enhancement':extra.note=[pick(b,'species.adaptation'),pick(b,'species.enhanced')].filter(Boolean).join(' · ');break;
+      case 'Cantrip':case 'Astral Fire':extra.note=pick(b,'species.cantrip');break;
+      case 'Skill Versatility':case 'Changeling Instincts':case 'Natural Affinity':case 'Nature’s Intuition':case 'Bestial Instincts':
+        extra.note=many(b,'species.skill').map(label).join(', ');break;
     }
-    add(name,extra);
+    if (name==='Powerful Build'&&race) extra.note='Double carrying capacity and the weight you can push, drag or lift.';
+    if (name==='Skillful'&&race) extra.note=label(pick(b,'species.skill'));
+    if (name==='Keen Senses'&&race) extra.note=race.choices?label(pick(b,'species.skill')):'Perception';
+    if (name==='Skill Versatility'&&race?.toolCount) extra.note=pick(b,'species.tool');
+    if (name==='Breath Weapon'&&race?.colors) {
+      extra.range=b.species==='Chromatic Dragonborn'?'30 ft. line':'15 ft. cone';
+      if (b.species==='Gem Dragonborn') extra.damageType=gemElements[pick(b,'dragon.type')];
+    }
+    if (name==='Breath Weapon'&&race?.dragon) {
+      const color=pick(b,'dragon.type'),d=2+[6,11,16].filter(l=>r.level>=l).length;
+      extra={...use(1,'short'),...dmg(d+'d6',draconic[color],'action'),range:['Black','Blue','Brass','Bronze','Copper'].includes(color)?'30 ft. line':'15 ft. cone',
+        save:['Cold','Poison'].includes(draconic[color])?'constitution':'dexterity',dc:8+prof+r.mods[2]};
+    }
+    add(name,{source:b.species,...extra});
   }
   if (!Object.hasOwn(species,b.species)) for (const name of many(b,'species.traits')) add(name);
 }
@@ -94,8 +233,8 @@ export function generatedFeatures(b,r) {
     if (seen.has(key)) return all.find(f=>keyFor(f.name)===key);
     seen.add(key);
     const {max,note,...props}=extra;
-    const meta=compact({kind:'action',managed:true,ref:refFor('feature',source+name),description:tipFor(name),...props});
-    const row=compact({name,notes:note?.slice(0,1000),max,uses:max?0:undefined,meta});
+    const meta=compact({kind:'action',managed:true,source,ref:refFor('feature',source+name),description:tipFor(name,props.source||source),...props});
+    const row=compact({name,notes:note?.slice(0,1000),max,uses:max?Math.max(0,max-(meta.restValue??max)):undefined,meta});
     all.push(row);
     return row;
   }
@@ -107,24 +246,114 @@ export function generatedFeatures(b,r) {
         continue;
       }
       if (/^(Ability Score Improvement|Epic Boon|Mystic Arcanum)/.test(f.name)) continue;
-      const name=otherPower(f.name),extra=featureStats(c,name,r);
+      const name=otherPower(f.name),extra=(f.sub?revisedPower(c,name,r,b):null)??featureStats(c,name,r);
       const notes=defs.filter(d=>d.section===n&&d.feature===f.name).map(d=>many(b,d.key).map(v=>skills.includes(v)?label(v):v).join(', '));
       if (name==='Weapon Mastery') notes.push(c.masteries.map(w=>w+' · '+gearIndex.get(w)?.mastery).join(', '));
       if (name==='Expertise'||name==='Scholar') notes.push(c.expertise.map(label).join(', '));
-      if (name==='Spellcasting'||name==='Pact Magic') notes.push(stats[core[n].stat]);
+      if (name==='Spellcasting'||name==='Pact Magic') notes.push(stats[castingStat(c,b)]);
+      if (name==='Revealed Arcana'||name==='Unsealed Arcana') notes.push(...r.grants.filter(g=>g.source===name).map(g=>g.name));
+      if (name==='Expanded Spell List') notes.push(expandedMagic(c,b).join(', '));
       if (name.endsWith(' Spells')) notes.push(r.grants.filter(g=>g.source===c.subclass).map(s=>s.name).join(', '));
       extra.note=[extra.note,...notes].filter(Boolean).join(' · ');
-      const dupe=seen.has(keyFor(name))&&['Channel Divinity','Spellcasting','Fighting Style','Weapon Mastery'].includes(name);
+      const dupe=seen.has(keyFor(name))&&['Channel Divinity','Spellcasting','Fighting Style','Weapon Mastery','Psionic Power'].includes(name);
+      if (f.sub) extra.source=c.subclass;
       add(dupe?n+' · '+name:name,extra,n);
     }
+    if (c.level>=3) {
+      additionalPowers(c,b,r,add);
+      revisedActions(c,b,r,add);
+    }
   }
-  for (const feat of r.feats) add(feat);
+  const invocations=invocationsOf(b);
+  if (invocations.includes('Gift of the Protectors')) add('Gift of the Protectors',{...use(1),note:'Up to '+Math.max(1,r.mods[5])+' names'},'Eldritch Invocations');
+  if (invocations.includes('Lifedrinker')) add('Lifedrinker',dmg('1d6','Necrotic, Psychic or Radiant'),'Eldritch Invocations');
+  if (invocations.includes('Eldritch Smite')&&pactFor(b)) add('Eldritch Smite',dmg((1+pactFor(b).level)+'d8','Force'),'Eldritch Invocations');
+  const hunter=b.classes.find(c=>c.name==='Blood Hunter');
+  if (hunter) {
+    for (const name of many(b,'Blood Hunter.curses')) add(name,{note:'Blood Maledict · Hemocraft DC '+(8+r.pb+r.mods[r.bloodStat])});
+    if (hunter.level>=2) for (const name of many(b,'Blood Hunter.rites')) {
+      const type=rites[name.split(' ').pop()];
+      if (typeof type==='string') add(name,dmg('1d'+step(hunter,'hemocraft'),type));
+    }
+    if (pathLevel(b,'Order of the Mutant')) for (const name of many(b,'Blood Hunter.formulas')) add('Mutagen · '+name,{description:tipFor(name),note:'Mutagencraft'});
+  }
+  const artificer=levelOf(b,'Artificer'),int=r.mods[3];
+  if (artificer) {
+    const attack=(damage,type,range,mode='melee',activation='action')=>({...dmg(damage,type,activation),mode,stat:4,hit:r.pb+int,proficient:true,range});
+    if (r.model==='Dreadnaught') {
+      add('Force Demolisher',attack(die(artificer>=15?'2d6':'1d10',int),'Force','10 ft.'));
+      add('Giant Stature',{...use(int),activation:'bonus'});
+    }
+    if (r.model==='Guardian') {
+      add('Thunder Pulse',attack(die(artificer>=15?'1d10':'1d8',int),'Thunder','5 ft.'));
+      add('Defensive Field',dmg(String(artificer),'Temporary HP','bonus'));
+      if (artificer>=15) add('Perfected Guardian',{...use(int),activation:'reaction',range:'30 ft.',save:'strength',dc:8+r.pb+int});
+    }
+    if (r.model==='Infiltrator') {
+      add('Lightning Launcher',attack(die(artificer>=15?'2d6':'1d6',int),'Lightning','90/300 ft.','ranged'));
+      add('Lightning Launcher · Extra damage',dmg('1d6','Lightning'));
+      if (artificer>=15) add('Perfected Infiltrator',{...use(int),activation:'bonus'});
+    }
+    if (pathLevel(b,'Battle Smith')) {
+      add('Force-Empowered Rend',{...attack(die('1d8',2+int),'Force','5 ft.','melee','bonus'),bonus:0});
+      add('Steel Defender · Repair',{...use(3),...dmg(die('2d8',int),'Healing','bonus')});
+    }
+    if (pathLevel(b,'Alchemist')) add('Elixir · Healing',dmg(die((2+featTiers(artificer,9,15))+'d8',int),'Healing','bonus'));
+    if (pathLevel(b,'Artillerist')) {
+      const blast=artificer>=9?'3d8':'2d8';
+      add('Force Ballista',attack(blast,'Force','120 ft.','ranged','bonus'));
+      add('Flamethrower',{...dmg(blast,'Fire','bonus'),save:'dexterity',dc:8+r.pb+int,range:'15 ft. cone'});
+      add('Protector',{...dmg(die(artificer>=9?'2d8':'1d8',int),'Temporary HP','bonus'),range:'10 ft.'});
+    }
+  }
+  if (pathLevel(b,'Circle of the Stars')) {
+    const dice=(pathLevel(b,'Circle of the Stars')>=10?2:1)+'d8';
+    add('Starry Form · Archer',{...dmg(die(dice,r.mods[4]),'Radiant','bonus'),mode:'ranged',stat:5,hit:r.pb+r.mods[4],proficient:true,range:'60 ft.'},'Circle of the Stars');
+    add('Starry Form · Chalice',{...dmg(die(dice,r.mods[4]),'Healing'),range:'30 ft.'},'Circle of the Stars');
+    add('Starry Form · Dragon',{},'Circle of the Stars');
+  }
+  const awarded=featsOf(b);
+  for (const feat of r.feats) {
+    if (feat==='Ability Score Improvement') continue;
+    const keys=new Set([...awarded.filter(f=>f.name===feat).map(f=>f.key),...originChoices(b).filter(([,n])=>n===feat).map(([k])=>k)]);
+    for (const active of r.revised||[]) if (active.name===feat) keys.add(active.key);
+    const notes=defs.filter(d=>[...keys].some(k=>d.key.startsWith(k+'.'))&&!['background.skills','background.tool','background.languages','background.game','background.focus','background.symbol','background.extra','background.feat'].includes(d.key))
+      .flatMap(d=>many(b,d.key)).map(n=>skills.includes(n)?label(n):n);
+    const ability=stats.indexOf(pick(b,[...keys][0]+'.first')),mod=r.mods[ability]||0;
+    const extra=({
+      Lucky:use(r.pb),Tough:{note:'+'+(r.level*2)+' maximum HP'},'Mage Slayer':use(1,'short'),
+      'Firearm Specialist':{...use(1,'short'),activation:'reaction',note:'Track misfire rerolls only.'},
+      'Boon of Fortitude':{note:'+40 maximum HP'},'Boon of Recovery':use(1),
+      'Inspiring Leader':dmg(String(Math.max(0,r.level+mod)),'Temporary HP'),
+      'Ritual Caster':{...use(1),note:'Track the quick ritual only.'},
+      Chef:{...dmg('1d8','Healing'),note:'Treats grant '+r.pb+' temporary HP.'},
+      Charger:dmg('1d8','Extra'),Interception:dmg(die('1d10',r.pb),'Reduction','reaction'),
+      Poisoner:{...dmg('2d8','Poison','bonus'),save:'constitution',dc:8+mod+r.pb},
+      'Defensive Duelist':{activation:'reaction',note:'+'+r.pb+' melee AC'},
+      Protection:{activation:'reaction'},'Polearm Master':dmg(die('1d4',r.mods[0]),'Bludgeoning','bonus'),
+      Telekinetic:{activation:'bonus',save:'strength',dc:8+mod+r.pb,range:'30 ft.'},
+    })[feat]||revisedAction(b,r,[...keys][0],feat,add)||settingAction(b,r,[...keys][0],feat,add)||{};
+    add(feat,{source:ruleForFeat(feat)?.source,...extra,note:[extra.note,...notes].filter(Boolean).join(' · ')});
+  }
+  const background=backgrounds[b.background];
+  const benefit=background?.featureChoices&&pick(b,'background.local')||background?.feature;
+  if (benefit) add(benefit,{source:b.background,note:[b.background,pick(b,'background.tribe'),pick(b,'background.district'),pick(b,'background.service'),
+    ...(background.spells||[])].filter(Boolean).join(' · ')});
   for (const f of featsOf(b)) if (f.name==='Ability Score Improvement') add(f.c.name+' · Ability Score Improvement '+f.level,
     {note:pick(b,f.key+'.first')+' +1 · '+pick(b,f.key+'.second')+' +1'});
   speciesFeatures(b,r,add);
   for (const g of r.grants) if (g.free) {
-    const row=add(g.name+' · Free cast', {...use(g.source==='Forest Gnome'?r.pb:1,g.source==='Signature Spells'?'short':'long'),note:g.source});
+    const casts=g.source==='Forest Gnome'||g.source==='Mark of Healing'&&g.name==='Cure Wounds'&&r.feats.includes('Greater Mark of Healing')?r.pb:g.source==='Restorative Reagents'||g.source==='Cartographer'&&g.name==='Faerie Fire'?
+      Math.max(1,r.mods[3]):g.source==='Circle of the Stars'||g.source==='Fey Wanderer'&&g.name==='Misty Step'?
+      Math.max(1,r.mods[4]):g.source==='Archfey Patron'?Math.max(1,r.mods[5]):1;
+    const row=add(g.name+' · Free cast', {...use(casts,['Signature Spells','Fey Teleportation','Aberrant Dragonmark','Aberrant Dragonmark (2024)','Voice of Death'].includes(g.source)?'short':'long'),note:g.source});
     free.set(g.name,row);
+  }
+  if (r.worn?.some(w=>w.name==='Double-Bladed Scimitar')) {
+    const stat=r.feats.includes('Revenant Blade')&&r.mods[1]>r.mods[0]?1:0;
+    const proficient=r.trained.weapon.has('Martial weapons');
+    add('Scimitar · Return strike',{...dmg(die('1d4',r.mods[stat]),'Slashing','bonus'),proficient,mode:'melee',range:'5 ft.',
+      stat:stat+1,hit:r.mods[stat]+(proficient?r.pb:0),description:'After attacking with both hands on this weapon as part of your Attack action, make a bonus-action melee attack with its other blade.'},'Double-Bladed Scimitar');
   }
   const favored=all.find(f=>f.name==='Favored Enemy');
   if (favored) free.set('Hunter’s Mark',favored);
@@ -139,16 +368,71 @@ export function checkEffects(b,r,items,sheet) {
   const result=[];
   const add=(name,mode,source,condition,item)=>result.push(compact({name,mode,source,condition,item}));
   const adv=(name,source,condition)=>add(name,'advantage',source,condition);
+  if (r.feats.includes('War Caster')) adv('constitution','War Caster','To maintain concentration.');
+  if (r.feats.includes('Actor')) for (const n of ['deception','performance']) adv(n,'Actor','When impersonating someone.');
+  if (r.feats.includes('Skulker')) adv('stealth','Skulker','When hiding in combat.');
+  if (r.feats.includes('Dungeon Delver')) for (const k of ['investigation','perception']) adv(k,'Dungeon Delver','To find hidden doors.');
+  if (r.feats.includes('Squat Nimbleness')) for (const k of ['athletics','acrobatics']) adv(k,'Squat Nimbleness','To escape a grapple.');
+  if (r.feats.includes('Infernal Constitution')) adv('constitution','Infernal Constitution','To avoid poison.');
   if (b.species==='Goliath') for (const k of ['acrobatics','athletics']) adv(k,'Powerful Build','To end the Grappled condition.');
   if (b.species==='Gnome') for (const k of ['intelligence','wisdom','charisma']) adv(k,'Gnomish Cunning');
   if (b.species==='Dwarf') adv('constitution','Dwarven Resilience','To avoid or end the Poisoned condition.');
   if (b.species==='Elf') adv('wisdom','Fey Ancestry','To avoid or end the Charmed condition.');
   if (b.species==='Halfling') adv('wisdom','Brave','To avoid or end the Frightened condition.');
+  const traits=ancestryFor(b)?.traits||[];
+  if (b.species==='Duskling') {
+    const power=pick(b,'species.inner');
+    if (power==='Ardor') {
+      adv('wisdom','Inner Magic · Ardor','To avoid or end the Frightened condition.');
+      for (const n of ['deception','intimidation','performance','persuasion']) adv(n,'Inner Magic · Ardor');
+    }
+    if (power==='Vigor') for (const n of ['athletics','acrobatics']) adv(n,'Inner Magic · Vigor');
+  }
+  for (const feature of traits) {
+    if (feature==='Brave'||feature==='Fearless'||feature==='Fey Ancestry') adv('wisdom',feature,feature==='Fey Ancestry'?'Against being charmed.':'Against being frightened.');
+    if (['Poison Resilience','Dwarven Resilience','Stout Resilience','Constructed Resilience','Mechanical Nature'].includes(feature)) adv('constitution',feature,'Against poison.');
+    if (['Gnome Cunning','Gnomish Magic Resistance','Vedalken Dispassion'].includes(feature))
+      for (const k of ['intelligence','wisdom','charisma']) adv(k,feature,feature==='Vedalken Dispassion'?undefined:'Against magic.');
+    if (feature==='Magic Resistance') for (const k of stats) adv(k.toLowerCase(),feature,'Against spells.');
+    if (feature==='Dual Mind') adv('wisdom',feature);
+    if (feature==='Stone Camouflage') adv('stealth',feature,'While hiding in rocky terrain.');
+    if (feature==='Hippo Build') for (const k of ['athletics','strength']) adv(k,feature);
+    if (feature==='Keen Smell') for (const k of ['perception','survival','investigation']) adv(k,feature,'When using smell.');
+  }
   if (levelOf(b,'Barbarian')>=7) adv('initiative','Feral Instinct');
+  const hunter=levelOf(b,'Blood Hunter');
+  if (hunter) {
+    adv('survival','Hunter’s Bane','To track Fey, Fiends or Undead.');
+    for (const k of ['arcana','history','nature','religion']) adv(k,'Hunter’s Bane','To recall facts about Fey, Fiends or Undead.');
+    if (hunter>=9) adv('history','Grim Psychometry','When investigating an evil place or object.');
+    if (hunter>=14) for (const s of stats) adv(s.toLowerCase(),'Hardened Soul','Against being charmed or frightened.');
+    if (pathLevel(b,'Order of the Lycan')) adv('perception','Heightened Senses','When relying on hearing or smell.');
+    if (r.form) for (const k of ['strength','athletics']) adv(k,'Feral Might');
+  }
+  if (r.model==='Infiltrator') adv('stealth','Dampening Field');
+  if (r.song) adv('acrobatics','Bladesong');
+  if (pathLevel(b,'Order of Scribes')>=14) adv('arcana','One with the Word','While carrying your Awakened Spellbook.');
+  if (r.feats.includes('Order’s Resilience')) adv('strength','Order’s Resilience','Within 5 feet of an ally while both can act.');
+  if (r.feats.includes('Vampire Hunter')) for (const k of ['acrobatics','athletics']) adv(k,'Vampire Hunter','To escape a grapple or nonmagical restraints.');
+  if (r.feats.includes('Arathi Heritage')) for (const k of stats) adv(k.toLowerCase(),'Arathi Heritage','Against charm.');
+  if (r.feats.includes('Transmuted Anatomy')) for (const k of stats) adv(k.toLowerCase(),'Transmuted Anatomy','Against forced shape-shifting.');
+  if (r.feats.includes('Child of the Sun')) for (const k of stats) adv(k.toLowerCase(),'Child of the Sun','Against being blinded.');
+  if (r.feats.includes('Sharp Eye')) for (const k of ['perception','insight','investigation','history','nature','survival','animal handling','arcana','medicine','religion']) adv(k,'Sharp Eye','Spend a use on Search or Study.');
+  if (r.benefits?.includes('Mighty Build')) adv('strength','Mighty Build');
+  if (pathLevel(b,'Phantom')>=9||pathLevel(b,'Phantom (2024)')>=9) adv('constitution','Tokens of the Departed','While carrying a soul trinket.');
+  if (pathLevel(b,'Inquisitive')>=9) for (const k of ['investigation','perception']) adv(k,'Steady Eye','After moving at most half your speed this turn.');
+  if (pathLevel(b,'Scout')>=13) adv('initiative','Ambush Master');
+  if (pathLevel(b,'Oath of the Crown')>=15) for (const k of stats) adv(k.toLowerCase(),'Unyielding Saint','Against effects that paralyze or stun.');
+  if (pathLevel(b,'Path of the Totem Warrior')>=6&&pick(b,'Barbarian.aspectBeast')==='Bear') adv('athletics','Aspect of the Beast','When pushing, pulling, lifting or breaking objects.');
+  if (pathLevel(b,'Assassin')) adv('initiative','Assassinate');
+  if (pathLevel(b,'College of Dance')) adv('performance','Dazzling Footwork','When dancing without armor or a shield.');
+  if (pathLevel(b,'Fey Wanderer')>=7) adv('wisdom','Beguiling Twist','Against being charmed or frightened.');
+  if (pathLevel(b,'Aberrant Sorcery')>=6) adv('wisdom','Psychic Defenses','Against being charmed or frightened.');
+  if (pathLevel(b,'Abjurer')>=14) for (const stat of stats) adv(stat.toLowerCase(),'Spell Resistance','Against spells.');
   if (levelOf(b,'Barbarian')>=2) adv('dexterity','Danger Sense','While not incapacitated.');
   if (levelOf(b,'Barbarian')) for (const k of ['athletics','strength']) adv(k,'Rage','While raging.');
   if (b.classes.some(c=>c.name==='Fighter'&&activeSubclass(c))) for (const k of ['initiative','athletics']) adv(k,'Remarkable Athlete');
-  if (many(b,'Warlock.invocations').includes('Eldritch Mind')&&levelOf(b,'Warlock')) adv('constitution','Eldritch Mind','To maintain concentration.');
+  if (invocationsOf(b).includes('Eldritch Mind')) adv('constitution','Eldritch Mind','To maintain concentration.');
   for (const [i,row] of items.entries()) {
     const rule=gearIndex.get(row.meta?.base||row.name);
     if (rule?.stealth) add('stealth','disadvantage',row.name,undefined,row.meta.ref);
@@ -157,7 +441,13 @@ export function checkEffects(b,r,items,sheet) {
   if (r.penalty===20) for (const key of abilityKeys) add(key,'disadvantage','Heavy encumbrance');
   if (r.armor&&!r.armorTrained) for (const key of abilityKeys.filter(n=>n!=='constitution')) add(key,'disadvantage','Untrained armor');
   const native=new Set(['Powerful Build','Gnomish Cunning','Dwarven Resilience','Fey Ancestry','Brave','Feral Instinct',
-    'Danger Sense','Rage','Remarkable Athlete','Eldritch Mind','Heavy encumbrance','Untrained armor']);
+    'War Caster','Actor','Skulker','Fearless','Poison Resilience','Stout Resilience','Constructed Resilience','Mechanical Nature',
+    'Gnome Cunning','Gnomish Magic Resistance','Vedalken Dispassion','Magic Resistance','Dual Mind','Stone Camouflage','Hippo Build',
+    'Keen Smell','Assassinate','Dazzling Footwork','Beguiling Twist','Psychic Defenses','Spell Resistance',
+    'Danger Sense','Rage','Remarkable Athlete','Eldritch Mind','Heavy encumbrance','Untrained armor',
+    'Hunter’s Bane','Grim Psychometry','Hardened Soul','Heightened Senses','Feral Might','Dampening Field',
+    'Order’s Resilience','Vampire Hunter','Arathi Heritage','Transmuted Anatomy','Child of the Sun','Sharp Eye',
+    'Bladesong','Mighty Build','Tokens of the Departed','Steady Eye','Ambush Master','Unyielding Saint','Aspect of the Beast']);
   for (const s of sheet.details?.rollSources||[]) {
     if (native.has(s.source)||s.item&&!items.some(i=>i.meta?.ref===s.item)) continue;
     if (!result.some(e=>e.name===s.name&&e.mode===s.mode&&(e.source===s.source||e.item&&e.item===s.item))) result.push(s);

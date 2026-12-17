@@ -1,52 +1,11 @@
 import {h,icon} from './shared.mjs';
 import {panel} from './hero-editor.mjs';
 import {castDice, signed} from './dice-model.mjs';
-import {checks,ranks} from './sheet-details.mjs';
-import {abilities} from './table-share.mjs';
 import {conMod,hitPools,restSummary,useDice,recoveryOptions,recoveryPlan,resourceful,tireless} from './rest-rules.mjs';
-import {rollMode,modeName,checkDetails} from './check-modes.mjs';
 
 const options=(items,value)=>items.map(([v,label])=>`<option value="${v}"${v===value?' selected':''}>${h(label)}</option>`).join('');
 const toggle=(key,name,on)=>`<button type="button" class="hr-toggle" data-toggle="${key}" role="checkbox" aria-checked="${on}"><i>${icon('Check',14)}</i>${name}</button>`;
 const list=items=>`<ul class="hr-list">${items.map(i=>`<li>${h(i)}</li>`).join('')}</ul>`;
-
-export function chooseCheck(model,send,key,button) {
-  const {sheet}=model, d=checkDetails(sheet), skill=Object.hasOwn(checks.skills,key);
-  const title=key[0].toUpperCase()+key.slice(1)+(skill||key==='initiative'?'':' save');
-  const mode=rollMode(d,key), row=d[skill?'skills':'saves']?.[key]||{};
-  const field=(k,label)=>`<label>${label}<input type="number" name="${k}" value="${row[k]??''}" min="-999" max="999" placeholder="—"></label>`;
-  const roll=button.parentElement.querySelector('[data-do=sheetRoll]');
-  const choices=Object.entries(modeName);
-  const p=panel(title,
-    `<p>${h(sheet.name)} · ${h(roll?.dataset.id||'No modifier set')}</p>`+
-    mode.sources.map(s=>`<div class="hr-effect"><i class="hs-mode" data-mode="${s.mode}">${modeName[s.mode][0]}</i><div><b>${modeName[s.mode]} · ${h(s.source)}</b>
-      <p>${h(s.condition||'Applies automatically.')}</p></div></div>`).join('')+
-    (mode.sources.some(s=>s.condition)?'<p>Use the conditional bonus only when its condition applies. The automatic setting skips conditional effects.</p>':'')+
-    (roll?`<fieldset><legend>Roll once</legend><div class="hr-quick">${choices.map(([v,label])=>`<button type="button" data-once="${v}">${label}</button>`).join('')}</div></fieldset>`:'')+
-    `<label>Default roll<select name="mode">${options([['auto','Automatic · '+modeName[mode.automatic]],...choices],mode.selected||'auto')}</select></label>`+
-    (key==='initiative'?'':`<fieldset><legend>Customize</legend><div class="hc-grid">
-      <label>Proficiency<select name="rank">${options([['','Default'],...ranks],row.rank??'')}</select></label>
-      <label>Ability<select name="stat">${options([['','Default'],...abilities.map((n,i)=>[i,n])],row.stat??'')}</select></label>
-      ${field('magic','Magic bonus')}${field('bonus','Misc. bonus')}${field('override','Override result')}</div>
-      <p>Leave the override empty to use the calculated modifier.</p></fieldset>`),'Save roll settings');
-  for (const b of p.form.querySelectorAll('[data-once]')) b.onclick=()=>{
-    // Use the sheet's normal tray so party sharing and roll history stay in scope.
-    if (!roll.isConnected) return p.report('The sheet changed. Reopen this check.');
-    p.dialog.close();
-    const previous=roll.dataset.rollMode;
-    try {roll.dataset.rollMode=b.dataset.once;roll.click();}
-    finally {roll.dataset.rollMode=previous;}
-  };
-  p.form.onsubmit=event=>{
-    event.preventDefault();
-    const values=Object.fromEntries(new FormData(p.form));
-    const action={action:'checkMode',name:key,value:values.mode};
-    delete values.mode;
-    const updated=Object.fromEntries(Object.entries(values).filter(([,v])=>v!=='').map(([k,v])=>[k,Number(v)]));
-    if (JSON.stringify(Object.entries(updated).sort())!==JSON.stringify(Object.entries(row).sort())) action.adjust=updated;
-    p.submit(()=>send(action,model));
-  };
-}
 
 export function changeMax(model,send) {
   const {sheet,actor}=model;
@@ -119,7 +78,7 @@ export function reviewRest(model,long,apply) {
     const info=[...optional,long&&'Restore HP and clear temporary HP and death saves',
       long&&resourceful(sheet)&&!sheet.details?.inspiration&&'Gain Heroic Inspiration',
       (long||tireless(sheet))&&pool.exhaustion&&'Exhaustion −1',rec.regained&&'Regain '+rec.regained+' Hit '+(rec.regained===1?'Die':'Dice'),
-      ...earned,...rec.features.map(f=>f.name+' +'+f.amount),pool.focus&&'End concentration'].filter(Boolean);
+      ...earned,...rec.features.map(f=>f.name+(f.amount>0?' +':' ')+f.amount),pool.focus&&'End concentration'].filter(Boolean);
     find('.hr-recover').innerHTML=problem?`<p role="alert">${h(problem)}</p>`:info.length?list(info):'<p>No spent resources to restore.</p>';
     find('.hr-total').innerHTML=`<span>Hit points</span><strong>${hp} → ${total} / ${ceiling}</strong>`;
     if (long) return;

@@ -9,6 +9,7 @@ import { speciesInput, raceField, raceReference } from './species.mjs';
 import { faceChoices } from './interiors/people.mjs';
 import {beyondURL, writeVitals} from './beyond-sync.mjs';
 import {beyondFields, beyondStatus, linkFrom, vitalsFields, vitalsFrom} from './beyond-ui.mjs';
+import {pdfDetails,pdfReviewFields} from './pdf-profile.mjs';
 import {detailFields, detailsSummary, detailsFrom} from './sheet-details.mjs';
 export {beyondURL};
 export const beyondLink = (e) =>
@@ -112,6 +113,8 @@ export function mapBeyondFields(fields) {
     return raw ? Number(raw) : null;
   });
   if (scores.some((n) => n != null)) draft.scores = scores;
+  const details=pdfDetails(pairs);
+  if (Object.keys(details).length) draft.details=details;
   const attacks = readAttacks(pairs);
   if (attacks.length) draft.attacks = attacks;
   return draft;
@@ -119,6 +122,10 @@ export function mapBeyondFields(fields) {
 export function mergeSheet(old, parsed) {
   const merged = { ...old, ...parsed };
   if (parsed.scores) merged.scores = parsed.scores.map((n, i) => n ?? old?.scores?.[i] ?? null);
+  if (parsed.details) {
+    merged.details={...old?.details,...parsed.details};
+    if (parsed.details.coins) merged.details.coins={...old?.details?.coins,...parsed.details.coins};
+  }
   if (parsed.attacks) merged.attacks = mergeAttacks(old?.attacks, parsed.attacks);
   return merged;
 }
@@ -142,6 +149,12 @@ export function bindPDFReview(form, old, parsed) {
   if (!form) return;
   form.querySelector('[data-pdf-review]')?.remove();
   const rows = sheetChanges(old, parsed).filter(row => form.elements.namedItem(row.key));
+  for (const change of pdfReviewFields(old?.details,parsed.details)) {
+    const target=form.elements.namedItem(change.key);
+    if (!target) continue;
+    target.value=change.value;
+    rows.push(change);
+  }
   rows.push(...reviewAttacks(form, old?.attacks, parsed.attacks));
   if (!rows.length) return;
   const group = document.createElement('section');
@@ -216,7 +229,7 @@ export async function readSheet(file) {
       pairs = [];
     for (const [key, list] of Object.entries(fields || {}))
       for (const f of list || []) if (f?.type === 'text') pairs.push([key, f.value ?? f.defaultValue]);
-    for (let i = 1; i <= Math.min(doc.numPages, 3); i++) {
+    for (let i = 1; i <= Math.min(doc.numPages, 12); i++) {
       const page = await doc.getPage(i);
       for (const a of await page.getAnnotations()) {
         if (a.fieldType === 'Tx' && a.fieldName) pairs.push([a.fieldName, a.fieldValue]);

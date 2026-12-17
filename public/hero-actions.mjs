@@ -2,11 +2,15 @@ import { activeActor, adjustHealth, keepResources, restParty } from './adventure
 import { diceText, useDice, slotPools, spendSlot, hitPools, conMod, recoverOptional, recoveryOptions, resourceful, tireless } from './rest-rules.mjs';
 import { checks, modifier } from './sheet-details.mjs';
 import { mark } from './beyond-sync.mjs';
+import { adjustWallet, coinBags, coinSettings } from './coin-model.mjs';
 import { relatedRow } from './sheet-links.mjs';
 
 // Compare only the values this control depends on. An unrelated sheet edit
 // or another character's turn should not invalidate the player's click.
 export function sheetExpected(sheet, { action, level, row, list, name }, actor) {
+  if (action==='journal') return mark([name,sheet.details?.[name]??sheet.build?.[name]]);
+  if (action==='wallet') return mark([sheet.details?.coins,sheet.details?.wallet,coinSettings(sheet),sheet.details?.lifestyle??sheet.build?.lifestyle,
+    coinBags(sheet.details).map(i=>[i.meta.ref,i.name])]);
   if (action==='portrait') return mark(sheet.sheetPortrait);
   if (action==='custom') {
     const link=relatedRow(sheet,list,row);
@@ -42,6 +46,12 @@ export function sheetExpected(sheet, { action, level, row, list, name }, actor) 
 // Apply a validated action to a working copy. A direct HP correction leaves
 // temporary HP intact and does not count as a hit for concentration purposes.
 export function applySheetAction(campaign, entry, { action, amount, value, level, row, name, rolls, adjust, recovery, autoHeal, resetMax, benefits }) {
+  if (action==='journal') {
+    (entry.details??={})[name]=value;
+    if (entry.build&&['organizations','enemies'].includes(name)) entry.build[name]=value;
+    return;
+  }
+  if (action==='wallet') return adjustWallet(entry,value);
   if (action === 'inspiration') {
     (entry.details ??= {}).inspiration = value;
     return;

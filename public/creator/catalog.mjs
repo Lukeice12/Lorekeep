@@ -2,15 +2,27 @@
 import {checks} from '../sheet-details.mjs';
 import {gear} from './gear.mjs';
 import {subclasses} from './progression.mjs';
+import {revisedOrigins} from './revised-feats.mjs';
+import {revisedBackgrounds} from './revised-backgrounds.mjs';
+import {moreBackgrounds} from './origins.mjs';
+import {ancestryTraits} from './ancestries.mjs';
+import {styleRules,boonRules} from './feats.mjs';
 export const stats=['Strength','Dexterity','Constitution','Intelligence','Wisdom','Charisma'];
 export const skills=Object.keys(checks.skills);
 export const letters=['STR','DEX','CON','INT','WIS','CHA'];
 export const label=name=>String(name||'').replace(/(^| )\w/g,x=>x.toUpperCase()).replace(' Of ',' of ');
+import {alchemistSpells} from './specialists.mjs';
 export const classList={
+  Artificer:[8,'23','3',2,'arcana,history,investigation,medicine,nature,perception,sleight of hand','LMS','simple',3,150,[
+    [16,'*Studded Leather Armor','*Dagger','Thieves’ Tools','Tinker’s Tools','Dungeoneer’s Pack']]],
   Barbarian:[12,'02','0',2,'animal handling,athletics,intimidation,nature,perception,survival','LMS','martial',null,75,[
     [15,'*Greataxe','4 Handaxe','Explorer’s Pack']]],
   Bard:[8,'15','5',3,'','L','simple',5,90,[
     [19,'*Leather Armor','*2 Dagger','Instrument','Entertainer’s Pack']]],
+  'Blood Hunter':[10,'13','03|13',3,'acrobatics,arcana,athletics,history,insight,investigation,religion,survival','LMS','martial',null,0,[
+    [0,'*Longsword','Light Crossbow','20 Bolts','*Studded Leather Armor','Explorer’s Pack','Alchemist’s Supplies'],
+    [0,'*Rapier','Light Crossbow','20 Bolts','*Scale Mail','Explorer’s Pack','Alchemist’s Supplies'],
+    [0,'*2 Handaxe','Light Crossbow','20 Bolts','*Scale Mail','Explorer’s Pack','Alchemist’s Supplies']]],
   Cleric:[8,'45','4',2,'history,insight,medicine,persuasion,religion','LMS','simple',4,110,[
     [7,'*Chain Shirt','*Shield','*Mace','Amulet','Priest’s Pack']]],
   Druid:[8,'34','4',2,'animal handling,arcana,insight,medicine,nature,perception,religion,survival','LS','simple',4,50,[
@@ -48,12 +60,15 @@ export const backgrounds={
     packs:[[8,'Quarterstaff','Calligrapher’s Supplies','Book','8 Parchment','Robe']]},
   Soldier:{stats:[0,1,2],skills:['athletics','intimidation'],feat:'Savage Attacker',tool:'Gaming Set',
     packs:[[14,'Spear','Shortbow','20 Arrows','Gaming Set','Healer’s Kit','Quiver','Traveler’s Clothes']]},
+  ...moreBackgrounds,
+  ...revisedBackgrounds,
 };
-export const originFeats=['Alert','Magic Initiate','Savage Attacker','Skilled'];
-export const styles=['Archery','Defense','Great Weapon Fighting','Two-Weapon Fighting'];
-export const boons=['Combat Prowess','Dimensional Travel','Fate','Irresistible Offense','Spell Recall','the Night Spirit','Truesight'].map(x=>'Boon of '+x);
+export const originFeats=['Alert','Crafter','Healer','Lucky','Magic Initiate','Musician','Savage Attacker','Skilled','Tavern Brawler','Tough',...revisedOrigins];
+export const styles=Object.keys(styleRules);
+export const boons=Object.keys(boonRules);
 export const languages=['Common Sign Language','Draconic','Dwarvish','Elvish','Giant','Gnomish','Goblin','Halfling','Orc','Abyssal','Celestial','Deep Speech','Druidic','Infernal','Primordial','Sylvan','Thieves’ Cant','Undercommon'];
 export const tools=gear.filter(g=>g.group==='Tools').map(g=>g.name);
+export const artisanTools=tools.filter(name=>!/Kit$|Navigator|Thieves/.test(name));
 export const games=gear.filter(g=>g.group==='Gaming').map(g=>g.name);
 export const instruments=gear.filter(g=>g.group==='Instrument').map(g=>g.name);
 export const metamagic=['Careful','Distant','Empowered','Extended','Heightened','Quickened','Seeking','Subtle','Transmuted','Twinned'].map(n=>n+' Spell');
@@ -79,6 +94,7 @@ export const species={
   Human:['Resourceful','Skillful','Versatile'],
   Orc:['Adrenaline Rush','Darkvision','Relentless Endurance'],
   Tiefling:['Darkvision','Fiendish Legacy','Otherworldly Presence'],
+  ...ancestryTraits,
 };
 export const lineages={
   Drow:['Dancing Lights','Faerie Fire','Darkness'],
@@ -89,6 +105,7 @@ export const lineages={
   Infernal:['Fire Bolt','Hellish Rebuke','Darkness'],
 };
 export const grantLists={
+  Artificer:alchemistSpells,
   Cleric:{3:['Aid','Bless','Cure Wounds','Lesser Restoration'],5:['Mass Healing Word','Revivify'],7:['Aura of Life','Death Ward'],9:['Greater Restoration','Mass Cure Wounds']},
   Paladin:{3:['Protection from Evil and Good','Shield of Faith'],5:['Aid','Zone of Truth'],9:['Beacon of Hope','Dispel Magic'],13:['Freedom of Movement','Guardian of Faith'],17:['Commune','Flame Strike']},
   Sorcerer:{3:['Alter Self','Chromatic Orb','Command','Dragon’s Breath'],5:['Fear','Fly'],7:['Arcane Eye','Charm Monster'],9:['Legend Lore','Summon Dragon']},
@@ -106,5 +123,6 @@ export const suggested={
   Barbarian:[15,13,14,10,12,8],Bard:[8,14,12,13,10,15],Cleric:[14,8,13,10,15,12],
   Druid:[8,12,14,13,15,10],Fighter:[15,14,13,8,10,12],Monk:[12,15,13,10,14,8],
   Paladin:[15,10,13,8,12,14],Ranger:[12,15,13,8,14,10],Rogue:[12,15,13,14,10,8],
+  Artificer:[8,14,13,15,12,10],'Blood Hunter':[12,15,14,13,10,8],
   Sorcerer:[10,13,14,8,12,15],Warlock:[8,14,13,12,10,15],Wizard:[8,12,13,15,14,10],
 };

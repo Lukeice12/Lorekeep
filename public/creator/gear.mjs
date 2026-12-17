@@ -29,6 +29,7 @@ const rows=[
   ["Morningstar","Martial Melee",4.0,1500,"1d8","Piercing","","Sap"],
   ["Pike","Martial Melee",18.0,500,"1d10","Piercing","Heavy, Reach, Two-Handed","Push"],
   ["Rapier","Martial Melee",2.0,2500,"1d8","Piercing","Finesse","Vex"],
+  ["Double-Bladed Scimitar","Martial Melee",6.0,10000,"2d4","Slashing","Special, Two-Handed",""],
   ["Scimitar","Martial Melee",3.0,2500,"1d6","Slashing","Finesse, Light","Nick"],
   ["Shortsword","Martial Melee",2.0,1000,"1d6","Piercing","Finesse, Light","Vex"],
   ["Trident","Martial Melee",4.0,500,"1d8","Piercing","Thrown (Range 20/60), Versatile (1d10)","Topple"],
@@ -187,7 +188,7 @@ const rows=[
 ];
 export const gear=rows.map(([name,group,weight,price,a,b,c,mastery])=>{
   const result={name,group,weight,price,size:1};
-  if (mastery) {
+  if (a&&typeof a==='string'&&/^(Martial|Simple) /.test(group)) {
     const range=c.match(/Range ([0-9/]+)/)?.[1];
     const ranged=group.endsWith('Ranged');
     const reach=c.includes('Reach')?'10 ft.':'5 ft.';

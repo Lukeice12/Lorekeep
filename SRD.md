@@ -1,8 +1,14 @@
-# Lorekeep bestiary sources
+# Lorekeep rules and bestiary sources
 
 This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at [https://dnd.wizards.com/resources/systems-reference-document](https://dnd.wizards.com/resources/systems-reference-document). The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at [https://creativecommons.org/licenses/by/4.0/legalcode](https://creativecommons.org/licenses/by/4.0/legalcode).
 
-The [official PDF](https://www.dndbeyond.com/attachments/39j2li89/SRD5.1-CCBY4.0License.pdf) includes the attribution and terms on its first page.
+The [official PDF](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf) includes the attribution and terms on its first page.
+
+## Character builder
+
+This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at [https://www.dndbeyond.com/srd](https://www.dndbeyond.com/srd). The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at [https://creativecommons.org/licenses/by/4.0/legalcode](https://creativecommons.org/licenses/by/4.0/legalcode).
+
+Lorekeep adapts the class and equipment tables, calculates sheet values and presents short play reminders. It also keeps earlier spell options for compatibility with existing characters. The catalogs label additional sources separately. Their option names help match a character to its sheet. The play reminders summarize how to use each choice at the table.
 
 ## Reference data
 

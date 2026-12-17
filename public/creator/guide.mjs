@@ -1,5 +1,26 @@
 // Brief play reminders, written for the sheet. See attribution.mjs.
+import {backgroundTips} from './origins.mjs';
+import {ancestryTips} from './ancestry-guide.mjs';
+import {optionTips} from './option-guide.mjs';
+import {featTips} from './feats.mjs';
+import {subclassTips} from './subclass-guide.mjs';
+import {specialistTips} from './specialist-guide.mjs';
+import {revisedTips} from './revised-guide.mjs';
+import {earlierTips} from './earlier-guide.mjs';
+import {subclasses} from './progression.mjs';
+import {extraSubclasses} from './subclasses.mjs';
+import {core,stats,label} from './catalog.mjs';
 export const tips={
+  ...earlierTips,
+  ...subclassTips,
+  ...ancestryTips,
+  ...backgroundTips,
+  Crafter:'Choose three artisan tools. Pay 20% less for nonmagical items and make a short-lived useful item at a long rest.',
+  Healer:'Spend a use of a healer’s kit and a willing creature’s Hit Die to restore its roll plus your proficiency bonus. Reroll 1s on healing dice once.',
+  Lucky:'Spend a Luck Point for advantage on a d20 test or to impose disadvantage on an attack against you. Recover your points on a long rest.',
+  Musician:'Choose three instruments. At the end of a short or long rest, play to grant Heroic Inspiration to a number of allies up to your proficiency bonus.',
+  'Tavern Brawler':'Your unarmed strikes can use a d4. Reroll a 1 on that die once, use improvised weapons proficiently, and push 5 feet on an unarmed hit once on your turn.',
+  Tough:'Your maximum HP increases by twice your level. The bonus grows by 2 with every additional level.',
   Rage:'While raging, use Strength with advantage, add rage damage to Strength attacks and resist bludgeoning, piercing and slashing. No heavy armor.',
   'Unarmored Defense':'When unarmored, add your class defense ability to 10 + Dexterity. A Monk must also leave the shield off.',
   'Weapon Mastery':'Mastered weapons show their property in Actions. Change the chosen weapons after a long rest.',
@@ -185,5 +206,46 @@ export const tips={
   Defense:'Gain +1 AC while wearing armor you are trained to use.',
   'Great Weapon Fighting':'Treat 1s and 2s on damage dice as 3s when using an eligible weapon with two hands.',
   'Two-Weapon Fighting':'Include your ability modifier in the extra attack granted by the Light property.',
+  ...featTips,
+  ...specialistTips,
+  ...optionTips,
 };
-export const tipFor=name=>tips[name]||tips[name.replace(/ \(.+\)$/,'')]||'';
+for (const [cls,[primary,levels]] of Object.entries(subclasses)) {
+  for (const [name,rule] of Object.entries({[primary]:{levels},...extraSubclasses[cls]})) {
+    const overview=Object.entries(rule.levels).map(([level,names])=>'Level '+level+' · '+names.join(', ')).join('\n');
+    tips[name]??=overview;
+  }
+}
+for (const group of Object.values(revisedTips)) for (const [name,text] of Object.entries(group)) tips[name]??=text;
+const note=name=>Object.hasOwn(tips,name)?tips[name]:'';
+function classSummary(name) {
+  const c=Object.hasOwn(core,name)&&core[name];
+  if (!c) return '';
+  const armor=Array.from(c.armor,k=>({L:'Light',M:'Medium',H:'Heavy',S:'Shields'})[k]).join(', ')||'None';
+  const weapons={martial:'Simple and Martial',simple:'Simple',light:'Simple and Light Martial',
+    finesse:'Simple and Martial with Finesse or Light'}[c.weapon];
+  return [
+    'Training for your first class. Adding '+name+' later grants a smaller set.',
+    'Hit Die · d'+c.die,
+    'Saving throws · '+c.saves.map(k=>stats[k]).join(' and '),
+    'Armor · '+armor,
+    'Weapons · '+weapons,
+    'Skills · Choose '+c.count+' from '+c.skills.map(label).join(', ')
+  ].join('\n');
+}
+export function tipFor(name,source) {
+  if (name==='Shape Self'&&source==='Lorwyn Changeling') return ancestryTips['Shape Self (Lorwyn Changeling)'];
+  if (Object.hasOwn(revisedTips,source)&&Object.hasOwn(revisedTips[source],name)) return revisedTips[source][name];
+  if (name?.startsWith('Core ')&&name.endsWith(' Traits')) return classSummary(name.slice(5,-7));
+  if (name?.endsWith(' Ability Score Improvements')) return 'Your background adjusts the starting scores you chose in Abilities. These increases are already included in your scores on this sheet.';
+  if (name?.endsWith(' Subclass')) return 'Your subclass grants additional features as you gain levels in this class. Use Manage to see available choices and later levels.';
+  if (name==='Psychic Blades'&&source==='College of Whispers') return earlierTips[name];
+  if (name==='Spell Breaker'&&source==='Arcana Domain') return 'When a leveled healing spell restores an ally’s HP, you can also end a spell affecting that ally up to the level of the healing slot.';
+  if (name==='Touch of Death'&&source==='Way of the Long Death') return 'When you reduce a creature within 5 feet to 0 HP, gain temporary HP equal to your Monk level plus Wisdom.';
+  if (name==='Bonus Proficiencies'&&source&&source!=='College of Lore')
+    return 'This subclass grants training in additional equipment or skills. Check Proficiencies & Training on your sheet for the combined list.';
+  if (name==='Extra Attack'&&source==='Bladesinging') return 'Attack twice with the Attack action. You can cast one of your cantrips in place of one of those attacks.';
+  const spelling=String(name||'').replaceAll("'",'’');
+  const base=spelling.replace(/ \(.+\)$/,'');
+  return note(name)||note(spelling)||note(base)||note(base.split(': ')[0]);
+}

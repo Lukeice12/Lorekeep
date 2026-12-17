@@ -1,10 +1,22 @@
 ## Lorekeep for Windows x64
 
+### Explore the sheet, manage coin and recover missing notes
+
+Select a name on the sheet to open its details. Try **Actions → Unarmed Strike** for attack, damage, grapple and shove rules calculated for your character. Click a bonus to roll, or choose **Customize** in the panel to edit the entry.
+
+Under **Inventory**, click the coin balance. Add or remove any of five denominations, make change, transfer money to a bag and pay lifestyle expenses. The panel’s **Settings** control coin weight and containers.
+
+Open a charged item to spend or restore a charge. Choose **Compare options** in the builder for maneuver, trick shot, invocation and metamagic details. On the sheet, open the feature to see your selections and spend dice or points from its shared pool.
+
+On an existing linked sheet, use **Sync now** or let the next refresh bring in available backstory, notes, traits, equipment details and other character information. Look under **Background** and **Notes**. The assigned player and DMs see character notes. Use the separate DM notes for secrets. Local edits stay in Lorekeep and take priority on later syncs.
+
+With **Sync now → Review notes & traits**, compare an individual section and choose **Use this note from Beyond**. You can undo that replacement before saving. Other local changes stay in place.
+
 ### Create, level and rest your characters
 
 Open **Characters → Create character** as a DM or **Character → Create character** as an unassigned player. On an existing sheet, choose **Manage** beside the name. The six steps cover settings, class, background, species, abilities and equipment. Pick a portrait, level up, add a class, prepare spells and review changes before saving. Your player and DM windows update together.
 
-The 2024 open rules include 12 core classes through level 20, one subclass each, 9 species, 4 backgrounds, 339 spells and 183 equipment entries. Use custom choices or import other content you use at your table. See **Settings → Rules and attribution** in the builder for the SRD 5.2.1 license.
+The builder now includes 14 classes, 159 subclass paths, 100 species and variants, 180 backgrounds, 287 feats, 599 spells and 184 equipment entries. Browse by source and filter **Class → Manage feats** to **Available to me**. Choose regular level-up feats under their class feature. Some effects still need a ruling or manual adjustment at the table. See **Settings → Rules and attribution** in the builder for sources.
 
 Click a skill, save or initiative label to inspect its advantage or disadvantage, roll once or set a default. **Short rest** previews Hit Dice and recovery, including dice you enter from Discord. **Long rest** lets you choose all or half of your Hit Dice. Spell slots, Pact Magic and free casts have separate counters.
 
@@ -12,7 +24,7 @@ Click a skill, save or initiative label to inspect its advantage or disadvantage
 
 Open **Characters** as a DM or **Character** as a player. The next Beyond refresh picks up renamed weapons, custom spell attacks and the character portrait. You can also choose **Sync now**. Save-only spells stay under **Spells** unless you put them in **Attacks**. Actions from unavailable class features no longer appear on the sheet.
 
-Use **Actions → Manage custom** to add weapons, items, spells and actions. Click an entry's name to edit it. Choose **Show in Attacks**, set the bonus directly or calculate it from an ability, and add damage, range and notes. A weapon stays linked to its inventory entry. Changes appear in the player's and DMs' open sheets and stay in Lorekeep.
+Use **Actions → Manage custom** to add weapons, items, spells and actions. Click an entry’s name, then **Customize** to edit it. Choose **Show in Attacks**, set the bonus directly or calculate it from an ability, and add damage, range and notes. A weapon stays linked to its inventory entry. Changes appear in the player's and DMs' open sheets and stay in Lorekeep.
 
 Click an underlined dice roll in notes to roll conditional damage separately. Click the moon to switch to dark mode. Click your portrait to choose a picture from your PC or switch back to the default. Your chosen picture survives automatic sync. **Pop out** keeps your sheet on a second monitor.
 
@@ -22,9 +34,9 @@ Choose **Cast** beside a spell to spend a slot. Use the boxes on an action to tr
 
 AI starts off. To use the optional assistant, check your Codex sign-in and enable it under **Settings → AI features** on the host. The rest of Lorekeep works without it.
 
-Download **Lorekeep-0.1.7-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
+Download **Lorekeep-0.1.8-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
 
-For the portable version, extract **Lorekeep-0.1.7-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
+For the portable version, extract **Lorekeep-0.1.8-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
 
 ### Automatic updates
 

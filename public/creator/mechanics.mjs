@@ -1,12 +1,21 @@
-import {core,stats,boons,pointCost,skills,backgrounds,instruments,draconic,grantLists,lineages} from './catalog.mjs';
-import {pick,many,activeSubclass,totalLevel,levelOf,step,chosenFeats,featsOf,learnedSkills,originChoices,slotsFor} from './choices.mjs';
+import {core,stats,languages,boons,pointCost,skills,backgrounds,instruments,draconic,grantLists,lineages} from './catalog.mjs';
+import {revisedTraining,revisedGrants,revisedDefenses} from './revised-benefits.mjs';
+import {revisedEntries,pactFor,pick,many,activeSubclass,totalLevel,levelOf,step,chosenFeats,featsOf,learnedSkills,originChoices,slotsFor,invocationsOf} from './choices.mjs';
+import {extendedMagic,otherResistances} from './feat-benefits.mjs';
 import {gearIndex} from './gear.mjs';
-import {spellIndex} from './spells.mjs';
+import {spellIndex,findSpell} from './spells.mjs';
+import {ancestryFor,racialSpells,gemElements} from './ancestries.mjs';
+import {ruleForFeat} from './feats.mjs';
+import {allegiance,vestigeDamage,revisedMagic} from './revised-choices.mjs';
+import {castingStat,pathFor,pathLevel,follows} from './choices.mjs';
+import {patronSecrets,hemocraftStat,lycanForm,specialistTools} from './specialists.mjs';
+import {divineAffinity,lunarSpells} from './legacy-paths.mjs';
 
 export const statMod=n=>Math.floor((n-10)/2);
 export const coinValues={pp:1000,gp:100,ep:50,sp:10,cp:1};
 export const copper=coins=>Object.entries(coinValues).reduce((n,[k,v])=>n+v*(coins[k]||0),0);
 export const costText=cp=>cp%100===0?cp/100+' GP':cp%10===0?cp/10+' SP':cp+' CP';
+export const purchasePrice=(price,feats)=>feats.includes('Crafter')?Math.ceil(price*4/5):price;
 export const pointsUsed=b=>b.base.reduce((n,v)=>n+(pointCost[v-8]??999),0);
 export function buy(coins,price) {
   if (price>copper(coins)) return false;
@@ -28,6 +37,7 @@ export function buy(coins,price) {
 }
 export function lookup(name,map) {
   if (!name) return;
+  if (map===spellIndex) return findSpell(name);
   const exact=map.get(name);
   if (exact) return exact;
   const normalize=s=>s.replaceAll("'",'’').trim().toLowerCase();
@@ -40,6 +50,11 @@ export function newItem(name,quantity=1,equipped=false) {
 }
 export function packContents(b,pack) {
   const alt={Instrument:pick(b,'Bard.instruments')||'Lute','Monk Tool':pick(b,'Monk.tool')||'Flute','Gaming Set':pick(b,'background.tool')||'Dice Set'};
+  alt['Background Tool']=pick(b,'background.tool')||(backgrounds[b.background]?.tool==='Musical Instrument'?'Lute':'Smith’s Tools');
+  alt['Background Symbol']=pick(b,'background.symbol')||'Amulet';
+  alt['Background Focus']=pick(b,'background.focus')||'Crystal';
+  alt['Background Game']=pick(b,'background.game')||'Dice Set';
+  alt['Service Firearm']=pick(b,'background.firearm')||'Musket';
   return pack.slice(1).map(text=>{
     const [,worn,n,name]=/^(\*)?(?:(\d+) )?(.+)$/.exec(text);
     return newItem(alt[name]||name,+n||1,!!worn);
@@ -55,22 +70,23 @@ export function takePack(b,section,index) {
   b.coins.gp=(b.coins.gp||0)+pack[0];
   b[field]=true;
 }
-export function scoreSummary(b) {
-  const feats=featsOf(b);
+export function scoreSummary(b,before='') {
+  const all=featsOf(b),index=before?all.findIndex(f=>f.key===before):-1;
+  const feats=index<0?all:all.slice(0,index);
   return stats.map((name,i)=>{
     const base=b.base[i],origin=b.origin[i];
     const capped=[];
     let natural=base+origin;
     for (const feat of feats) {
       const asi=feat.name==='Ability Score Improvement',boon=boons.includes(feat.name);
-      if (!asi&&!boon&&feat.name!=='Grappler') continue;
+      if (!ruleForFeat(feat.name)?.increase) continue;
       const cap=boon?30:20;
       for (const field of asi?['first','second']:['first']) if (pick(b,feat.key+'.'+field)===name) {
         if (natural<cap) natural++;
         else {capped.push({source:feat.c.name,level:feat.level,cap});break;}
       }
     }
-    if ((levelOf(b,'Barbarian')===20&&[0,2].includes(i))||(levelOf(b,'Monk')===20&&[1,4].includes(i))) natural=Math.min(natural+4,25);
+    if (!before&&((levelOf(b,'Barbarian')===20&&[0,2].includes(i))||(levelOf(b,'Monk')===20&&[1,4].includes(i)))) natural=Math.min(natural+4,25);
     const total=b.override[i]??(natural+b.adjust[i]);
     return {base,origin,earned:natural-base-origin,capped,adjust:b.adjust[i],override:b.override[i],total,mod:statMod(total)};
   });
@@ -87,7 +103,9 @@ export function hitPoints(b,con) {
     }
   }
   const health=(pickFace,modifier=con)=>rolls.reduce((n,r)=>n+Math.max(1,pickFace(r)+modifier),0);
-  const added=(b.species==='Dwarf'?rolls.length:0)+b.classes.reduce((n,c)=>n+(c.name==='Sorcerer'&&activeSubclass(c)?c.level:0),0);
+  const feats=chosenFeats(b);
+  const added=(feats.includes('Boon of Fortitude')?40:0)+rolls.length*((b.species==='Dwarf'?1:ancestryFor(b)?.hp||0)+(feats.includes('Tough')?2:0))+
+    b.classes.reduce((n,c)=>n+(c.name==='Sorcerer'&&activeSubclass(c)?c.level:0),0);
   const raw=health(r=>r.face,0),earned=health(r=>r.face),other=b.hpBonus+added;
   return {rolls,raw,con:earned-raw,added,fixed:health(r=>r.fixed)+other,
     average:Math.floor(health(r=>r.first?r.die:(r.die+1)/2)+other),possible:health(r=>r.die)+other,
@@ -96,15 +114,87 @@ export function hitPoints(b,con) {
 export function proficiencies(b) {
   const names=new Set(),armor=new Set(),weapon=new Set(['Simple weapons']),langs=new Set(['Common',...many(b,'languages')]);
   const skillSet=new Set(learnedSkills(b)),expert=new Set(b.classes.flatMap(c=>c.expertise));
+  revisedTraining(b,revisedEntries(b),{names,langs,expert});
   const training={L:'Light armor',M:'Medium armor',H:'Heavy armor',S:'Shields'};
+  const race=ancestryFor(b);
+  if (pathLevel(b,'Bladesinger')) weapon.add('Martial melee weapons except Heavy or Two-Handed');
+  if (pathLevel(b,'Banneret (2024)')) langs.add(pick(b,'Fighter.language'));
+  if (pathLevel(b,'College of the Moon')) langs.add('Druidic');
+  if (pathLevel(b,'College of Spirits (2024)')) names.add('Playing Cards');
+  if (pathLevel(b,'Knowledge Domain (2024)')) {
+    names.add(pick(b,'Cleric.artisan'));
+    for (const k of many(b,'Cleric.learning')) expert.add(k);
+  }
+  if (pathLevel(b,'Bladesinging')) {armor.add('Light armor');weapon.add(pick(b,'Wizard.blade'));}
+  if (pathLevel(b,'College of Swords')) {armor.add('Medium armor');weapon.add('Scimitar');}
+  if (pathLevel(b,'The Hexblade')) {armor.add('Medium armor');armor.add('Shields');weapon.add('Martial weapons');}
+  if (pathLevel(b,'Blood Domain')) weapon.add('Martial weapons');
+  if (pathLevel(b,'Rune Knight')) {langs.add('Giant');names.add('Smith’s Tools');}
+  if (pathLevel(b,'Cavalier')||pathLevel(b,'Samurai')) {
+    const option=pick(b,'Fighter.pathSkill');
+    if (languages.includes(option)) langs.add(option);
+  }
+  if (pathLevel(b,'Banneret')>=7) expert.add('persuasion');
+  if (pathLevel(b,'Path of the Giant')) langs.add('Giant');
+  if (pathLevel(b,'Nature Domain')||pathLevel(b,'Order Domain')||pathLevel(b,'Forge Domain')||
+      pathLevel(b,'Tempest Domain')||pathLevel(b,'Twilight Domain')) armor.add('Heavy armor');
+  if (pathLevel(b,'Forge Domain')) names.add('Smith’s Tools');
+  if (pathLevel(b,'Tempest Domain')||pathLevel(b,'Death Domain')||pathLevel(b,'Twilight Domain')) weapon.add('Martial weapons');
+  if (pathLevel(b,'Knowledge Domain')) {
+    for (const k of many(b,'Cleric.learning')) expert.add(k);
+    for (const k of many(b,'Cleric.languages')) langs.add(k);
+  }
+  if (pathLevel(b,'Circle of the Shepherd')) langs.add('Sylvan');
+  if (pathLevel(b,'Way of the Drunken Master')) names.add('Brewer’s Supplies');
+  if (pathLevel(b,'Way of the Kensei')) {
+    names.add(pick(b,'Monk.art'));
+    for (const k of many(b,'Monk.kensei')) weapon.add(k);
+  }
+  if (pathLevel(b,'Drakewarden')) langs.add('Draconic');
+  if (pathLevel(b,'Mastermind')) {
+    names.add('Disguise Kit');names.add('Forgery Kit');names.add(pick(b,'Rogue.game'));
+    for (const k of many(b,'Rogue.languages')) langs.add(k);
+  }
+  if ((pathLevel(b,'Phantom')||pathLevel(b,'Phantom (2024)'))&&!skills.includes(pick(b,'Rogue.whispers'))) names.add(pick(b,'Rogue.whispers'));
+  if (pathLevel(b,'Scout')) {expert.add('nature');expert.add('survival');}
+  if (pathLevel(b,'Storm Sorcery')) langs.add('Primordial');
+  if (pathLevel(b,'College of Valor')) {
+    armor.add('Medium armor');armor.add('Shields');weapon.add('Martial weapons');
+  }
+  if (pathLevel(b,'Battle Master')) names.add(pick(b,'Fighter.studentTool'));
+  if (pathLevel(b,'Gunslinger')) {weapon.add('Firearms');names.add('Tinker’s Tools');}
+  if (pathLevel(b,'Warrior of Mercy')) names.add('Herbalism Kit');
+  if (pathLevel(b,'Assassin')) {names.add('Disguise Kit');names.add('Poisoner’s Kit');}
+  if (pathLevel(b,'Way of the Cobalt Soul')>=6) {
+    for (const n of many(b,'Monk.languages')) langs.add(n);
+    for (const skill of many(b,'Monk.erudition')) if (b.classes.some(c=>c.skills.includes(skill))||many(b,'background.skills').includes(skill)) expert.add(skill);
+  }
+  for (const n of race?.weapons||[]) weapon.add(n);
+  for (const n of race?.armor||[]) armor.add(n);
+  for (const n of race?.training||[]) names.add(n);
+  if (race?.language) langs.add(pick(b,'species.language'));
+  if (race?.instrument) names.add(pick(b,'species.instrument'));
+  if (race?.toolCount||race?.tools) for (const n of many(b,'species.tool')) names.add(n);
   for (const [i,c] of b.classes.entries()) {
     const n=c.name;
-    const value=i?({Barbarian:'S',Fighter:'LMS',Bard:'L',Cleric:'LMS',Druid:'LS',Paladin:'LMS',Ranger:'LMS',Rogue:'L',Warlock:'L'})[n]:core[n]?.armor;
+    const value=i?({Artificer:'LMS','Blood Hunter':'LMS',Barbarian:'S',Fighter:'LMS',Bard:'L',Cleric:'LMS',Druid:'LS',Paladin:'LMS',Ranger:'LMS',Rogue:'L',Warlock:'L'})[n]:core[n]?.armor;
     for (const ch of value||'') armor.add(training[ch]);
     if (['Cleric','Druid'].includes(n)&&['Protector','Warden'].includes(pick(b,n+'.order'))) {
       armor.add(n==='Cleric'?'Heavy armor':'Medium armor');weapon.add('Martial weapons');
     }
     if (core[n]?.weapon==='martial') weapon.add('Martial weapons');
+    if (n==='Blood Hunter') names.add('Alchemist’s Supplies');
+    if (n==='Artificer') {
+      names.add('Tinker’s Tools');
+      if (!i) {names.add('Thieves’ Tools');names.add(pick(b,'Artificer.tool'));}
+      if (c.level>=3&&Object.hasOwn(specialistTools,c.subclass)) {
+        for (const t of specialistTools[c.subclass]) names.add(t);
+        for (const t of many(b,'Artificer.replacements')) names.add(t);
+      }
+      if (follows(c,'Battle Smith')) weapon.add('Martial weapons');
+      if (follows(c,'Armorer')) armor.add('Heavy armor');
+      if (follows(c,'Artillerist')) weapon.add('Martial ranged weapons');
+    }
     if (!i&&n==='Rogue') weapon.add('Finesse and Light martial weapons');
     if (!i&&n==='Monk') {weapon.add('Light martial weapons');names.add(pick(b,'Monk.tool'));}
     if (n==='Druid') {if (!i) names.add('Herbalism Kit');langs.add('Druidic');}
@@ -112,8 +202,36 @@ export function proficiencies(b) {
     if (n==='Ranger'&&c.level>=2) for (const lang of many(b,'Ranger.languages')) langs.add(lang);
     if (n==='Bard') for (const x of many(b,'Bard.instruments')) names.add(x);
   }
-  names.add(pick(b,'background.tool')||backgrounds[b.background]?.tool);
+  if (pick(b,'background.tool')) for (const n of many(b,'background.tool')) names.add(n);
+  else names.add(backgrounds[b.background]?.tool);
+  for (const n of backgrounds[b.background]?.fixedLanguages||[]) langs.add(n);
+  for (const n of backgrounds[b.background]?.weapons||[]) weapon.add(n);
+  for (const n of backgrounds[b.background]?.tools||[]) names.add(n);
+  if (backgrounds[b.background]?.languages) for (const n of many(b,'background.languages')) langs.add(n);
+  if (backgrounds[b.background]?.custom) for (const n of many(b,'background.extra')) (languages.includes(n)?langs:names).add(n);
+  for (const [prefix,name] of originChoices(b)) {
+    if (name==='Crafter'||name==='Musician') for (const n of many(b,prefix+(name==='Crafter'?'.craft':'.music'))) names.add(n);
+    if (name==='Tavern Brawler') weapon.add('Improvised weapons');
+  }
   for (const [key,feat] of originChoices(b)) if (feat==='Skilled') for (const n of many(b,key+'.skilled')) if (!skills.includes(n)) names.add(n);
+  for (const {key,name} of featsOf(b)) {
+    if (name==='Chef') names.add('Cook’s Utensils');
+    if (name==='Poisoner') names.add('Poisoner’s Kit');
+    if (name==='Firearm Specialist'||name==='Gunner') weapon.add('Firearms');
+    if (name==='Prodigy'||name==='Artificer Initiate') names.add(pick(b,key+'.tool'));
+    if (name==='Prodigy') {langs.add(pick(b,key+'.language'));expert.add(pick(b,key+'.expert'));}
+    if (name==='Linguist') for (const language of many(b,key+'.languages')) langs.add(language);
+    if (name==='Fey Teleportation') langs.add('Sylvan');
+    if (name==='Martial Weapon Training') weapon.add('Martial weapons');
+    if (name==='Heavily Armored') armor.add('Heavy armor');
+    if (name==='Moderately Armored') armor.add('Medium armor');
+    if (name==='Lightly Armored') {armor.add('Light armor');armor.add('Shields');}
+    if (name==='Skill Expert'||name==='Boon of Skill') expert.add(pick(b,key+'.expert'));
+    if (name==='Keen Mind'||name==='Observant') {
+      const skill=pick(b,key+'.skill');
+      if (b.classes.some(c=>c.skills.includes(skill))||Object.entries(b.picks).some(([k,v])=>k!==key+'.skill'&&/\.(skill|skills|skilled|bonus)$/.test(k)&&v.includes(skill))||race?.skills?.includes(skill)) expert.add(skill);
+    }
+  }
   if (weapon.has('Martial weapons')) {weapon.delete('Light martial weapons');weapon.delete('Finesse and Light martial weapons');}
   const join=s=>[...s].filter(Boolean).join(', ');
   return {armor,weapon,skillSet,expert,training:join([...armor,...weapon,...names]),languages:join([...langs,b.languages])};
@@ -128,7 +246,45 @@ export function bonusSpells(b) {
     }
   };
   for (const c of b.classes) {
-    const n=c.name, stat=core[n]?.stat;
+    const n=c.name,stat=castingStat(c,b);
+    revisedMagic(b,c,grant);
+    if (follows(c,'Arcane Archer')) grant('Arcane Archer Lore',3,many(b,'Fighter.archerCantrip'));
+    if (follows(c,'Path of the Giant')) grant('Giant’s Power',4,many(b,'Barbarian.giantSpell'));
+    if (follows(c,'College of Spirits')&&c.level>=6) grant('Spirit Session',5,many(b,'Bard.spiritSpell'));
+    if (follows(c,'Death Domain')) grant('Reaper',4,many(b,'Cleric.reaper'));
+    if (follows(c,'Nature Domain')) grant('Acolyte of Nature',4,many(b,'Cleric.nature'));
+    if (follows(c,'Arcana Domain')||follows(c,'Arcana Domain (2024)')) {
+      grant(follows(c,'Arcana Domain')?'Arcane Initiate':'Student of Arcana',4,many(b,'Cleric.initiate'));
+      if (c.level>=17) for (let k=6;k<=9;k++) grant(follows(c,'Arcana Domain')?'Arcane Mastery':'Magical Mastery',4,many(b,'Cleric.arcane'+k));
+    }
+    if (follows(c,'Divine Soul')) grant('Divine Magic',5,[divineAffinity[pick(b,'Sorcerer.affinity')]]);
+    if (follows(c,'The Fathomless')&&c.level>=10) grant('Grasping Tentacles',5,['Black Tentacles'],true);
+    if (n==='Artificer') {
+      grant('Tinker’s Magic',stat,['Mending']);
+      if (follows(c,'Alchemist')&&c.level>=9) grant('Restorative Reagents',stat,['Lesser Restoration'],true);
+      if (follows(c,'Alchemist')&&c.level>=15) grant('Chemical Mastery',stat,['Tasha’s Bubbling Cauldron'],true);
+      if (follows(c,'Cartographer')&&c.level>=15) grant('Superior Atlas',stat,['Find the Path'],true);
+    }
+    if (n==='Blood Hunter'&&follows(c,'Order of the Profane Soul')) {
+      const patron=pick(b,'Blood Hunter.patron');
+      const [first,second]=Object.hasOwn(patronSecrets,patron)?patronSecrets[patron]:[];
+      if (first&&c.level>=7) grant('Revealed Arcana',stat,[first]);
+      if (second&&c.level>=15) grant('Unsealed Arcana',stat,[second],true);
+    }
+    if (c.level>=3) {
+      const school=stat??(follows(c,'Banneret (2024)')?5:n==='Fighter'?3:4);
+      for (const [level,names] of Object.entries(pathFor(c)?.spells||{})) {
+        if (c.level<+level) continue;
+        for (const name of names) {
+          const free=follows(c,'Reanimator')&&c.level>=15&&name==='Raise Dead'||
+            follows(c,'Lunar Sorcery')&&name===lunarSpells[pick(b,'Sorcerer.moon')]||
+            follows(c,'Cartographer')&&name==='Faerie Fire'||follows(c,'Illusionist')||follows(c,'Circle of the Stars')||follows(c,'Psi Warrior')||
+            follows(c,'Fey Wanderer')&&(c.level>=11&&name==='Summon Fey'||c.level>=15&&name==='Misty Step')||
+            follows(c,'Archfey Patron')&&name==='Misty Step';
+          grant(c.subclass,school,[name],free);
+        }
+      }
+    }
     if (activeSubclass(c)) {
       const table=grantLists[n==='Druid'?pick(b,'Druid.land'):n];
       for (const [l,names] of Object.entries(table||{})) if (c.level>=+l) grant(c.subclass,stat,names);
@@ -146,7 +302,7 @@ export function bonusSpells(b) {
     if (n==='Cleric'&&c.level===20) grant('Greater Divine Intervention',stat,['Wish']);
     if (n==='Warlock') {
       for (let l=6;l<=9;l++) if (c.level>=l*2-1) grant('Mystic Arcanum',stat,many(b,'Warlock.arcanum'+l),true);
-      for (const feature of many(b,'Warlock.invocations')) {
+      for (const feature of invocationsOf(b)) {
         const spell={'Armor of Shadows':'Mage Armor','Ascendant Step':'Levitate','Fiendish Vigor':'False Life','Gift of the Depths':'Water Breathing',
           'Mask of Many Faces':'Disguise Self','Master of Myriad Forms':'Alter Self','Misty Visions':'Silent Image','One with Shadows':'Invisibility',
           'Otherworldly Leap':'Jump','Pact of the Chain':'Find Familiar','Visions of Distant Realms':'Arcane Eye','Whispers of the Grave':'Speak with Dead'}[feature];
@@ -164,6 +320,30 @@ export function bonusSpells(b) {
     grant(name,stat,[...many(b,prefix+'.cantrips'),pick(b,prefix+'.spell')],true);
   }
   const level=totalLevel(b);
+  revisedGrants(b,revisedEntries(b),originChoices(b),grant,{
+    pb:2+Math.floor((level-1)/4)+b.proficiencyBonus,level,highest:Math.max(slotsFor(b).length,pactFor(b)?.level||0),
+  });
+  const awarded=featsOf(b);
+  for (const {key,name} of awarded) {
+    extendedMagic(b,key,name,awarded,grant);
+    const stat=Math.max(3,stats.indexOf(pick(b,key+'.first')));
+    if (name==='Fey Touched'||name==='Shadow Touched')
+      grant(name,stat,[name==='Fey Touched'?'Misty Step':'Invisibility',pick(b,key+'.spell')],true);
+    if (name==='Telekinetic') grant(name,stat,['Mage Hand']);
+    if (name==='Telepathic') grant(name,stat,['Detect Thoughts'],true);
+    if (name==='Ritual Caster') grant(name,stat,many(b,key+'.rituals'));
+    if (name==='Svirfneblin Magic') {
+      grant(name,3,['Nondetection'],false,true);
+      grant(name,3,['Blindness/Deafness','Blur','Disguise Self'],true);
+    }
+  }
+  const race=ancestryFor(b);
+  if (race) {
+    const stat=race.stat??Math.max(3,stats.indexOf(pick(b,'species.stat')));
+    const free=racialSpells(b,level);
+    if (race.cantrip||race.cantrips||b.species==='Kobold'&&pick(b,'species.legacy')==='Draconic Sorcery') free.push(pick(b,'species.cantrip'));
+    grant(b.species,stat,free,true);
+  }
   if (['Tiefling','Elf'].includes(b.species)) {
     const key=b.species.toLowerCase(),name=pick(b,key+'.lineage'),stat=Math.max(3,stats.indexOf(pick(b,key+'.stat')));
     const names=(lineages[name]||[]).slice(0,level>=5?3:level>=3?2:1);
@@ -181,6 +361,7 @@ export function bonusSpells(b) {
 export function derive(b,sheet={}) {
   const level=totalLevel(b),scoreRows=scoreSummary(b),scores=scoreRows.map(r=>r.total),mods=scoreRows.map(r=>r.mod);
   const [str,dex,con,,wis,cha]=mods;
+  const revised=revisedEntries(b);
   const feats=chosenFeats(b),pb=2+Math.floor((level-1)/4)+b.proficiencyBonus;
   const trained=proficiencies(b);
   const health=hitPoints(b,con);
@@ -189,49 +370,149 @@ export function derive(b,sheet={}) {
   const monk=levelOf(b,'Monk'),barb=levelOf(b,'Barbarian'),ranger=levelOf(b,'Ranger'),paladin=levelOf(b,'Paladin'),fighter=levelOf(b,'Fighter');
   const sorc=b.classes.find(c=>c.name==='Sorcerer'&&activeSubclass(c));
   const firstDefense=b.classes.find(c=>['Monk','Barbarian'].includes(c.name))?.name;
+  const race=ancestryFor(b);
+  const adapt=b.species==='Simic Hybrid'?[pick(b,'species.adaptation'),level>=5?pick(b,'species.enhanced'):'']:[];
   let baseAC=10+dex;
-  if (armor) baseAC=armor.ac+(armor.group==='Heavy Armor'?0:armor.group==='Medium Armor'?Math.min(dex,2):dex);
+  if (armor) baseAC=armor.ac+(armor.group==='Heavy Armor'?0:armor.group==='Medium Armor'?Math.min(dex,feats.includes('Medium Armor Master')?3:2):dex);
   else {
     if (firstDefense==='Barbarian') baseAC=Math.max(baseAC,10+dex+con);
     if (firstDefense==='Monk'&&!shield) baseAC=Math.max(baseAC,10+dex+wis);
+    const bulwark=revised.find(f=>f.name==='Infernal Bulwark');
+    if (!shield&&bulwark) baseAC=Math.max(baseAC,10+dex+(mods[stats.indexOf(pick(b,bulwark.key+'.first'))]||0));
+    if (pathLevel(b,'Oath of the Noble Genies')) baseAC=Math.max(baseAC,10+dex+cha);
+    if (pathLevel(b,'College of Dance')&&!shield) baseAC=Math.max(baseAC,10+dex+cha);
     if (sorc) baseAC=Math.max(baseAC,10+dex+cha);
+    if (race?.ac==='scales'||feats.includes('Dragon Hide')) baseAC=Math.max(baseAC,13+dex);
+    if (race?.ac==='hide') baseAC=Math.max(baseAC,12+con);
   }
+  if (race?.ac==='shell') baseAC=17;
   const armorTrained=armor&&trained.armor.has(armor.group.replace('Armor','armor'));
-  const ac=baseAC+(shield?2:0)+(armorTrained&&feats.includes('Defense')?1:0)+b.acBonus;
+  const form=lycanForm(b),hunter=levelOf(b,'Blood Hunter');
+  const bladesinger=pathLevel(b,'Bladesinger');
+  const song=(bladesinger||pathLevel(b,'Bladesinging'))&&pick(b,'Wizard.song')==='Active'&&
+    (!armor||!bladesinger&&armor.group==='Light Armor')&&!shield&&!worn.some(w=>w.traits?.includes('Two-Handed'));
+  const benefits=pathLevel(b,'Transmuter')&&pick(b,'Wizard.bearer')==='Me'?many(b,'Wizard.benefits'):[];
+  const wrath=pick(b,'Ranger.wrath')==='Transformed'?pathLevel(b,'Hollow Warden'):0;
+  const stone=pathLevel(b,'School of Transmutation')>=6?pick(b,'Wizard.stone'):'';
+  const storm=pathLevel(b,'Path of the Storm Herald')>=6?pick(b,'Barbarian.terrain'):'';
+  const adaptation=pathLevel(b,'Path of the Beast')>=6?pick(b,'Barbarian.beastAdapt'):'';
+  const model=armor&&pathLevel(b,'Armorer')?pick(b,'Artificer.armor'):'';
+  const revenant=feats.includes('Revenant Blade')&&worn.some(w=>w.name==='Double-Bladed Scimitar');
+  const ac=baseAC+(revenant?1:0)+(wrath>=11?2:wrath?1:0)+(shield?2:0)+(armorTrained&&feats.includes('Defense')?1:0)+b.acBonus+(form&&armor?.group!=='Heavy Armor'?1:0)+
+    (race?.protection||0)+(adapt.includes('Carapace')&&armor?.group!=='Heavy Armor'?1:0)+(song?Math.max(1,mods[3]):0)+
+    (pathLevel(b,'Forge Domain')>=6&&armor?.group==='Heavy Armor'?1:0)+(pathLevel(b,'Circle of the Blighted')>=14?2:0);
   const weight=b.items.reduce((n,i)=>n+i.quantity*(i.weight??itemRule(i,sheet)?.weight??0),0)+
     (b.settings.ignoreCoins?0:Object.values(b.coins).reduce((s,n)=>s+n,0)/50);
-  const carry=scores[0]*(b.species==='Goliath'?2:1);
+  const carry=scores[0]*(b.species==='Goliath'||race?.powerful||benefits.includes('Mighty Build')?2:1);
   const penalty=b.settings.weight==='variant'?(weight>10*carry?20:weight>5*carry?10:0):0;
-  let speed=b.species==='Goliath'||b.species==='Elf'&&pick(b,'elf.lineage')==='Wood Elf'?35:30;
+  let speed=race?.speed||(b.species==='Goliath'||b.species==='Elf'&&pick(b,'elf.lineage')==='Wood Elf'?35:30);
   if (barb>=5&&armor?.group!=='Heavy Armor') speed+=10;
   if (ranger>=6&&armor?.group!=='Heavy Armor') speed+=10;
+  if (feats.includes('Speedy')) speed+=10;
+  for (const {rule} of revised) speed+=rule.speed||0;
+  if (feats.includes('Mobile')) speed+=10;
+  if (feats.includes('Squat Nimbleness')) speed+=5;
+  if (hunter>=10) speed+=5;
+  if (pathLevel(b,'Order of the Lycan')>=7) speed+=10;
+  if (model==='Infiltrator') speed+=5;
+  if (song) speed+=10;
+  if (stone==='Speed'||benefits.includes('Speed')) speed+=10;
+  if (pathLevel(b,'Scout')>=9) speed+=10;
+  if (feats.includes('Boon of Speed')) speed+=30;
+  if (pathLevel(b,'Oath of Glory')>=7) speed+=10;
   if (monk&&!armor&&!shield) speed+=step(b.classes.find(c=>c.name==='Monk'),'movement');
-  speed=Math.max(0,speed+b.speedBonus-penalty-(armor?.required>scores[0]&&b.settings.weight!=='variant'?10:0));
-  const initiative=dex+b.initBonus+(feats.includes('Alert')?pb:levelOf(b,'Bard')>=2?Math.floor(pb/2):0);
+  speed=Math.max(0,speed+b.speedBonus-penalty-(!model&&!race?.stout&&armor?.required>scores[0]&&b.settings.weight!=='variant'?10:0));
+  const move=[speed+' ft.'];
+  const movement=(name,distance)=>{if(distance)move.push(name+' '+(distance===true?speed:distance)+' ft.');};
+  if (!armor||armor.group==='Light Armor') movement('Fly',race?.fly);
+  const aspect=pathLevel(b,'Path of the Wild Heart')>=6?pick(b,'Barbarian.aspect'):'';
+  const invocations=invocationsOf(b);
+  const swim=Math.max(pathLevel(b,'The Fathomless')?40:0,race?.swim===true?speed:race?.swim||0,invocations.includes('Gift of the Depths')?speed:0);
+  movement('Swim',swim||feats.includes('Child of the Sea')||adaptation==='Swimming'||storm==='Sea'||
+    aspect==='Salmon'||pathLevel(b,'Circle of the Sea')>=6||adapt.includes('Underwater Adaptation')||ranger>=6&&armor?.group!=='Heavy Armor');
+  movement('Climb',race?.climb||adaptation==='Climbing'||aspect==='Panther'||feats.includes('Athlete')||!!pathLevel(b,'Thief')||adapt.includes('Nimble Climber')||ranger>=6&&armor?.group!=='Heavy Armor');
+  const initiative=dex+b.initBonus+(feats.includes('Alert')||race?.quick||pathLevel(b,'Gunslinger')>=7?pb:levelOf(b,'Bard')>=2?Math.floor(pb/2):0)+
+    (pathLevel(b,'Gloom Stalker')?wis:0)+(pathLevel(b,'Chronurgy Magic')||pathLevel(b,'War Magic')?mods[3]:0)+
+    (pathLevel(b,'Swashbuckler')?cha:0)+(pathLevel(b,'Oath of the Watchers')>=7?pb:0);
   const ranks={};
   for (const key of skills) ranks[key]=trained.expert.has(key)?2:trained.skillSet.has(key)?1:levelOf(b,'Bard')>=2?0.5:0;
   const passive=10+wis+Math.floor(ranks.perception*pb)+b.passiveBonus;
-  const primary=b.classes.filter(c=>core[c.name]?.stat!=null).sort((a,b)=>b.level-a.level)[0];
+  const primary=b.classes.filter(c=>castingStat(c,b)!=null).sort((a,b)=>b.level-a.level)[0];
   const grants=bonusSpells(b);
-  const spellStat=core[primary?.name]?.stat??grants[0]?.stat;
+  const spellStat=castingStat(primary,b)??grants[0]?.stat;
   const spellAttack=spellStat!=null?mods[spellStat]+pb+b.castBonus:undefined;
   const spellDc=spellStat!=null?8+mods[spellStat]+pb+b.dcBonus:undefined;
-  const attackCount=fighter>=20?4:fighter>=11?3:[fighter,monk,paladin,ranger,barb].some(l=>l>=5)?2:
-    many(b,'Warlock.invocations').includes('Devouring Blade')&&levelOf(b,'Warlock')>=12?3:
-    many(b,'Warlock.invocations').includes('Thirsting Blade')&&levelOf(b,'Warlock')>=5?2:1;
-  const resist=[],senses=[];
-  const vision=['Dwarf','Orc'].includes(b.species)||b.species==='Elf'&&pick(b,'elf.lineage')==='Drow'?120:
-    ['Dragonborn','Tiefling','Elf','Gnome'].includes(b.species)?60:0;
+  const attackCount=fighter>=20?4:fighter>=11||invocations.includes('Devouring Blade')&&levelOf(b,'Warlock')>=12?3:
+    [fighter,monk,paladin,ranger,barb,hunter,pathLevel(b,'Armorer'),pathLevel(b,'Battle Smith')].some(l=>l>=5)||
+    ['College of Valor','College of Swords','Bladesinging','Bladesinger'].some(n=>pathLevel(b,n)>=6)?2:
+    invocations.includes('Thirsting Blade')&&levelOf(b,'Warlock')>=5?2:1;
+  const resist=otherResistances(b,featsOf(b)),senses=[];
+  let vision=['Dwarf','Orc'].includes(b.species)||b.species==='Elf'&&pick(b,'elf.lineage')==='Drow'?120:
+    ['Dragonborn','Tiefling','Elf','Gnome'].includes(b.species)?60:race?.vision||0;
+  if (aspect==='Owl') vision+=60;
+  if (feats.includes('Keenness of the Stone Giant')) vision+=60;
+  if (pathLevel(b,'Gloom Stalker')) vision+=60;
+  if (pathLevel(b,'Warrior of Shadow')) vision+=60;
+  if (stone==='Darkvision'||benefits.includes('Darkvision')) vision=Math.max(60,vision);
+  if (pathLevel(b,'Twilight Domain')) vision=Math.max(300,vision);
+  if (pathLevel(b,'Shadow Magic')||pathLevel(b,'Shadow Sorcery')) vision=Math.max(120,vision);
+  if (feats.includes('Shadow Pact')) vision=vision?vision+30:60;
+  if (feats.includes('Infernal Pact')) {
+    vision=Math.max(vision,30);
+    senses.push('Magical darkness 30 ft.');
+  }
+  if (feats.includes('Boon of Communication')) senses.push('Telepathy 120 ft.');
   if (vision) senses.push('Darkvision '+vision+' ft.');
   if (levelOf(b,'Ranger')>=18) senses.push('Blindsight 30 ft.');
-  if (levelOf(b,'Warlock')>=2&&many(b,'Warlock.invocations').includes('Devil’s Sight')) senses.push('Devil’s Sight 120 ft.');
+  else if (pathLevel(b,'Shadow Sorcery')||feats.includes('Blind Fighting')||feats.includes('Skulker')) senses.push('Blindsight 10 ft.');
+  if (pathLevel(b,'Knowledge Domain (2024)')>=6) senses.push('Telepathy 60 ft.');
+  if (benefits.includes('Tremorsense')) senses.push('Tremorsense 30 ft.');
+  if (feats.includes('Boon of Truesight')) senses.push('Truesight 60 ft.');
+  for (const f of featsOf(b)) if (f.name==='Boon of Energy Resistance') resist.push(...many(b,f.key+'.energy'));
+  if (levelOf(b,'Warlock')>=2&&invocations.includes('Devil’s Sight')) senses.push('Devil’s Sight 120 ft.');
+  if (levelOf(b,'Warlock')>=15&&invocations.includes('Witch Sight')) senses.push('Truesight 30 ft.');
   if (b.species==='Dwarf') resist.push('Poison');
-  if (b.species==='Dragonborn') resist.push(draconic[pick(b,'dragon.type')]);
+  if (b.species==='Dragonborn'||race?.dragon||race?.colors) resist.push((b.species==='Gem Dragonborn'?gemElements:draconic)[pick(b,'dragon.type')]);
+  if (race?.resist) resist.push(...race.resist);
   if (b.species==='Tiefling') resist.push(({Abyssal:'Poison',Chthonic:'Necrotic',Infernal:'Fire'})[pick(b,'tiefling.lineage')]);
   if (sorc?.level>=6) resist.push(pick(b,'Sorcerer.element'));
+  if (pathLevel(b,'War Domain')>=17) resist.push('Bludgeoning','Piercing','Slashing');
+  if (pathLevel(b,'Oath of the Ancients')>=7) resist.push('Necrotic','Psychic','Radiant');
+  if (pathLevel(b,'Aberrant Sorcery')>=6||pathLevel(b,'Great Old One Patron')>=10||pathLevel(b,'Psi Warrior')>=10) resist.push('Psychic');
+  if (pathLevel(b,'Celestial Patron')>=6) resist.push('Radiant');
+  if (pathLevel(b,'Circle of the Blighted')>=14) resist.push('Necrotic');
+  if (pathLevel(b,'Abjurer')>=14) resist.push('Spell damage');
   if (b.classes.some(c=>c.name==='Druid'&&activeSubclass(c)&&c.level>=10)) resist.push(({Arid:'Fire',Polar:'Cold',Temperate:'Lightning',Tropical:'Poison'})[pick(b,'Druid.land')]);
   if (b.classes.some(c=>c.name==='Warlock'&&activeSubclass(c)&&c.level>=10)) resist.push(pick(b,'Warlock.resist'));
+  const immune=[...race?.immune||[]];
+  revisedDefenses(b,revised,resist,immune);
+  if (['Acid','Cold','Fire','Lightning','Thunder'].includes(stone)) resist.push(stone);
+  if (pathLevel(b,'Winter Walker')) resist.push('Cold');
+  if (pathLevel(b,'Oath of the Noble Genies')>=7) resist.push(pick(b,'Paladin.ward'));
+  if (pathLevel(b,'Necromancer')||pathLevel(b,'Undead Patron')>=10) resist.push('Necrotic');
+  if (pathLevel(b,'Banneret (2024)')>=18) immune.push('Charmed','Frightened');
+  if (pathLevel(b,'Scion of the Three')) resist.push(allegiance[pick(b,'Rogue.allegiance')]?.[1]);
+  if (pathLevel(b,'Vestige Patron')>=6) {
+    const damage=vestigeDamage[pick(b,'Warlock.form')];
+    if (damage) resist.push(damage+' (within 30 ft. of vestige)');
+  }
+  for (const type of benefits) if (['Acid','Cold','Fire','Lightning','Poison','Thunder'].includes(type)) resist.push(type);
+  if (storm) resist.push(({Sea:'Lightning',Desert:'Fire',Tundra:'Cold'})[storm]);
+  if (pathLevel(b,'Forge Domain')>=17) {immune.push('Fire');resist.push('Nonmagical bludgeoning / piercing / slashing in heavy armor');}
+  else if (pathLevel(b,'Forge Domain')>=6) resist.push('Fire');
+  if (pathLevel(b,'Oathbreaker')>=15) resist.push('Nonmagical bludgeoning / piercing / slashing');
+  if (pathLevel(b,'Drakewarden')>=7&&pick(b,'Ranger.essence')) resist.push(pick(b,'Ranger.essence')+' (while drake is present)');
+  if (pathLevel(b,'School of Necromancy')>=10||pathLevel(b,'The Undead')>=10) resist.push('Necrotic');
+  if (pathLevel(b,'The Fathomless')>=6) resist.push('Cold');
+  if (pathLevel(b,'The Genie')>=6) resist.push(({Dao:'Bludgeoning',Djinni:'Thunder',Efreeti:'Fire',Marid:'Cold'})[pick(b,'Warlock.genie')]);
+  if (pathLevel(b,'Storm Sorcery')>=18) immune.push('Lightning','Thunder');
+  else if (pathLevel(b,'Storm Sorcery')>=6) resist.push('Lightning','Thunder');
+  if (pathLevel(b,'Circle of Spores')>=14) immune.push('Blinded / deafened / frightened / poisoned');
+  if (pathLevel(b,'Order of the Mutant')>=7) immune.push('Poison damage and poisoned condition');
+  if (pathLevel(b,'Alchemist')>=15) {resist.push('Acid','Poison');immune.push('Poisoned condition');}
+  if (form) resist.push('Nonmagical bludgeoning / piercing / slashing (except silvered weapons)');
   return {level,scoreRows,scores,mods,pb,feats,trained,ranks,health,ac,speed,initiative,passive,worn,weight,capacity:carry*15,penalty,armor,armorTrained,shield,
+    bloodStat:hemocraftStat(b),form,model,song,benefits,revised,attuned:b.items.some(i=>i.attuned),
     slots:slotsFor(b),attackCount,spellStat,spellAttack,spellDc,grants,
-    defenses:[...new Set(resist.filter(Boolean))].map(s=>s+' resistance'),senses};
+    speedText:move.join(', '),defenses:[...[...new Set(resist.filter(Boolean))].map(s=>s+' resistance'),...immune.map(s=>s+' immunity')],senses};
 }

@@ -1,3 +1,4 @@
+import {reconcileBags} from './coin-model.mjs';
 import {refreshBonuses} from './sheet-links.mjs';
 // Public links only. Strip profile names, share codes and query strings before saving or sending.
 export function beyondURL(value) {
@@ -127,7 +128,20 @@ export function mergeBeyond(source, incoming, url, {replace=false, inCombat=fals
       if (fresh.has(k)) {
         const incomingRow=fresh.get(k);
         const merged=take(k,row,incomingRow);
-        result.push(!merged.meta && incomingRow.meta ? {...merged,meta:incomingRow.meta}:merged);
+        // A locally renamed or re-rolled entry may predate richer imports.
+        // Fill previously unknown descriptive fields without restoring a
+        // deleted die, attack modifier or customization.
+        const enrich={};
+        if (merged===row&&incomingRow.meta) for (const field of ['ref','category','source','book','rarity','material','casting',
+          'area','properties','tags','armor','strength','magic','consumable','weight','costCp','canAttune','attunement',
+          'canEquip','capacity','isContainer','ability','legacy','description'])
+          if (incomingRow.meta[field]!=null&&row.meta?.[field]==null) enrich[field]=incomingRow.meta[field];
+        if (merged===row&&!row.meta?.chargeMax&&incomingRow.meta?.chargeMax) {
+          enrich.chargeMax=incomingRow.meta.chargeMax;
+          enrich.chargesUsed=incomingRow.meta.chargesUsed||0;
+        }
+        result.push(!merged.meta&&incomingRow.meta?{...merged,meta:incomingRow.meta}:
+          Object.keys(enrich).length?{...merged,meta:{...enrich,...merged.meta}}:merged);
         fresh.delete(k);
       } else if (!prior[k] || (!replace && mark(row)!==prior[k])) result.push(row);
       else delete base[k];
@@ -157,7 +171,7 @@ export function mergeBeyond(source, incoming, url, {replace=false, inCombat=fals
           obj[key]=keep;
         }
       }
-      else if (Array.isArray(value)) obj[key] = rows(p,obj[key],value);
+      else if (Array.isArray(value)&&key!=='conditions') obj[key] = rows(p,obj[key],value);
       else if (['skills','saves','slots','coins'].includes(key)) obj[key] = fields(p,obj[key],value);
       else {
         const merged = take(p,obj[key],value);
@@ -185,6 +199,7 @@ export function mergeBeyond(source, incoming, url, {replace=false, inCombat=fals
       (replace||!source.build&&!source.details?.features?.some(f=>f.meta?.managed)))
     delete next.details.rollSources;
   if (replace) delete next.build;
+  if (next.details&&next.details!==source.details) reconcileBags(next.details);
   refreshBonuses(next);
   next.beyondSync = {id,base,paused:false,at:previous?.at || now};
   if (previous?.id!==id || previous?.issue || JSON.stringify(prior)!==JSON.stringify(base))

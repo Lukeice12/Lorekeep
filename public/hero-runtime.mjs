@@ -1,8 +1,9 @@
 import {icon} from './shared.mjs';
 import {slotValue} from './rest-rules.mjs';
-import {reviewRest, changeMax, chooseCheck} from './hero-rest.mjs';
+import {reviewRest, changeMax} from './hero-rest.mjs';
 import {portrait} from './interiors/people.mjs';
 import {sheetExpected} from './hero-actions.mjs';
+import {mountDrawer} from './hero-drawer.mjs';
 import {heroSheet} from './hero-sheet.mjs';
 import {manageCustom,editCustom,editPortrait,castSpell,quickChange} from './hero-editor.mjs';
 
@@ -108,6 +109,7 @@ export function mountHero(root, adapter) {
   status.className='hero-status';
   status.setAttribute('role','status');
   root.replaceChildren(stage,status);
+  const drawer=preview?null:mountDrawer(root,stage,()=>model,send,doAction);
   const current=()=>stage.isConnected && root.contains(stage);
   function tell(message,bad=false) {
     clearTimeout(noticeTimer);
@@ -127,6 +129,7 @@ export function mountHero(root, adapter) {
       deferred=true;return;
     }
     const focusKey=stage.contains(editing) ? editing.dataset.hpInput : '';
+    const closed=new Set([...stage.querySelectorAll('details[data-storage]:not([open])')].map(n=>n.dataset.storage));
     const top=stage.scrollTop, content=stage.querySelector('.hs-content'), inner=content?.scrollTop || 0;
     const tabsLeft=stage.querySelector('.hs-tabs')?.scrollLeft || 0;
     const checked=stage.querySelector('.hs-filters input:checked');
@@ -142,6 +145,8 @@ export function mountHero(root, adapter) {
       live:!!actor,preview,locked:!!next.locked,player,popped,portrait:portrait(sheet),
       tab,extra,combatAction,filter,dark:document.documentElement.classList.contains('dark-sheet'),
     });
+    for (const n of stage.querySelectorAll('details[data-storage]')) if (closed.has(n.dataset.storage)) n.open=false;
+    drawer?.refresh();
     if (popped) document.title=sheet.name+' · Lorekeep';
     const adjust=findInput(stage,'amount');
     if (adjust) adjust.value=amount;
@@ -158,11 +163,11 @@ export function mountHero(root, adapter) {
       button?.scrollIntoView({block:'nearest',inline:'nearest'});
     }
   }
-  async function send(action,source=model) {
+  async function send(action,source=model,reportInline=false) {
     const dialog=document.querySelector('.hc-dialog[open]');
     if (!current() || preview) throw Error('This character is no longer available.');
     if (busy) {
-      if (dialog) throw Error('Wait for your last change to finish saving.');
+      if (reportInline||dialog) throw Error('Wait for your last change to finish saving.');
       return tell('Saving your last change…');
     }
     const {sheet,actor}=source;
@@ -189,7 +194,7 @@ export function mountHero(root, adapter) {
       try { await adapter.refresh(); } catch { /* Keep the last confirmed state. */ }
       if (!current()) return;
       paint(true);
-      if (dialog?.open) throw error;
+      if (dialog?.open||reportInline) throw error;
       tell(error.message==='Failed to fetch'?'Connection lost. Check the sheet before trying again.':error.message,true);
     } finally {clearTimeout(pending);busy=false;stage.removeAttribute('aria-busy');}
   }
@@ -204,13 +209,13 @@ export function mountHero(root, adapter) {
       try {localStorage.setItem(themeKey,dark?'dark':'light');} catch { /* Per-window preference. */ }
       return;
     }
-    if (action==='checkMode') return chooseCheck(model,send,value,button);
+    if (['inspect','info','wallet','companion','checkMode'].includes(action)) return drawer.open(button);
     if (action==='changeMax') return changeMax(model,send);
     if (action==='builder') {
       const before=model,available=()=>current()&&model?.sheet?.id===sheet.id;
       return import('./creator/ui.mjs').then(({openBuilder})=>{
         if (!available()) return;
-        return openBuilder({sheet,actor:before.actor,campaignId,player,request:adapter.request,current:available,spells:value==='spells',
+        return openBuilder({sheet,actor:before.actor,campaignId,player,request:adapter.request,current:available,spells:value==='spells',section:value,
           after:async()=>{
             sheetsChanged();
             await adapter.refresh();
@@ -242,18 +247,25 @@ export function mountHero(root, adapter) {
       const item=action!=='feature'?slotValue(sheet,level,action==='pact'):sheet.details?.features?.[row];
       if (!item) throw Error('This counter has changed. Reopen the sheet.');
       const spent=(action!=='feature'?item.used:item.uses) ?? 0;
-      const n=spent+(Number(index)<spent?-1:1);
+      const cost=action==='feature'&&button.dataset.cost==='2'?2:1;
+      const n=spent+(Number(index)<spent?-1:cost);
       return send({action,...(action!=='feature'?{level}:{row,name:item.name}),value:n});
     }
   }
   stage.onclick=async event=>{
-    const button=event.target.closest('button[data-hero]');
+    let button=event.target.closest('button[data-hero],[role=button][data-hero]');
+    if (!button&&!event.target.closest('button,input,select,a,textarea,summary,[data-do]')&&!window.getSelection()?.toString()) {
+      button=event.target.closest('.hs-attack,.hs-item,[data-open-detail]')?.querySelector('[data-hero="inspect"],[data-hero="info"],[data-hero="companion"]');
+    }
     if (!button || button.disabled) return;
     event.preventDefault();
     try { await doAction(button); } catch(error) {tell(error.message,true);}
   };
   stage.onkeydown=event=>{
     const active=event.target;
+    if (active.matches('[role=button][data-hero]')&&['Enter',' '].includes(event.key)) {
+      event.preventDefault();active.click();return;
+    }
     if (active.matches('[role=tab]') && ['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) {
       event.preventDefault();
       const buttons=[...stage.querySelectorAll('[role=tab]')], index=buttons.indexOf(active);
