@@ -1,0 +1,434 @@
+/* The political view is a DM overlay. All atlas graphics stay on the original zoom plane. */
+.political.no-labels .realm-marker:not(:hover):not(:focus-visible) span,
+.political .pins {
+  display: none;
+}
+.realm-regions {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+button.realm-dot {
+  padding: 0;
+  pointer-events: auto;
+  position: absolute;
+  min-height: 0;
+  width: 24px;
+  height: 24px;
+  background: transparent;
+  border: none;
+  transform: translate(-50%, -50%);
+}
+.realm-dot::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: var(--house);
+  border: 1px solid #ffe4a3;
+  box-shadow:
+    0 0 0 1px #351d16aa,
+    0 1px 5px #231514a1;
+  border-radius: 50%;
+}
+.realm-dot:is(:hover, :focus-visible) {
+  z-index: 2;
+}
+.realm-dot:is(:hover, :focus-visible)::before {
+  transform: scale(1.5);
+  background: var(--gold);
+}
+.political:not(.no-labels) .realm-dot:is(:hover, :focus-visible)::after {
+  content: attr(aria-label);
+  position: absolute;
+  width: max-content;
+  max-width: min(240px, 65vw);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 5px;
+  color: #ffedc8;
+  bottom: 100%;
+  background: #101a18f7;
+  border: 1px solid #dfbf7d9e;
+  padding: 4px 9px;
+  font: 600 16px/1.2 var(--serif);
+  pointer-events: none;
+}
+.royal-tools {
+  position: absolute;
+  left: var(--gap);
+  top: var(--gap);
+}
+.map-controls .royal-tools button:first-child,
+.controls button.kingdom-toggle {
+  color: #f5d490;
+}
+.controls .kingdom-toggle svg {
+  color: #f2c475;
+}
+.royal-seal {
+  width: 52px;
+  height: auto;
+  display: block;
+  flex: none;
+  filter: drop-shadow(0 3px 4px #130e0a88);
+}
+button.realm-marker {
+  pointer-events: auto;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border: 0;
+  background: transparent;
+  padding: 0;
+  width: 58px;
+  min-height: 0;
+  box-shadow: none;
+  isolation: isolate;
+}
+.realm-marker .royal-seal {
+  width: 100%;
+  filter: drop-shadow(0 3px 3px #241400b3);
+}
+.realm-marker span {
+  position: absolute;
+  top: calc(100% - 3px);
+  background: linear-gradient(180deg, var(--house), #141817 140%);
+  color: #fff3ce;
+  padding: 4px 14px;
+  border: 1px solid #e8bf77;
+  border-radius: 4px;
+  box-shadow:
+    0 2px 6px #170e0ac9,
+    inset 0 0 0 2px #190e0c59;
+  font: 700 19px/1.1 var(--serif);
+  text-shadow: 0 1px 2px #000b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 230px;
+}
+.realm-marker:hover,
+.realm-marker:focus-visible {
+  z-index: 3;
+  filter: brightness(1.16);
+}
+.realm-marker:is(:focus-visible, :hover) .royal-seal {
+  transform: translateY(-3px);
+}
+.political .sheet {
+  overflow: visible;
+}
+.political .map-empty {
+  display: none;
+}
+.realm-heading,
+.realm-trade,
+.realm-link,
+.tavern-card small,
+.realm-guide .row > small {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.realm-heading,
+.realm-link .icon,
+.realm-trade .icon,
+.realm-relation > .icon {
+  color: var(--gold);
+}
+.realm-badge {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+.realm-badge .royal-seal {
+  width: 35px;
+}
+.realm-link {
+  padding: 4px 10px 4px 6px;
+  min-height: 30px;
+  font: 600 16px/1 var(--serif);
+  color: #ffdfa8;
+  max-width: 100%;
+  align-self: flex-start;
+  border-radius: 18px;
+  background: #d9b16f0d;
+  border-color: #bc955b52;
+  gap: 6px;
+}
+.realm-link .royal-seal,
+.realm-relation .royal-seal {
+  width: 22px;
+}
+.realm-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.realm-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+.realm-list .realm-heading {
+  margin: 4px 0;
+}
+.venue-add button {
+  font-size: 13px;
+  padding: 7px 10px;
+}
+.venue-add button:not(.ico) {
+  flex: 1;
+}
+@media (max-width: 540px) {
+  .venue-add {
+    gap: 5px;
+  }
+  .venue-add button {
+    padding: 7px 5px;
+  }
+}
+.realm-list .site-row span,
+.realm-guide :is(.modal-head h2, .prose),
+.realm-banner div,
+.realm-relation span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.realm-guide .prose {
+  line-height: 1.55;
+  white-space: pre-line;
+}
+.realm-guide .modal-body {
+  gap: 15px;
+}
+.realm-banner {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  padding: 22px 18px;
+  border-radius: 10px;
+  border: 1px solid #dcb96788;
+  box-shadow:
+    inset 0 0 0 3px #19100a80,
+    inset 0 0 0 4px #f7c77066;
+  background:
+    repeating-linear-gradient(45deg, #21171012 0 1px, transparent 1px 6px),
+    radial-gradient(ellipse at 18% 0%, #ffffff18, transparent 75%),
+    linear-gradient(105deg, var(--house), #080e10bf), var(--house);
+  color: #ffedc5;
+}
+.realm-banner .royal-seal {
+  width: 72px;
+}
+.realm-banner small {
+  color: #ffdc9b;
+  font-size: 12px;
+}
+.realm-banner strong {
+  display: block;
+  font: 700 23px/1.12 var(--serif);
+  margin: 4px 0;
+}
+.realm-banner em {
+  display: block;
+  font: italic 16px/1.35 var(--serif);
+}
+.realm-trade {
+  font-size: 14px;
+  color: #cfdbcd;
+}
+.realm-trade svg {
+  flex: none;
+}
+.realm-relation {
+  width: 100%;
+  text-align: left;
+  background: #10171354;
+  min-width: 0;
+  padding: 8px 10px;
+  font-size: 14px;
+}
+.realm-relation span {
+  flex: 1;
+}
+.realm-relation small {
+  color: #edce9c;
+}
+.realm-secret,
+.tavern-card {
+  border: 1px solid #cba05750;
+  border-radius: 9px;
+  padding: 14px;
+  background: #af70330e;
+}
+.realm-secret p,
+.bar-rumour,
+.tavern-card details p {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+.tavern-card {
+  display: grid;
+  gap: 8px;
+}
+.tavern-card .row {
+  margin-bottom: 3px;
+}
+.bar-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content 62px;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+.bar-item input[type='number'] {
+  padding: 6px 6px 6px 10px;
+}
+.tab-total,
+.bar-rumour b {
+  color: var(--gold);
+}
+.bar-rumour {
+  border-top: 1px solid var(--hair);
+  padding-top: 10px;
+  margin-top: 1px;
+  line-height: 1.5;
+}
+.tavern-card summary {
+  font-size: 13px;
+  color: var(--mint);
+}
+.tavern-card summary,
+.realm-edit-group summary {
+  cursor: pointer;
+}
+.realm-editor .realm-fields {
+  display: grid;
+  grid-template-columns: 75px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.crest-sample {
+  display: flex;
+  align-items: center;
+  grid-row: 1/3;
+}
+.crest-sample .royal-seal {
+  width: 70px;
+}
+.realm-fields .field:first-of-type {
+  grid-column: 2/4;
+}
+.realm-editor .field {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.realm-editor select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.realm-edit-group {
+  border-top: 1px solid var(--hair);
+  padding-top: 12px;
+}
+.realm-edit-group summary {
+  font: 600 19px var(--serif);
+  color: var(--gold);
+}
+.realm-edit-group small {
+  display: block;
+  margin: 7px 0 12px;
+}
+.realm-edit-group label {
+  margin: 11px 0 4px;
+  overflow-wrap: anywhere;
+}
+.claim-options {
+  max-height: 200px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.claim-options label[hidden] {
+  display: none;
+}
+.claim-options input {
+  flex: none;
+}
+@media (max-width: 900px) {
+  button.realm-marker {
+    width: 44px;
+  }
+  .realm-marker span {
+    font-size: 16px;
+    padding: 4px 8px;
+    max-width: 140px;
+  }
+}
+@media (max-width: 610px) {
+  .controls.map-bottom .kingdom-toggle {
+    padding: 0 9px;
+  }
+  .controls.map-bottom button[data-do='journey'] span {
+    display: none;
+  }
+  .controls.map-bottom button[data-do='journey'] {
+    width: 37px;
+  }
+  .controls.map-bottom button {
+    font-size: 12px;
+    gap: 5px;
+    padding: 0 8px;
+  }
+  button.realm-marker {
+    width: 34px;
+  }
+  button.realm-dot {
+    width: 15px;
+    height: 15px;
+  }
+  .realm-dot::before {
+    width: 5px;
+    height: 5px;
+  }
+  .realm-marker span {
+    font-size: 12px;
+    padding: 3px 6px;
+    max-width: 115px;
+  }
+  .realm-banner {
+    padding: 16px 13px;
+    gap: 12px;
+  }
+  .realm-banner .royal-seal {
+    width: 55px;
+  }
+  .realm-banner strong {
+    font-size: 20px;
+  }
+  .realm-editor .realm-fields {
+    grid-template-columns: 58px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .crest-sample {
+    grid-row: 1/4;
+  }
+  .crest-sample .royal-seal {
+    width: 54px;
+  }
+  .realm-fields .field:first-of-type {
+    grid-column: 2;
+  }
+  .realm-fields .field {
+    grid-column: 2;
+  }
+}
+@media (max-width: 370px) {
+  .controls.map-bottom .kingdom-toggle span {
+    display: none;
+  }
+  .realm-marker span {
+    max-width: 76px;
+  }
+}

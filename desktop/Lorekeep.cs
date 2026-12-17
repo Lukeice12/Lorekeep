@@ -1,0 +1,278 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+[assembly: AssemblyTitle("Lorekeep")]
+[assembly: AssemblyProduct("Lorekeep")]
+[assembly: AssemblyDescription("Campaign workspace for Windows")]
+[assembly: AssemblyVersion("0.1.0.0")]
+[assembly: AssemblyFileVersion("0.1.0.0")]
+
+internal static class Program {
+    [STAThread]
+    public static void Main() {
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        try {
+            string home = Environment.GetEnvironmentVariable("LOREKEEP_HOME");
+            if (string.IsNullOrEmpty(home))
+                home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lorekeep");
+            home = Path.GetFullPath(home);
+            Directory.CreateDirectory(home);
+            string name;
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                name = @"Local\Lorekeep-" + BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(home.ToUpperInvariant())));
+            bool owner;
+            using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, name, out owner)) {
+                if (!owner) { signal.Set(); return; }
+                using (var host = new Backend(home))
+                using (var window = new Workspace(host, true)) {
+                    var redirect = ThreadPool.RegisterWaitForSingleObject(signal, delegate {
+                        if (window.IsHandleCreated && !window.IsDisposed)
+                            window.BeginInvoke(new Action(window.RestoreWindow));
+                    }, null, -1, false);
+                    try { Application.Run(window); } finally { redirect.Unregister(null); }
+                }
+            }
+        } catch (Exception ex) { Fail(ex.Message); }
+    }
+
+    public static void Fail(string message) {
+        MessageBox.Show(message, "Lorekeep", MessageBoxButtons.OK, MessageBoxIcon.Error);
+    }
+
+    public static void Open(string target) {
+        Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+    }
+}
+
+internal sealed class Backend : IDisposable {
+    internal readonly string Home;
+    internal string Library;
+    internal string Origin;
+    internal string Key;
+    internal CoreWebView2Environment EnvironmentView;
+    internal string Preference { get { return Path.Combine(Home, "library.txt"); } }
+    internal event Action Exited;
+    private Process child;
+    private volatile bool stopping;
+    internal Backend(string home) { Home = home; }
+
+    internal async Task Start() {
+        bool selected = File.Exists(Preference);
+        Library = selected ? File.ReadAllText(Preference).Trim() : Path.Combine(Home, "data", "campaigns.sqlite");
+        if (selected && !File.Exists(Library)) {
+            if (MessageBox.Show("The selected campaign library is unavailable.\n\n" + Library +
+                "\n\nReconnect its drive and retry, or click OK to locate the existing file.",
+                "Select a campaign library", MessageBoxButtons.OKCancel) != DialogResult.OK || !ChooseFile(false))
+                throw new OperationCanceledException();
+            Library = File.ReadAllText(Preference).Trim();
+        }
+        var root = AppDomain.CurrentDomain.BaseDirectory;
+        var start = new ProcessStartInfo(Path.Combine(root, "runtime", "node.exe"), "--disable-warning=ExperimentalWarning desktop/host.mjs") {
+            WorkingDirectory = Path.Combine(root, "app"), UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        start.EnvironmentVariables["DND_DB_PATH"] = Library;
+        start.EnvironmentVariables.Remove("NODE_OPTIONS");
+        start.EnvironmentVariables.Remove("NODE_PATH");
+        child = new Process { StartInfo = start, EnableRaisingEvents = true };
+        child.Exited += delegate {
+            var handler = Exited;
+            if (!stopping && handler != null) handler();
+        };
+        child.Start();
+        child.BeginErrorReadLine();
+        var hello = child.StandardOutput.ReadLineAsync();
+        if (await Task.WhenAny(hello, Task.Delay(20000)) != hello)
+            throw new TimeoutException("The private campaign server took too long to start.");
+        var match = Regex.Match(await hello ?? "", @"^READY ([0-9]{1,5}) ([a-f0-9]{64})$");
+        if (!match.Success) throw new Exception("Could not open the library at " + Library +
+            ". Check that it is a Lorekeep database and that you have write access to its folder.");
+        Origin = "http://127.0.0.1:" + match.Groups[1].Value;
+        Key = match.Groups[2].Value;
+    }
+
+    internal bool ChooseFile(bool nextLaunch) {
+        using (var pick = new OpenFileDialog { Title = "Choose a trusted Lorekeep library", Filter = "Campaign database (*.sqlite)|*.sqlite",
+                FileName = "campaigns.sqlite", CheckFileExists = true, RestoreDirectory = true }) {
+            if (pick.ShowDialog() != DialogResult.OK) return false;
+            string file = Path.GetFullPath(pick.FileName);
+            string note = nextLaunch ? "Close and reopen Lorekeep to switch. " : "";
+            if (MessageBox.Show("Use this library in its current folder?\n\n" + file + "\n\n" + note +
+                "Your existing libraries stay in place. Choose only files you trust.", "Use existing library",
+                MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return false;
+            File.WriteAllText(Preference, file);
+            return true;
+        }
+    }
+
+    public void Dispose() {
+        stopping = true;
+        if (child == null) return;
+        try {
+            if (!child.HasExited) {
+                child.StandardInput.Close();
+                if (!child.WaitForExit(5500)) child.Kill();
+            }
+        } catch (InvalidOperationException) {} finally { child.Dispose(); }
+    }
+}
+
+internal sealed class Workspace : Form {
+    private readonly Backend host;
+    private readonly bool main;
+    private readonly WebView2 view;
+    private readonly string playerUrl;
+    private bool ready, full;
+    private FormWindowState previousState;
+    private Rectangle previousBounds;
+    private readonly Color dark = Color.FromArgb(18,23,21);
+    internal Workspace(Backend backend, bool primary, string presentation = null) {
+        host = backend;
+        main = primary;
+        playerUrl = presentation;
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Text = main ? "Lorekeep" : "Lorekeep  ·  Player view";
+        BackColor = dark;
+        StartPosition = FormStartPosition.CenterScreen;
+        MinimumSize = new Size(640, 450);
+        ClientSize = new Size(1200, 800);
+        if (main) WindowState = FormWindowState.Maximized;
+        var status = new Label { ForeColor = Color.FromArgb(229,192,132), Dock = DockStyle.Fill,
+            Text = main ? "Opening Lorekeep…" : "Opening player view…", Font = new Font("Georgia", 18),
+            TextAlign = ContentAlignment.MiddleCenter };
+        Controls.Add(status);
+        view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = dark, Visible = false, AllowExternalDrop = false };
+        Controls.Add(view);
+        view.BringToFront();
+        if (main) Shown += Start;
+    }
+
+    private async void Start(object sender, EventArgs e) {
+        try {
+            var created = CoreWebView2Environment.CreateAsync(null, Path.Combine(host.Home, "WebView2"));
+            await host.Start();
+            if (IsDisposed) return;
+            host.Exited += delegate {
+                if (IsHandleCreated && !IsDisposed) BeginInvoke(new Action(delegate {
+                    if (IsDisposed) return;
+                    Program.Fail("The local campaign server stopped. Reopen Lorekeep to reconnect.");
+                    Close();
+                }));
+            };
+            host.EnvironmentView = await created;
+            if (IsDisposed) return;
+            await Prepare();
+            view.CoreWebView2.Navigate(host.Origin + "/");
+        } catch (OperationCanceledException) { Close(); }
+          catch (WebView2RuntimeNotFoundException) {
+            if (MessageBox.Show("Lorekeep needs Microsoft Edge WebView2. Open Microsoft's download page?",
+                    "Lorekeep",MessageBoxButtons.YesNo) == DialogResult.Yes)
+                Program.Open("https://developer.microsoft.com/microsoft-edge/webview2/");
+            Close();
+          } catch (Exception ex) { if (!IsDisposed) { Program.Fail(ex.Message); Close(); } }
+    }
+
+    internal void RestoreWindow() {
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Show(); Activate(); view.Focus();
+    }
+
+    private bool Local(string url) {
+        return url != null && url.StartsWith(host.Origin + "/", StringComparison.Ordinal);
+    }
+
+    internal async Task Prepare() {
+        await view.EnsureCoreWebView2Async(host.EnvironmentView);
+        var core = view.CoreWebView2;
+        var settings = core.Settings;
+        settings.AreHostObjectsAllowed = false;
+        settings.AreDevToolsEnabled = false;
+        settings.IsPasswordAutosaveEnabled = false;
+        settings.IsGeneralAutofillEnabled = false;
+        settings.IsStatusBarEnabled = false;
+        settings.IsWebMessageEnabled = main;
+        core.AddWebResourceRequestedFilter(host.Origin+"/*", CoreWebView2WebResourceContext.All,
+            CoreWebView2WebResourceRequestSourceKinds.All);
+        core.WebResourceRequested += (s,e) => {
+            if (Local(e.Request.Uri)) e.Request.Headers.SetHeader("X-Lorekeep-Window", host.Key);
+        };
+        core.NavigationStarting += (s,e) => {
+            if (!main && e.Uri != playerUrl && e.Uri != "about:blank") e.Cancel = true;
+            if (!Local(e.Uri) && e.Uri != "about:blank" && !e.Uri.StartsWith("blob:" + host.Origin + "/")) e.Cancel = true;
+        };
+        core.FrameNavigationStarting += (s,e) => { if (!Local(e.Uri)) e.Cancel = true; };
+        core.NavigationCompleted += (s,e) => {
+            if (IsDisposed || core.Source == "about:blank") return;
+            if (!e.IsSuccess && !ready) { Program.Fail("Lorekeep was unable to load the workspace. " + e.WebErrorStatus); Close(); return; }
+            ready = true; view.Visible = true; view.Focus();
+        };
+        core.WindowCloseRequested += (s,e) => { if (!main) Close(); };
+        core.NewWindowRequested += Popup;
+        core.PermissionRequested += (s,e) => {
+            e.State = CoreWebView2PermissionState.Deny;
+        };
+        core.WebMessageReceived += (s,e) => {
+            if (!main || !Local(e.Source)) return;
+            var action = e.WebMessageAsJson;
+            BeginInvoke(new Action(delegate {
+                try {
+                    if (action == "\"data-folder\"") Program.Open(Path.GetDirectoryName(host.Library));
+                    if (action == "\"choose-library\"") host.ChooseFile(true);
+                } catch (Exception ex) { Program.Fail(ex.Message); }
+            }));
+        };
+        view.KeyDown += (s,e) => {
+            if (e.KeyCode == Keys.F11) {
+                e.Handled = true;
+                BeginInvoke(new Action(FullScreen));
+            }
+        };
+    }
+
+    private async void Popup(object sender, CoreWebView2NewWindowRequestedEventArgs e) {
+        e.Handled = true;
+        var target = e.Uri;
+        if (main && (target.StartsWith(host.Origin + "/#table/", StringComparison.Ordinal) ||
+                     target.StartsWith(host.Origin + "/join.html#preview=", StringComparison.Ordinal))) {
+            var pending = e.GetDeferral();
+            var player = new Workspace(host, false, target);
+            try {
+                player.Show();
+                await player.Prepare();
+                e.NewWindow = player.view.CoreWebView2;
+            } catch (Exception ex) { player.Close(); Program.Fail(ex.Message); }
+            finally { pending.Complete(); }
+            return;
+        }
+        Uri url;
+        if (e.IsUserInitiated && Uri.TryCreate(target, UriKind.Absolute, out url) && url.Scheme == "https" &&
+            string.IsNullOrEmpty(url.UserInfo) && url.IsDefaultPort) {
+            try { Program.Open(url.AbsoluteUri); } catch (Exception ex) { Program.Fail(ex.Message); }
+        }
+    }
+
+    private void FullScreen() {
+        if (!full) {
+            previousState = WindowState; previousBounds = RestoreBounds;
+            WindowState = FormWindowState.Normal;
+            FormBorderStyle = FormBorderStyle.None;
+            WindowState = FormWindowState.Maximized;
+        } else {
+            WindowState = FormWindowState.Normal;
+            FormBorderStyle = FormBorderStyle.Sizable;
+            Bounds = previousBounds; WindowState = previousState;
+        }
+        full = !full;
+    }
+}

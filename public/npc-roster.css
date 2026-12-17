@@ -1,0 +1,141 @@
+/* A short permanent list. All copies use the same keyboard and pointer targets. */
+.npc-roster {
+  --cast-max:clamp(92px,20dvh,226px);
+  flex:none;min-width:0;background:#11191788;overflow:hidden;
+  border-top:1px solid #d6bb8530;padding:5px 10px 6px;
+}
+aside .npc-roster {--cast-max:clamp(90px,16dvh,181px)}
+.build-sidebar .npc-roster {margin:0 -15px -11px;padding-inline:12px}
+#session-rail:has(.npc-roster) {grid-template-rows:auto auto minmax(0,1fr) auto auto}
+#session-rail .npc-roster {--cast-max:clamp(90px,16dvh,183px)}
+.npc-roster :is(.cast-head,.cast-row,.cast-target,.cast-open) {display:flex;align-items:center;min-width:0}
+.npc-roster .cast-head {gap:4px}
+.npc-roster .cast-head button,#session-rail .npc-roster .cast-head button {
+  min-height:30px;min-width:26px;padding:4px 5px;
+  color:var(--sub);border:0;background:none;font-size:12px;
+}
+.npc-roster .cast-head .cast-open,#session-rail .npc-roster .cast-open {
+  flex:1;color:var(--gold);gap:7px;justify-content:start;
+}
+.cast-open span {font-weight:620;letter-spacing:.015em}
+.cast-open b {
+  padding:0 6px;border-radius:20px;font-variant-numeric:tabular-nums;font-size:11px;
+  background:#d6ad671f;font-weight:650;line-height:18px;
+}
+.cast-open svg:last-child {margin-left:auto;color:var(--sub)}
+.npc-roster .cast-head button:hover,#session-rail .npc-roster .cast-head button:hover {background:#ffffff0b}
+.cast-head button:hover svg {color:var(--gold)}
+.cast-scroll {overflow:auto;max-height:var(--cast-max);overscroll-behavior:contain;scrollbar-width:thin}
+.cast-row {min-height:45px;border-radius:7px}
+.cast-row.local {background:#83bc9510}
+.npc-roster .cast-row[aria-current] {background:#d6ad671e;box-shadow:inset 0 0 0 1px #d6ad6777}
+.cast-row[aria-current] .cast-text b {color:var(--gold)}
+.cast-row+.cast-row {margin-top:1px}
+.npc-roster .cast-row button,#session-rail .npc-roster .cast-row button {
+  background:transparent;border:0;text-align:left;color:var(--fg);gap:9px;
+  justify-content:start;min-height:43px;min-width:0;padding:5px 6px;white-space:nowrap;
+}
+.npc-roster .cast-row .cast-more,#session-rail .npc-roster .cast-row .cast-more {
+  flex:none;padding:3px;min-width:27px;min-height:29px;justify-content:center;
+  color:var(--sub);font-size:11px;margin-right:2px;
+}
+.npc-roster .cast-row button:hover,#session-rail .npc-roster .cast-row button:hover {background:#e2c48212;color:var(--gold)}
+.npc-roster .cast-target {flex:1}
+.cast-target>svg {margin-left:auto;color:#939f96;flex:none}
+.cast-target:hover>svg,.cast-target>svg.cast-battle {color:var(--gold)}
+.cast-face {flex:none;position:relative;display:grid;place-items:center}
+.cast-face .tokenpic {width:31px;height:31px;border-width:1px;border-color:#c3a572a3}
+.cast-face .tokenpic svg {width:17px}
+.cast-row.local .cast-face::after {
+  content:"";position:absolute;bottom:-1px;right:-1px;width:7px;height:7px;
+  background:#95d2aa;border:2px solid #1a251e;border-radius:50%;
+}
+.cast-text {flex:1;min-width:0;display:grid;gap:2px}
+.cast-text b,.cast-text small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cast-text b {font-weight:580;font-size:13px;line-height:1.28}
+.cast-text small {color:var(--sub);font-size:11px;line-height:1.25}
+.local .cast-text small {color:var(--mint)}
+aside .cast-row .cast-target {gap:7px;padding-left:4px}
+aside .cast-face .tokenpic {width:28px;height:28px}
+aside .cast-target>svg {display:none}
+
+/* Full directory on the DM screen. */
+dialog.cast-directory {width:min(465px,100vw)}
+.cast-directory .modal-body {padding:0 16px 18px;gap:12px}
+.cast-directory .modal-body>.cast-card:first-child {margin-top:14px}
+.cast-fields {
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(112px,35%);gap:7px;
+  background:var(--panel);position:sticky;top:0;padding:13px 0 8px;z-index:1;
+}
+.cast-directory .cast-fields input,.cast-directory .cast-fields select {font-size:13px;min-width:0;padding:8px 9px}
+.cast-results {display:grid;gap:10px}
+.cast-card {display:grid;gap:4px;border:1px solid var(--hair);border-radius:11px;padding:10px;background:#121b1880}
+.cast-card>div {display:flex;align-items:center;gap:11px;padding:0 2px 6px}
+.cast-card>div>span,.cast-card button.cast-place span {flex:1;display:grid;gap:3px;min-width:0}
+.cast-card b,.cast-card small {line-height:1.35;overflow-wrap:anywhere;white-space:normal}
+.cast-card>div b {font-family:var(--serif);font-size:21px;line-height:1.12}
+.cast-card .tokenpic {width:39px;height:39px;border-width:1px}
+.cast-card small {color:var(--sub);font-size:12px}
+button.cast-place {
+  text-align:left;justify-content:start;gap:10px;padding:9px;font-size:13px;
+  background:#ffffff04;border-color:var(--hair);width:100%;min-width:0;
+}
+button.cast-place:hover {border-color:#d6ad675e;background:#d6ad6710}
+.cast-place svg {flex:none;color:var(--gold)}
+.cast-place b {font-weight:550}
+.cast-found:is(.battle-entry,.reserve-row),.pin.cast-found i {
+  outline:2px solid var(--gold);outline-offset:3px;border-radius:9px;
+  box-shadow:0 0 0 6px #d6ad6721,0 0 22px #d6ad6740;
+}
+.pin.cast-found {z-index:4}
+.pin.cast-found i {border-radius:50%}
+.pin.cast-found.quiet span {display:block;opacity:1}
+
+/* This marker exists only in the DM editor, never in the published canvas. */
+.npc-beacon {
+  position:absolute;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%;
+  border:2px solid #ffe3a2;box-shadow:0 0 0 1px #452b0a,0 0 8px #f7bd4a8c;
+}
+.npc-beacon::before {content:"";position:absolute;border-radius:50%;inset:-1px;pointer-events:none}
+@keyframes npc-ring {from{box-shadow:0 0 0 2px #ffc250cc}to{box-shadow:0 0 0 24px #ffc25000}}
+@media(prefers-reduced-motion:no-preference){.npc-beacon::before{animation:npc-ring 1s ease-out 3}}
+.npc-beacon.layer-off {border-style:dashed}
+.npc-beacon span {
+  position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);
+  color:var(--gold);background:#151b19f2;padding:6px 10px;display:block;
+  font-size:12px;line-height:1.3;border-radius:7px;width:max-content;max-width:min(310px,80vw);overflow-wrap:anywhere;
+}
+.stage.tracking-npc .town-nav,.stage.tracking-npc .district-edges {display:none}
+@media(max-width:925px) and (min-height:690px) {
+  .build-sidebar:has(.npc-roster) {grid-template-rows:auto auto minmax(0,1fr) auto;row-gap:5px}
+  .build-sidebar .npc-roster {
+    display:flex;gap:6px;align-items:center;margin:0 -11px;
+    grid-column:1/-1;grid-row:4;padding:3px 8px 4px;
+  }
+  .build-sidebar .cast-head {flex:none}
+  .build-sidebar .cast-open {flex-direction:column;justify-content:center;gap:2px!important}
+  .build-sidebar .cast-open span {font-size:11px}
+  .build-sidebar .cast-open svg,.build-sidebar .cast-head button[aria-expanded=true] {display:none}
+  .build-sidebar .cast-scroll {display:flex;min-width:0;overflow:auto;gap:5px;flex:1}
+  .build-sidebar .cast-row {min-width:180px;max-width:210px;flex:1 0 auto;background:#ffffff06}
+  .build-sidebar .cast-row.local {background:#83bc9512}
+  .build-sidebar .cast-target>svg {display:none}
+  .build-sidebar .cast-row+.cast-row {margin:0}
+  .build-sidebar .cast-row button {gap:6px}
+  .build-sidebar .cast-face .tokenpic {width:27px;height:27px}
+}
+@media(max-height:680px) {
+  .npc-roster,aside .npc-roster,#session-rail .npc-roster {--cast-max:90px}
+}
+@media(max-height:510px) {
+  .npc-roster,aside .npc-roster,#session-rail .npc-roster {--cast-max:45px;padding-block:2px}
+}
+@media(max-width:600px) {
+  .stage.tracking-npc .inspector {top:50%;max-height:calc(50% - 57px);z-index:5}
+  .cast-directory .modal-body {padding-inline:10px}
+  .cast-directory .cast-fields input,.cast-directory .cast-fields select {font-size:12px}
+}
+@media(max-width:890px) {
+  #shell.runmode.runmini .stage.tracking-npc .inspector {top:50%;max-height:calc(50% - 55px)}
+}
+

@@ -1,0 +1,76 @@
+.explore-brushes,
+.explore-request,
+.explore-door {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+.explore-brushes button,
+.explore-door button {
+  flex: 1 1 auto;
+}
+.stage .explore-door button {
+  border-color: #e2bf8040;
+  color: var(--gold);
+}
+.explore-request {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hair);
+}
+.explore-request > div {
+  flex: 1 1 140px;
+  overflow-wrap: anywhere;
+}
+.explore-request small,
+#explore-eye small {
+  display: block;
+  margin-top: 5px;
+}
+.stage .town-nav button.move-alert,
+.explore-warn {
+  color: var(--gold);
+  background: #e2bf8017;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.explore-hint {
+  position: absolute;
+  bottom: 68px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid #e8c98340;
+  border-radius: 10px;
+  padding: 7px 12px;
+  color: #f5dfb0;
+  background: #151d1cf0;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
+}
+#explore-paint[hidden],
+#explore-sight[hidden] {
+  display: none;
+}
+.stage .town-nav:not(:empty) {
+  max-width: calc(100% - 30px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+@media (min-width: 1211px) and (max-width: 1600px) {
+  .stage .town-nav:not(:empty) {
+    top: auto;
+    bottom: 69px;
+  }
+}
+@media (max-width: 600px) {
+  .stage .town-nav button[data-w=explore]:not(.move-alert) span {
+    display: none;
+  }
+  .explore-hint {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+}

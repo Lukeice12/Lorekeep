@@ -1,0 +1,172 @@
+.roll-hall {
+  container-type: inline-size;
+  padding: clamp(20px, 3vw, 46px);
+}
+.roll-plan summary {cursor:pointer;color:var(--gold)}
+.roll-plan[open] .stack {margin-top:12px}
+.roll-waiting {display:grid;gap:6px;border:1px solid #b5acee38;border-radius:12px;background:#a49bf50c;padding:16px 20px}
+.roll-waiting p {font-size:14px;color:var(--sub)}
+.roll-waiting b {color:#bfbfff;margin-right:6px}
+.roll-targets:not([hidden]) {display:grid;gap:7px;max-height:160px;overflow:auto}
+.roll-hall,
+.roll-dialog,
+.roll-request {
+  overflow-wrap: anywhere;
+}
+.roll-banner,
+.roll-card,
+.roll-reply,
+.roll-emblem,
+.roll-request {
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  background: var(--panel);
+  padding: 22px;
+}
+.roll-banner,
+.roll-controls,
+.roll-buttons,
+.roll-reply,
+.roll-id,
+.roll-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.roll-banner {
+  gap: 20px;
+  border-color: #bab7fc3b;
+  background: radial-gradient(ellipse at 10% 110%, #8774e030, transparent 65%), #202633;
+}
+.roll-emblem {
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  background: #5f60ad3b;
+  border-color: #beb9ee40;
+  color: #c4c6ff;
+  display: grid;
+  place-items: center;
+}
+.empty .roll-emblem {
+  margin: 0 auto 13px;
+}
+.roll-banner .caps {
+  color: #bfbfff;
+  margin-bottom: 5px;
+}
+.roll-banner p,
+.roll-request p,
+.roll-card p {
+  font-size: 13px;
+  color: var(--sub);
+}
+.roll-banner p {
+  margin-top: 6px;
+  max-width: 62ch;
+}
+.roll-controls,
+.roll-top {
+  justify-content: space-between;
+}
+.roll-controls select {
+  width: min(250px, 100%);
+}
+.roll-hall [data-roll],
+.roll-dialog [data-roll] {
+  font-size: 13px;
+  white-space: normal;
+  padding: 8px 11px;
+}
+.roll-buttons {
+  gap: 7px;
+}
+.roll-buttons .on {
+  background: #d7bc7514;
+  border-color: #daba7959;
+  color: var(--gold);
+}
+.roll-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr));
+  align-items: start;
+  gap: 16px;
+}
+.roll-card,
+.roll-request,
+.roll-imports {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.roll-imports:empty,
+.roll-parameter:empty,
+#my-rolls:empty {
+  display: none;
+}
+.roll-id {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.roll-status {
+  text-align: right;
+}
+.roll-reply,
+.roll-request {
+  background: #10151472;
+  border-radius: 8px;
+  padding: 12px 15px;
+}
+.roll-reply strong {
+  color: var(--mint);
+  font: 600 29px/1.1 var(--serif);
+}
+.roll-reply code,
+.roll-dialog code,
+.roll-sample {
+  color: var(--gold);
+  user-select: all;
+}
+.roll-sample {
+  background: #e7c6880a;
+  border: 1px solid #e7c68830;
+  padding: 12px;
+  border-radius: 9px;
+}
+.guest-nav .has-requests {
+  position: relative;
+}
+.guest-nav .has-requests::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  background: var(--gold);
+  border-radius: 50%;
+}
+@container (max-width: 580px) {
+  .roll-banner {
+    gap: 14px;
+    padding: 17px;
+  }
+  .roll-banner .roll-emblem {
+    width: 40px;
+    height: 40px;
+  }
+  .roll-banner h2 {
+    font-size: 22px;
+  }
+  .roll-card {
+    padding: 15px;
+  }
+  .roll-top {
+    align-items: start;
+  }
+  .roll-controls select {
+    width: 100%;
+  }
+}

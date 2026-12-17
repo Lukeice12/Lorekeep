@@ -1,0 +1,28 @@
+.sim{overflow-wrap:anywhere}
+.sim h1,.sim h3,.sim .row{margin-block:0}
+.sim h3{font-size:23px}
+.sim .line .grow{min-width:min(100%,160px)}
+.sim .line small,.sim .muted{display:block;color:var(--sub)}
+.sim .line small{margin-top:4px}
+.sim .sim-tabs,.sim-caption,.sim .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sim-caption{color:var(--sub);margin-top:8px}
+.sim-caption span{color:var(--gold);margin-left:auto;font-size:12px}
+.sim .sim-tabs{border-bottom:1px solid var(--hair);padding:10px 0 15px;margin-bottom:20px;gap:5px}
+.sim .sim-tabs button{background:none;border-color:transparent;color:var(--sub)}
+.sim .sim-tabs button.active,.sim .sim-tabs button:hover{color:var(--gold);background:#d6b8791a;border-color:#d6b87935}
+.sim .sim-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.sim label.line{display:flex;gap:10px;align-items:start;cursor:pointer;padding:12px 0;line-height:1.55}
+.sim label.line input{flex-shrink:0;accent-color:var(--gold);width:17px;height:17px;margin-top:3px}
+.sim label.line small{color:var(--gold);margin-top:0}
+.sim .sim-advance{margin:18px 0;justify-content:space-between}
+.sim .sim-advance select{width:auto;margin-left:4px}
+.sim .sim-preview{margin:12px 0 18px;max-height:46vh;overflow:auto}
+.sim .panel+.sim-grid,.sim .panel+.panel{margin-top:16px}
+.sim .stack>.panel{margin-top:0}
+.sim .panel button{white-space:normal}
+.sim-dialog .field{flex:1}
+.sim-influence{position:absolute;transform:translate(-50%,-50%);aspect-ratio:1;border:2px solid var(--ink);border-radius:50%;pointer-events:none;background:radial-gradient(closest-side,transparent,color-mix(in srgb,var(--ink) 26%,transparent))}
+.sim-influence.contested{border-style:dashed;background:repeating-linear-gradient(45deg,transparent 0 5px,#da563a50 6px 10px)}
+.sim-influence span{position:absolute;left:50%;transform:translate(-50%,-50%);white-space:nowrap;color:var(--ink);background:#14211eeb;font-size:12px;border:1px solid var(--ink);padding:3px 6px;border-radius:4px}
+@media(max-width:1060px){.sim .sim-grid{grid-template-columns:1fr}}
+@media(max-width:550px){.sim .sim-tabs button{font-size:13px;padding:7px}.sim .panel{padding:14px}.sim h1{font-size:30px}}

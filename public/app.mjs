@@ -1,0 +1,1989 @@
+import {
+  $,
+  h,
+  id,
+  btn,
+  icon,
+  types,
+  field,
+  input,
+  area,
+  select,
+  check,
+  opt,
+  held,
+  empty,
+  mapsOf,
+  mapOf,
+  createCampaign,
+  defaultCombat,
+  asFile,
+  download,
+  localDate,
+  findEntries,
+  delEntry,
+  roll,
+  clamp,
+} from './shared.mjs';
+import { request, persist, draftLibrary, readChanges } from './store.mjs';
+import { camera, locations, atlas, bindAtlas } from './atlas.mjs';
+import {
+  knownToParty,
+  shareLocation,
+  fogFor,
+  partyAt,
+  renderExploration,
+  groundRecord,
+  reached,
+} from './exploration.mjs';
+import {
+  addEmbersea,
+  emberseaCampaign,
+  isEmbersea,
+  findEmbersea,
+  atlasArt,
+  atlasTemplates,
+  atlasImage,
+  siteFor,
+  playableMap,
+  savedMap,
+} from './embersea.mjs';
+import {
+  reachesName, reachesCover, reachesArt, reachesCount, findReaches, isReaches,
+  reachesCampaign, addReaches, reachRegions,
+} from './reaches.mjs';
+import { steamName, steamArt, steamCampaign, addSteam, findSteam, isSteam } from './steam-atlas.mjs';
+import { steamLayer, steamPin } from './steam-layer.mjs';
+import { reachRoute, reachLayer } from './reaches-roads.mjs';
+import { siteGuide, guideDirectory } from './atlas-guide.mjs';
+import { realmActions, kingdomLink, tavernPanel, bindMenu } from './kingdom-guide.mjs';
+import { kingdomsFor, taprooms } from './kingdoms.mjs';
+import { politicalLayer } from './heraldry.mjs';
+import {
+  titleBar,
+  mini,
+  listHeader,
+  listResults,
+  editor,
+  detail,
+  connections,
+  dmScreen,
+  tracker,
+  newBtn,
+} from './records.mjs';
+import { combat, statsForm, upsertFighter, removeFighter, advance } from './combat.mjs';
+import { keepResources, activeActor, adjustHealth, restParty } from './adventure.mjs';
+import { recordTravel, reversibleLeg, rewindLeg, duration } from './world-clock.mjs';
+import { checkpointActions } from './checkpoints.mjs';
+import { sessionActions, attachSession } from './session-dm.mjs';
+import { knownIdentity,publicEntryId } from './table-share.mjs';
+import { tacticalTools } from './interiors/tactics.mjs';
+import { sceneMood } from './ambience-state.mjs';
+import { showAtmosphere } from './atmosphere.mjs';
+
+import { beyondURL, readSheet, saveSheet, pdfDialog, mergeSheet, bindPDFReview, rememberProgress } from './characters.mjs';
+import { recordBattle } from './battle.mjs';
+import { battleActions } from './battle-dm.mjs';
+import { mechanismActions, moveRoutes, mechanismButton } from './mechanisms-dm.mjs';
+import * as hostTools from './hosting.mjs';
+import { templates, assistant, draftFor, directPrompt, proposal, mapProposal } from './assistant.mjs';
+import { present, receive } from './table.mjs';
+import { mountBuilder, builderState, buildingForm, lowMemoryMaps } from './interiors/editor.mjs';
+import { detachDistrict } from './interiors/districts.mjs';
+import { saveNPC } from './interiors/people.mjs';
+import { highlightNPC, mountNpcRoster, npcRosterActions } from './npc-roster.mjs';
+import { projectInterior } from './interiors/schema.mjs';
+import { mountHosting, roomRequest, scenes } from './hosting.mjs';
+import {
+  bestiaryState,
+  renderBestiary,
+  referenceActions,
+  encounterDialog,
+  placementDialog,
+} from './bestiary.mjs';
+import { index as bestiary, draftProfile, matching, newCopy, crText } from './bestiary-library.mjs';
+import { bindSpecies } from './species.mjs';
+const remote = document.body.dataset.guest === 'dm' ? { name: document.body.dataset.name } : null;
+const desktop = !remote && document.body.hasAttribute('data-desktop') && window.chrome?.webview;
+const leave = async () => {
+  await request('/api/logout', 'POST', {});
+  location.replace('/');
+};
+const tableKey = location.hash.match(/^#table\/([\da-f-]{36})$/i)?.[1];
+let broadcast, builderAPI, closeHosting;
+const modal = $('#modal'),
+  flyout = $('#flyout'),
+  page = $('#page'),
+  shell = $('#shell');
+const ui = {
+  cartographer: {},
+  rolls: {},
+  atmosphere: {},
+  treasury: {},
+  world: {},
+  politicalLayer,
+  reachLayer,
+  steamLayer, steamPin,
+  atlasImage,
+  siteFor,
+  page: 'atlas',
+  builder: builderState(),
+  playerBuild: builderState(),
+  campaign: localStorage.getItem('lorekeep.campaign'),
+  mapId: 'main',
+  cam: camera(),
+  player: false,
+  place: null,
+  full: false,
+  focus: '',
+  filter: '',
+  type: 'all',
+  status: '',
+};
+let state,
+  savePending = false,
+  atlasAPI,
+  network = remote ? 'Synced with host' : 'Saved locally',
+  notifier,
+  activePrompt,
+  conflict,
+  remoteRead = false;
+const history = [];
+const campaign = () => state.campaigns.find((c) => c.id === ui.campaign) || state.campaigns[0];
+const entry = (k) => campaign().entries.find((e) => e.id === k);
+const publicEntry = (e) => (tableKey ? e.visible : knownToParty(campaign(), e));
+const navItems = {
+  atlas: ['Map', 'World atlas'],
+  builder: ['Blocks', 'World builder'],
+  cartographer: ['WandSparkles', 'Map generator'],
+  atmosphere: ['Music', 'Atmosphere'],
+  rolls: ['Dices', 'Discord rolls'],
+  library: ['BookOpen', 'World codex'],
+  bestiary: ['Ghost', 'Bestiary'],
+  relations: ['Network', 'Relationships'],
+  tracker: ['BookMarked', 'Campaign tracker'],
+  world: ['CalendarDays', 'Living world'],
+  simulation: ['Compass', 'World simulation'],
+  legacy: ['Castle', 'Estates & downtime'],
+  studio: ['WandSparkles', 'DM Studio'],
+  treasury: ['Gem', 'Treasury'],
+  character: ['UsersRound', 'Party'],
+  players: ['Network', 'Play together'],
+  quest: ['ScrollText', 'Quest log'],
+  session: ['NotebookPen', 'Session journal'],
+  combat: ['Swords', 'Combat tracker'],
+  dm: ['Shield', 'DM screen'],
+  assistant: ['Sparkles', 'DM assistant'],
+  settings: ['Settings', 'Settings'],
+};
+const notices = () => $('#status');
+function notify(msg) {
+  clearTimeout(notifier);
+  notices().textContent = msg;
+  notices().classList.add('show');
+  notifier = setTimeout(() => notices().classList.remove('show'), 3700);
+}
+function report(error) {
+  const text =
+    error.message === 'Failed to fetch'
+      ? 'Cannot reach Lorekeep. Restart the local server and try again.'
+      : error.message;
+  if (modal.open) {
+    const box = $('.form-error', modal);
+    box.hidden = false;
+    box.innerHTML =
+      h(text) +
+      (error.draft ? btn('draft', 'Download', 'Download draft') + btn('reload', 'RefreshCw', 'Reload') : '');
+  } else if (error.draft)
+    dialog(
+      'Review changes',
+      `<p>${h(text)}</p><div class="row">${btn('draft', 'Download', 'Download draft')}${btn('reload', 'RefreshCw', 'Reload')}</div>`,
+    );
+  else notify(text);
+  conflict = error.draft;
+}
+function status(text) {
+  network = text;
+  const el = $('#local');
+  if (el) {
+    el.textContent = text;
+    el.parentElement.classList.toggle('bad', text === 'Offline');
+  }
+}
+function dismiss() {
+  modal.close();
+  conflict = null;
+  modal.innerHTML = '';
+  activePrompt = null;
+}
+function closePop() {
+  flyout.replaceChildren();
+  flyout.removeAttribute('style');
+}
+function dialog(title, content, onSave = null, submit = 'Save', opts = {}) {
+  closePop();
+  conflict = null;
+  activePrompt = onSave;
+  modal.className = opts.cls || '';
+  modal.innerHTML = `<form id="form"><div class="modal-head"><h2>${h(title)}</h2>${btn('close', 'X', '', '', 'subtle', 'Close')}</div>
+ <div class="modal-body stack">${content}<div class="form-error" role="alert" hidden></div></div>
+ ${onSave ? `<div class="modal-foot">${btn('close', '', 'Cancel', '', 'subtle')}<button type="submit" class="${opts.danger ? 'red' : 'gold'}">${h(submit)}</button></div>` : ''}</form>`;
+  bindSpecies($('#form', modal));
+  modal.setAttribute('aria-label', title);
+  if (!modal.open) modal.showModal();
+  $('.modal-body', modal).scrollTop = 0;
+  const focus = $('[autofocus]', modal);
+  if (focus) focus.focus();
+}
+modal.addEventListener('cancel', (e) => {
+  e.preventDefault();
+  if (!savePending) dismiss();
+});
+modal.addEventListener('click', (e) => {
+  if (e.target === modal && !savePending) dismiss();
+});
+modal.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!activePrompt || savePending) return;
+  const submit = $('[type=submit]', modal);
+  submit.disabled = true;
+  try {
+    const fd = new FormData(e.target);
+    for (const [key, value] of fd) if (typeof value === 'string') fd.set(key, value.trim());
+    if (fd.has('name') && !fd.get('name')) throw Error('Enter a name.');
+    await activePrompt(Object.fromEntries(fd), fd);
+  } catch (error) {
+    report(error);
+  } finally {
+    submit.disabled = false;
+  }
+});
+function pop(target, content) {
+  const rect = target.getBoundingClientRect();
+  flyout.innerHTML = content;
+  const w = flyout.offsetWidth,
+    H = flyout.offsetHeight;
+  flyout.style.left = clamp(rect.left, 8, window.innerWidth - w - 8) + 'px';
+  flyout.style.top =
+    (rect.bottom + H + 14 < innerHeight ? rect.bottom + 7 : Math.max(8, rect.top - H - 7)) + 'px';
+}
+function confirmAction(title, text, callback, label = 'Delete') {
+  dialog(title, `<p class="prose">${h(text)}</p>`, callback, label, { danger: true });
+}
+function sidebar(c) {
+  // The atlas image is an authenticated campaign upload even on hosts
+  // that predate the separate Four Reaches cover.
+  const picture = remote && isReaches(c,ui.mapId) && mapOf(c,ui.mapId).image;
+  const backdrop = picture && /^\/api\/assets\/[0-9a-f]{64}\.(png|jpg|webp)$/.test(picture)
+    ? ` style="--atlas-backdrop:url('${picture}')"` : '';
+  const nav = (keys) =>
+    keys
+      .split(' ')
+      .map((k) => btn('nav', ...navItems[k], k, ui.page === k ? 'active' : ''))
+      .join('');
+  return `<div class="brand"><img src="/mark.svg" alt="" width="34"><b>Lorekeep</b>${btn('sidebar', 'X', '', '', 'on-mobile subtle', 'Close menu')}</div>
+ <div class="scroll"><button type="button" class="cover${isReaches(c,ui.mapId) ? ' cover-reaches' : isSteam(c,ui.mapId) ? ' cover-steam' : ''}"${backdrop} data-do="${remote ? 'nav' : 'campaigns'}" data-id="players"><div><small class="caps">${remote ? 'Co-DM' : 'Campaign'}</small><strong>${h(c.name)}</strong></div>${icon('ChevronsUpDown', 16)}</button>
+ <nav>${btn('runSession','Play',c.run?.started?'Resume session':'Run session','','run-start')}<small class="caps">World</small>${nav('atlas builder cartographer library bestiary relations')}
+ <small class="caps">Campaign</small>${nav('players world simulation tracker character treasury legacy quest session')}
+ <small class="caps">DM tools</small>${nav(remote ? 'combat rolls atmosphere dm' : 'combat rolls atmosphere dm assistant studio')}</nav></div>
+ <div class="bottom-nav"><nav>${remote ? btn('leave', 'DoorOpen', 'Sign out') : nav('settings')}</nav><div class="save-state ${network === 'Offline' ? 'bad' : ''}"><i></i><span id="local">${h(network)}</span></div></div>`;
+}
+function header(c) {
+  if (ui.player)
+    return `<div class="row playerbar">${icon('Eye')}<b>Player view</b><div class="crumb">${h(mapOf(c, ui.mapId).name)}</div>${btn('search', 'BookOpen', 'Shared entries', '', 'push')}${tableKey ? '' : btn('table', broadcast ? 'CircleStop' : 'PanelRight', broadcast ? 'Stop presenting' : 'Present', '', 'table-action', broadcast ? 'Stop presenting' : 'Open a live table window') + btn('player', 'EyeOff', 'Exit player view')}</div>`;
+  return `${btn('sidebar', 'PanelLeft', '', '', 'subtle', 'Toggle sidebar')}
+ ${ui.page === 'atlas' ? `<button class="map-name" data-do="maps"><span>${h(mapOf(c, ui.mapId).name)}</span>${icon('ChevronDown', 16)}</button>` : `<div class="crumb">${h(c.name)}</div>`}
+ <div class="head-tools">
+ ${broadcast ? btn('table', 'CircleStop', 'Stop presenting', '', 'table-action', 'Stop presenting') : ''}
+ <button class="quick-search" data-do="search" aria-label="Search campaign">${icon('Search', 17)}<span>Search campaign</span><kbd>Ctrl K</kbd></button>
+ ${btn('dice', 'Dices', '', '', 'header-die', 'Roll dice')}
+ ${btn('player', 'Eye', 'Player view', '', 'player-switch', 'Show player view')}
+ ${ui.page === 'atlas' ? btn('place', 'Plus', 'Add location', '', 'gold addPin', 'Add location') : ''}
+ </div>`;
+}
+const isList = () => ['library', 'quest', 'session', 'character'].includes(ui.page);
+function builderProjection(c, bid, fid, viewer) {
+  const sample = ui.builder.sample;
+  if (sample?.plan.id === bid && !c.interiors?.some((p) => p.id === bid)) {
+    return projectInterior({ entries: sample.entries, interiors: [sample.plan], night: c.night, atmosphere: c.atmosphere, world: c.world }, bid, fid, viewer);
+  }
+  return projectInterior(c, bid, fid, viewer);
+}
+function stoppedPresenting() {
+  broadcast = null;
+  if (ui.page === 'builder') queueMicrotask(() => builderAPI?.top());
+  else $('header').innerHTML = header(campaign());
+}
+function builderHost() {
+  return {
+    remote,
+    mapResized:moveRoutes,
+    objectTools:(o,e,plan,floor)=>ui.player?'':mechanismButton(campaign(),plan,floor,o),
+    sceneTools:(plan,floor)=>ui.player?'':mechanismButton(campaign(),plan,floor)+(ui.runMode?'':btn('runSession','Play','','','','Run session')),
+    cameraChanged:position=>hostTools.publishCamera?.(campaign().id,{type:'floor',bid:position.bid,fid:position.fid},position),
+    share: () => actions.publishCurrent(),
+    treasuryButton: (o,e) => {
+      if (ui.player || tableKey) return '';
+      const merchant = o.kind === 'token' && e?.type === 'npc' ||
+        o.kind === 'prop' && ['bar','desk'].includes(o.asset);
+      if (!merchant && !(o.kind === 'prop' &&
+        ['chest','treasure','strongbox','sun-casket','crate','sack','barrel','basket','luggage','dresser','wardrobe','coins'].includes(o.asset))) return '';
+      return btn('objectTreasury',merchant?'Handshake':'Gem',merchant?'Merchant':'Loot chest',o.id);
+    },
+    mapTools: api => tacticalTools(api, ui.player ? {} : {
+      campaign, commit, go, hpForm, actor: fighterForm, notify, report, turn: key => actions.turn(key)
+    }),
+    venueTools: (plan) =>
+      taprooms.has(plan.venueTemplate || plan.atlasTemplate)
+        ? btn('barTab', 'Beer', 'Bar tab', plan.id, '', 'Menu, party tab and rumours')
+        : '',
+    campaign: () =>
+      ui.player && !tableKey ? builderProjection(campaign(), ui.builder.bid, ui.builder.fid, { characterId: ui.builder.visionId }) : campaign(),
+    dialog,
+    commit,
+    confirm: confirmAction,
+    dismiss,
+    notify,
+    report,
+    redraw: draw,
+    player: ui.player,
+    tableKey,
+    open: (bid, fid = '') => {
+      ui.builder = builderState(bid, fid);
+      go('builder');
+    },
+    detail: (key) => {
+      const c = builderHost().campaign(),
+        e = c.entries.find((a) => a.id === key);
+      if (e && (!ui.player || e.visible))
+        dialog(e.name, detail(c, e, ui.player), null, '', { cls: 'drawer' });
+    },
+    highlightNPC,
+    editPerson: (key) => editEntry(entry(key)),
+    fight: (key) =>
+      campaign().combat?.combatants?.some((a) => a.entryId === key)
+        ? go('combat')
+        : fighterForm(null, entry(key)),
+    references: (q) =>
+      matching({ query: q })
+        .slice(0, 16)
+        .map((p) => ({
+          ...p,
+          caption: p.group === 'Races' ? 'Race · ' + p.family : p.family + ' · CR ' + crText(p.cr),
+        })),
+    reference: (key) => bestiary.get(key),
+    createReference: (key, loc) => newCopy(bestiary.get(key), campaign().entries, loc),
+    browseBestiary: (q) => {
+      Object.assign(book, bestiaryState(), { query: q });
+      go('bestiary');
+    },
+    newNPC: (locationId) => editEntry(null, { type: 'npc', locationId }),
+    publish: () => {
+      broadcast?.refresh(campaign(), state.revision);
+      renderNPCs();
+    },
+    presenting: () => !!broadcast,
+    preview: () => {
+      if (tableKey) return;
+      ui.player = !ui.player;
+      ui.playerBuild = builderState(ui.builder.bid, ui.builder.fid);
+      notices().classList.remove('show');
+      draw();
+    },
+    present: (bid, fid) => {
+      if (broadcast) return broadcast.stop();
+      broadcast = present(campaign(), 'main', stoppedPresenting, (c) => builderProjection(c, bid, fid));
+      ui.player = false;
+      draw();
+      notify('Presenting the selected floor in a separate window.');
+    },
+  };
+}
+function draw(keepScroll = true) {
+  const c = campaign(),
+    scroll = keepScroll ? page.scrollTop : 0;
+  if (broadcast) broadcast.refresh(c, state.revision);
+  if (c.id !== ui.campaign) ui.campaign = c.id;
+  if (!mapsOf(c).some((m) => m.id === ui.mapId)) {
+    ui.mapId = 'main';
+    ui.cam = camera();
+  }
+  atlasAPI?.cleanup();
+  atlasAPI = null;
+  builderAPI?.cleanup();
+  builderAPI = null;
+  closeHosting?.();
+  closeHosting = null;
+  if (ui.player && !tableKey && ui.page === 'builder' && !builderHost().campaign()) ui.player = false;
+  // A transient DM notice (for example a hidden token's name) must not
+  // linger when this screen switches to the player projection.
+  if (ui.player && !shell.classList.contains('player')) {
+    clearTimeout(notifier);
+    notices().classList.remove('show');
+    notices().textContent='';
+  }
+  shell.classList.toggle('workshop', ui.page === 'builder');
+  closePop();
+  document.title = ui.player ? 'Player view · Lorekeep' : navItems[ui.page][1] + ' · Lorekeep';
+  shell.classList.toggle('player', ui.player);
+  shell.classList.toggle('full', ui.full);
+  const sidebarTop = $('aside .scroll')?.scrollTop || 0;
+  $('aside').innerHTML = ui.player ? '' : sidebar(c);
+  if (!ui.player) {
+    $('aside .scroll').scrollTop = sidebarTop;
+  }
+  $('header').innerHTML = header(c);
+  page.className = ui.page;
+  if (ui.page === 'builder') {
+    page.innerHTML = '';
+    builderAPI = mountBuilder(builderHost(), ui.player ? ui.playerBuild : ui.builder);
+    if (!ui.player) localStorage.setItem('lorekeep.interior.' + c.id, ui.builder.bid);
+  } else if (ui.page === 'atlas') {
+    if (!ui.player) localStorage.setItem('lorekeep.map.' + c.id, ui.mapId);
+    page.innerHTML = atlas(c, ui);
+    atlasAPI = bindAtlas(c, ui, (point) => onPoint(point).catch(report), notify);
+  } else if (ui.page === 'bestiary') renderBestiary(page, book);
+  else if (ui.page === 'players') {
+    closeHosting = mountHosting(page, {
+      campaign: c,
+      remote,
+      dialog,
+      confirm: confirmAction,
+      dismiss,
+      notify,
+      report,
+      choose,
+      leave,
+    });
+  } else if (Object.hasOwn(workspaces, ui.page)) {
+    const name = ui.page;
+    const body = document.createElement('div');
+    page.replaceChildren(body);
+    workspaces[name]().then((mount) => {
+      if (!body.isConnected) return;
+      mount(body, { campaign, commit, dialog, dismiss, confirmAction, notify, report, ui, go,
+        editEntry, detail: showDetail, redraw: draw, remote, open: builderHost().open,
+        showKingdom:(key,map)=>actions.kingdom(key,{dataset:{map}}),currentRevision:()=>state.revision,
+        checkpoint:sessionHost().checkpoint });
+      page.scrollTop = scroll;
+    }).catch(report);
+  } else if (isList()) page.innerHTML = listHeader(c, ui);
+  else
+    page.innerHTML = { relations: connections, tracker, dm: dmScreen, combat, settings, assistant }[ui.page](
+      c,
+      ui,
+    );
+  attachSession(sessionHost());
+  if (!$('#session-rail')) renderNPCs();
+  $('aside nav .active')?.scrollIntoView({ block: 'nearest' });
+  showAtmosphere(page, tableKey ? c.mood : sceneMood(c), ui.player, ui.page);
+  page.scrollTop = scroll;
+}
+const workspaces = {
+  ...(!remote ? {studio:()=>import('./studio.mjs').then(m=>m.mountStudio)} : {}),
+  simulation:()=>import('./simulation-dm.mjs').then(m=>m.mountSimulation),
+  legacy:()=>import('./legacy.mjs').then(m=>m.mountLegacy),
+  rolls: () => import('./rolls-dm.mjs').then(m => m.mountRolls),
+  cartographer: () => import('./cartographer.mjs').then(m => m.mountCartographer),
+  atmosphere: () => import('./atmosphere.mjs').then(m => m.mountAtmosphere),
+  world: () => import('./living-world.mjs').then(m => m.mountWorld),
+  treasury: () => import('./treasury-dm.mjs').then(m => m.mountTreasury),
+};
+const routes = ['builder', 'players', 'bestiary', ...Object.keys(workspaces)];
+function go(name) {
+  if (ui.player && name !== 'atlas') return;
+  if (remote && ['assistant','studio', 'settings'].includes(name)) return;
+  if (
+    !tableKey &&
+    (routes.includes(name) || routes.includes(location.hash.slice(1)) || ['#embersea','#reaches','#steam'].includes(location.hash))
+  )
+    window.history.replaceState(
+      null,
+      '',
+      location.pathname +
+        location.search +
+        (routes.includes(name) ? '#' + name : ''),
+    );
+  Object.assign(ui, { page: name, place: null, filter: '', type: 'all', status: '', full: false });
+  shell.classList.remove('opened');
+  dismiss();
+  draw(false);
+}
+function choose(k) {
+  localStorage.setItem('lorekeep.campaign', k);
+  Object.assign(ui, {
+    builder: builderState(localStorage.getItem('lorekeep.interior.' + k)),
+    world: {}, treasury: {}, atmosphere: {}, cartographer: {}, rolls: {}, runMode:false,runTab:'table',
+    campaign: k,
+    mapId: localStorage.getItem('lorekeep.map.' + k) || 'main',
+    cam: camera(),
+    focus: '',
+  });
+  go('atlas');
+}
+async function commit(change, message = '', after = null) {
+  if (savePending) throw Error('A save is already in progress.');
+  savePending = true;
+  status('Saving…');
+  try {
+    const next = draftLibrary(state, ui.campaign),
+      current = next.campaigns.find((c) => c.id === ui.campaign);
+    change(current, next);
+    if (current && next.campaigns.includes(current)) recordBattle(state.campaigns.find(c=>c.id===current.id), current);
+    state = await persist(state, next, remote);
+    status(remote ? 'Synced with host' : 'Saved locally');
+    dismiss();
+    if (after) after();
+    else draw();
+    if (message) notify(message);
+  } catch (error) {
+    status(error instanceof TypeError ? 'Offline' : 'Save failed');
+    throw error;
+  } finally {
+    savePending = false;
+  }
+}
+async function sync() {
+  if (!state || remoteRead || savePending || (document.hidden && !broadcast)) return;
+  remoteRead = true;
+  const original = state;
+  try {
+    const { revision } = await request('/api/health');
+    if (network === 'Offline') status(remote ? 'Synced with host' : 'Saved locally');
+    if (revision === original.revision || savePending || state !== original) return;
+    if (
+      modal.open ||
+      ui.place ||
+      $('#assistant-input')?.value ||
+      document.activeElement?.matches('input,textarea,select') ||
+      builderAPI?.busy() ||
+      $('.dragging')
+    ) {
+      status('Changes pending');
+      return;
+    }
+    const updated = await readChanges(original);
+    if (
+      modal.open ||
+      savePending ||
+      builderAPI?.busy() ||
+      state !== original ||
+      ui.place ||
+      $('#assistant-input')?.value
+    )
+      return;
+    state = updated;
+    status(remote ? 'Synced with host' : 'Saved locally');
+    draw();
+    if (!ui.player) notify('Updated from the local database');
+  } catch {
+    status('Offline');
+  } finally {
+    remoteRead = false;
+  }
+}
+const book = bestiaryState();
+const referenceHost = {
+  campaign,
+  dialog,
+  commit,
+  go,
+  place(p, bid, fid) {
+    if (ui.builder.bid !== bid || ui.builder.fid !== fid) ui.builder = builderState(bid, fid);
+    const v = ui.builder;
+    v.selected.clear();
+    Object.assign(v, {
+      tab: 'people',
+      q: p.name,
+      tool: 'token',
+      asset: 'ref:' + p.key,
+      pendingBuilding: null,
+      palette: false,
+    });
+    go('builder');
+  },
+};
+function renderNPCs() {
+  if (!ui.player && !tableKey) mountNpcRoster(campaign(),ui);
+}
+function sessionHost() {
+  return {campaign,ui,dialog,dismiss,go,confirmAction,notify,draw,editEntry,commit,report,remote,camera,renderNPCs,
+    open:(bid,fid)=>builderHost().open(bid,fid),
+    checkpoint:label=>request('/api/checkpoints','POST',{action:'save',campaignId:campaign().id,
+      revision:state.revision,label:label.slice(0,120)})};
+}
+const actions = {
+  ...npcRosterActions({
+    ui,campaign,tableKey,notify,dialog,detail:showDetail,busy:()=>builderAPI?.busy(),
+    focus:({plan,level,token})=>{
+      // Focusing a token on the current floor keeps its edit history intact.
+      if (ui.runMode && matchMedia('(max-width:890px)').matches) {
+        ui.runCollapsed=true;
+        attachSession(sessionHost());
+      }
+      if (ui.page!=='builder'||ui.builder.bid!==plan.id||ui.builder.fid!==level.id)
+        builderHost().open(plan.id,level.id);
+      builderAPI?.locateNPC(token.id);
+    },
+    place:key=>{
+      if (ui.page!=='builder'||entry(key)?.type!=='npc') return;
+      dismiss();
+      if (ui.runMode && matchMedia('(max-width:890px)').matches) {
+        ui.runCollapsed=true;
+        attachSession(sessionHost());
+      }
+      builderAPI?.run('actor',key);
+    },
+    pin:location=>{
+      if (ui.runMode && matchMedia('(max-width:890px)').matches) ui.runCollapsed=true;
+      actions.locate(location.id,true);
+      const marker=[...page.querySelectorAll('.pin')].find(p=>p.dataset.id===location.id);
+      marker?.classList.add('cast-found');
+      notify(location.name);
+    },
+    combat:({fighter,reserve})=>{
+      go('combat');
+      const target=[...page.querySelectorAll('[data-npc-fighter]')].find(el=>el.dataset.npcFighter===(fighter||reserve).id);
+      if(target){
+        target.classList.add('cast-found');
+        target.scrollIntoView({block:'center'});
+      }
+    },
+  }),
+  ...sessionActions(sessionHost()),
+  ...battleActions({campaign,ui,dialog,commit,go,confirmAction,notify}),
+  ...mechanismActions({campaign,ui,dialog,commit,confirmAction,notify,go,jump:(bid,fid,key)=>{
+    builderHost().open(bid,fid);builderAPI?.focus(key);
+  }}),
+  ...checkpointActions({campaign, revision:()=>state.revision, dialog, notify, confirmAction, remote,
+    restored:async()=>{
+      const key=campaign().id;
+      broadcast?.stop();
+      state=await request('/api/state');
+      choose(key);
+      notify('Campaign restored · Prior version saved as a checkpoint');
+    }}),
+  ...realmActions({ campaign, ui, dialog, draw, commit, confirmAction, dismiss, go, camera }),
+  ...referenceActions(page, book, dialog),
+  browseRaces: () => {
+    Object.assign(book, bestiaryState('Races'));
+    go('bestiary');
+  },
+  refCopy: (key) => editEntry(null, newCopy(bestiary.get(key), campaign().entries)),
+  refCharacter: (key) => editEntry(null, draftProfile(bestiary.get(key), true)),
+  refCombat: (key) => encounterDialog(referenceHost, bestiary.get(key)),
+  refPlace: (key) => placementDialog(referenceHost, bestiary.get(key), ui.builder),
+  close: dismiss,
+  nav: (key) => {
+    if (key === 'atlas' && ui.page === 'builder') {
+      const plan = campaign().interiors?.find((p) => p.id === ui.builder.bid);
+      const e = entry(plan?.locationId);
+      if (e && held(e) && (e.mapId || 'main') !== ui.mapId) {
+        ui.mapId = e.mapId || 'main';
+        ui.cam = camera();
+      }
+    }
+    go(key);
+  },
+  leave,
+  objectTreasury: (key) => {
+    if (ui.player || tableKey || ui.page !== 'builder') return;
+    const plan = campaign().interiors?.find(p=>p.id===ui.builder.bid);
+    const level = plan?.floors.find(f=>f.id===ui.builder.fid);
+    const o = level?.objects.find(t=>t.id===key);
+    if (!o) return notify('Save this map first.');
+    ui.treasury = {anchor:{planId:plan.id, floorId:level.id, propId:o.kind==='prop'?o.id:'',
+      npcId:o.kind==='token'?o.entryId:''}};
+    go('treasury');
+  },
+  publishCurrent: async () => {
+    if (ui.player) return;
+    const c = campaign(),
+      isBuilder = ui.page === 'builder';
+    const scene = isBuilder
+      ? { type: 'floor', bid: ui.builder.bid, fid: ui.builder.fid }
+      : { type: 'map', mapId: ui.mapId };
+    const selected = scenes(c).find((o) => JSON.stringify(o.value) === JSON.stringify(scene));
+    if (!selected) return notify('Save this map first.');
+    const table = await roomRequest({ action: 'status' });
+    if (!table.running || table.campaignId !== c.id)
+      return dialog(
+        'Play together',
+        '<p>First open a table for this campaign. Then you can send this scene to your players.</p>' +
+          btn('nav', 'Network', 'Play together', 'players', 'gold'),
+      );
+    dialog(
+      'Share with players?',
+      `<p>Show <b>${h(selected.name)}</b> on all connected player screens. Check the artwork and visible labels for spoilers before sharing.</p>
+        ${selected.visibility ? '<div class="import-notice">'+h(selected.visibility)+(selected.visibility==='Entire floor'?' · All visible rooms will be shown. Use Explore to limit sight before sharing.':'')+'</div>':''}`,
+      async () => {
+        await roomRequest({ action: 'scene', campaignId: c.id, scene });
+        dismiss();
+        notify('Shared with connected players');
+      },
+      'Share scene',
+    );
+  },
+  barTab: (key) => {
+    const plan = campaign().interiors?.find((p) => p.id === key);
+    if (ui.player || !plan) return;
+    const card = tavernPanel(plan.venueTemplate || plan.atlasTemplate);
+    if (card) {
+      dialog(plan.name, card);
+      bindMenu();
+    }
+  },
+  newVenue: (key, b) => {
+    if (!ui.player) buildingForm({ ...builderHost(), section: b.dataset.section }, null, key);
+  },
+  newInterior: (key) => buildingForm(builderHost(), null, key),
+  openInterior: (key, button) => {
+    const plan = campaign().interiors?.find((p) => p.id === key);
+    const person = button.dataset.person;
+    const floor = person && plan?.floors.find((f) => f.objects.some((o) => o.entryId === person));
+    builderHost().open(key, floor?.id || plan?.floors.find(f=>f.id===button.dataset.floor)?.id);
+    if (floor) builderAPI?.focus(floor.objects.find((o) => o.entryId === person).id);
+  },
+  deleteInterior: (key) =>
+    confirmAction(
+      'Delete local map?',
+      'Delete this map and all its floors? People will stay in the codex.' +
+        (campaign().interiors.find(p=>p.id===key)?.district ? ' Other districts stay saved. Their links to this map will be removed.' : ''),
+      () =>
+        commit(
+          (c) => {
+            if(c.interiors.find(p=>p.id===key)?.district) detachDistrict(c,key);
+            c.interiors = c.interiors.filter((p) => p.id !== key);
+          },
+          'Local map deleted',
+          () => builderHost().open(''),
+        ),
+    ),
+  sidebar: () => shell.classList.toggle(matchMedia('(max-width: 860px)').matches ? 'opened' : 'collapsed'),
+  table: () => {
+    if (broadcast) {
+      broadcast.stop();
+      return;
+    }
+    broadcast = present(campaign(), ui.mapId, stoppedPresenting);
+    if (ui.player) ui.cam = ui.atlasDM || camera();
+    ui.atlasDM = null;
+    ui.player = false;
+    go('atlas');
+    notify('Presenting explored terrain and revealed pins.');
+  },
+  player: () => {
+    if (tableKey) return;
+    ui.player = !ui.player;
+    if (ui.player) {
+      ui.atlasDM = ui.cam;
+      ui.cam = camera();
+    } else {
+      ui.cam = ui.atlasDM || camera();
+      ui.atlasDM = null;
+    }
+    notices().classList.remove('show');
+    ui.cam.pins = true;
+    go('atlas');
+  },
+  campaigns: (_, b) =>
+    pop(
+      b,
+      `<div class="menu-title caps">Campaigns</div>${state.campaigns.map((c) => btn('choose', c.id === ui.campaign ? 'Check' : 'BookOpen', c.name, c.id)).join('')}<hr>${!remote && !state.campaigns.some(c=>findSteam(c)) ? btn('steam','Compass','Explore the Age of Steam') : ''}${!remote && !state.campaigns.some(c=>findReaches(c)) ? btn('reaches','Compass','Explore the Four Reaches') : ''}${!state.campaigns.some((c) => findEmbersea(c)) ? btn('world', 'Compass', 'Explore the Embersea') : ''}${btn('project', 'Plus', 'New campaign')}${btn('nav', 'Settings', 'Manage campaigns', 'settings')}`,
+    ),
+  choose,
+  maps: (_, b) =>
+    pop(
+      b,
+      `<div class="menu-title caps">Maps</div>${mapsOf(campaign())
+        .map((m) => btn('map', m.id === ui.mapId ? 'Check' : 'Map', m.name, m.id))
+        .join(
+          '',
+        )}${ui.player ? '' : '<hr>' + btn('mapNew', 'Plus', 'New map') + (!remote && !findSteam(campaign()) ? btn('addSteam','Compass','Add the Age of Steam') : '') + (!remote && !findReaches(campaign()) ? btn('addReaches','Compass','Add the Four Reaches') : '') + (!remote && !findEmbersea(campaign()) ? btn('addWorld', 'Compass', 'Add the Embersea') : '') + btn('mapEdit', 'Settings2', 'Map settings') + btn('publishCurrent', 'MonitorUp', 'Share with players')}`,
+    ),
+  map: (key) => {
+    ui.mapId = key;
+    ui.cam = camera();
+    ui.place = null;
+    draw();
+  },
+  mapNew: () => mapForm(false),
+  mapEdit: () => mapForm(true),
+  night: async () => {
+    if (ui.player || tableKey || builderAPI?.busy()) return;
+    await commit((c) => {
+      c.night = !c.night;
+    });
+    $('[data-do=night]')?.focus({ preventScroll: true });
+  },
+  zoom: (key) => atlasAPI.zoom(key === 'in' ? 1.35 : 1 / 1.35),
+  fit: () => atlasAPI.reset(),
+  expand: () => {
+    ui.full = !ui.full;
+    shell.classList.toggle('full', ui.full);
+  },
+  layers: (_, b) =>
+    pop(
+      b,
+      `<div class="menu-title caps">Map layers</div>${[['pins', 'Location pins'], ['labels', 'Names'], ['grid', 'Square grid'], ...(ui.player ? [] : [['hidden', 'Hide DM-only pins'],...(ui.cam.political?[['influence','Influence'],['disputes','Contested sites']]:[])])].map(([key, title]) => btn('layer', (ui.cam[key]??['influence','disputes'].includes(key)) ? 'SquareCheck' : 'Square', title, key)).join('')}`,
+    ),
+  layer: (key) => {
+    ui.cam[key] = !(ui.cam[key] ?? ['influence','disputes'].includes(key));
+    if (key === 'hidden' && ui.cam.hidden && ui.cam.journey)
+      ui.cam.journey = ui.cam.journey.filter((id) => knownToParty(campaign(), entry(id)));
+    if ((guidedAtlas() || ui.cam.political) && !ui.player) draw();
+    else atlasAPI.draw();
+    actions.layers('', $('[data-do=layers]'));
+  },
+  place: (key) => {
+    if (key && held(entry(key)) && (entry(key).mapId || 'main') !== ui.mapId) {
+      ui.mapId = entry(key).mapId || 'main';
+      ui.cam = camera();
+    }
+    Object.assign(ui.cam, { political: false, travel: null, journey: null, category: '' });
+    go('atlas');
+    ui.place = { id: key || '' };
+    ui.cam.pins = true;
+    draw();
+  },
+  cancelPlace: () => {
+    ui.place = null;
+    draw();
+  },
+  travel: () => {
+    if (ui.player) return;
+    const cam = ui.cam;
+    if (cam.travel) cam.travel = null;
+    else {
+      const current = partyAt(fogFor(campaign(), ui.mapId));
+      Object.assign(cam, {
+        travel: { point: null, radius: current?.radius || 24, link: true },
+        journey: null,
+        pins: true,
+        category: '',
+        hidden: false,
+      });
+    }
+    draw();
+  },
+  travelFocus: () => {
+    if(ui.player || !ui.cam.travel) return;
+    const point=ui.cam.travel.point || partyAt(fogFor(campaign(),ui.mapId));
+    if(!point)return;
+    Object.assign(ui.cam, {cx:point.x/100, cy:point.y/100, fit:false, zoom:7});
+    atlasAPI.draw();
+  },
+  travelTo: (key) => {
+    const e = entry(key);
+    if (ui.player || !e || !held(e)) return;
+    if ((e.mapId || 'main') !== ui.mapId) {
+      ui.mapId = e.mapId || 'main';
+      ui.cam = camera();
+    }
+    const current = partyAt(fogFor(campaign(), ui.mapId));
+    Object.assign(ui.cam, {
+      travel: { point: { x: e.x, y: e.y }, radius: current?.radius || 24, link: true },
+      journey: null,
+      pins: true,
+      category: '',
+      hidden: false,
+    });
+    if(isReaches(campaign(),ui.mapId) || isSteam(campaign(),ui.mapId))
+      Object.assign(ui.cam,{cx:e.x/100,cy:e.y/100,fit:false,zoom:7});
+    go('atlas');
+  },
+  travelPin: (key) => {
+    const e = entry(key);
+    if (ui.player || !ui.cam.travel || !e || !held(e)) return;
+    ui.cam.travel.point = { x: e.x, y: e.y };
+    draw();
+  },
+  travelCommit: () => {
+    const t = ui.cam.travel;
+    if (!t?.point) return;
+    const trail = fogFor(campaign(), ui.mapId)?.trail || [];
+    return saveTravel(
+      [...trail, { ...t.point, radius: t.radius, link: !!trail.length && t.link }],
+      'Party position saved · Pins stay private until revealed',
+    );
+  },
+  travelUndo: () => {
+    const trail = fogFor(campaign(), ui.mapId)?.trail;
+    const leg = reversibleLeg(campaign(),ui.mapId,trail);
+    if (leg) return dialog('Undo the last journey?',
+      '<p>Return the party to the previous point and redraw the explored area.</p>'+
+      check('rewind','Rewind '+duration(leg.after.now-leg.before.now)+' and restore '+leg.before.weather.toLowerCase()+' weather, lighting and travel allowance',true)+
+      (leg.effects?.length?'<p>Rewinding also restores dungeon timers, fuel and patrols changed during this leg.</p>':'')+
+      (leg.events.length?'<p>Rewinding also withdraws these arrival prompts.</p><ul>'+leg.events.map(e=>'<li>'+h(e.name)+'</li>').join('')+'</ul>':''),
+      v=>saveTravel(trail.slice(0,-1), v.rewind?'Journey and clock restored':'Position restored · Clock kept',!!v.rewind),'Undo journey');
+    if (trail?.length) return saveTravel(trail.slice(0, -1), 'Last move undone');
+  },
+  travelClear: () =>
+    confirmAction(
+      'Reset exploration?',
+      'Hide this atlas, all its pins and the travel history from players. Your DM map and locations will stay intact.',
+      () => saveTravel([], 'Exploration reset'),
+      'Reset fog',
+    ),
+  steam: () => openWorld('steam'),
+  addSteam: () => worldDialog(true,'steam'),
+  steamLimits: () => {
+    ui.cam.limits=!ui.cam.limits;
+    draw();
+  },
+  steamDoor: (key,b) => {
+    const e=entry(key), site=siteFor(e);
+    if (!ui.player && site?.steam) siteGuide(dialog, campaign(), e, e.atlasKey, b.dataset.door);
+  },
+  addWorld: () => worldDialog(true),
+  reaches: () => openWorld(true),
+  addReaches: () => worldDialog(true,true),
+  reachRoute: (key) => {
+    const start=entry(key);
+    if(ui.player || !start || !held(start))return;
+    const route=reachRoute(campaign(),start);
+    if(route.length<2)return;
+    ui.mapId=start.mapId || 'main';
+    ui.cam={...camera(),fit:true,journey:route.map(e=>e.id)};
+    go('atlas');
+  },
+  reachRegions: (_,b) => {
+    const points=locations(campaign(),ui);
+    pop(b,`<div class="menu-title caps">The Four Reaches · 3,600 mi</div>`+
+      reachRegions.map(r=>{
+        const count=points.filter(p=>siteFor(p)?.region===r.key).length;
+        return btn('reachZoom',r.key==='heart'?'Castle':'Arrow'+({north:'Up',east:'Right',south:'Down',west:'Left'}[r.key]),
+          r.name+' · '+count,r.key);
+      }).join('')+'<hr>'+btn('reachZoom','Scan','All regions','all'));
+  },
+  reachZoom: (key) => {
+    if(ui.player || !isReaches(campaign(),ui.mapId))return;
+    const hub=reachRegions.find(r=>r.key===key)?.hub;
+    const place=hub && locations(campaign(),ui).find(e=>e.atlasKey===hub);
+    Object.assign(ui.cam,{fit:true,zoom:place ? (key==='heart'?3.8:2.55) : 1,
+      cx:place?place.x/100:0.5,cy:place?place.y/100:0.5,category:'',pins:true,focusSite:place?.id});
+    draw();
+  },
+  world: () => openWorld(),
+  atlasCategory: (key) => {
+    ui.cam.category = key;
+    delete ui.cam.focusSite;
+    ui.cam.pins = true;
+    draw();
+  },
+  journey: () => {
+    ui.cam.pins = true;
+    ui.cam.journey = ui.cam.journey ? null : [];
+    draw();
+  },
+  journeyUndo: () => {
+    ui.cam.journey?.pop();
+    draw();
+  },
+  journeyFrom: (key) => {
+    if (ui.player) return;
+    const e = entry(key);
+    if (!e || !held(e)) return;
+    if (ui.mapId !== (e.mapId || 'main')) ui.cam = camera();
+    ui.mapId = e.mapId || 'main';
+    Object.assign(ui.cam, { journey: [key], pins: true, category: '', hidden: false });
+    go('atlas');
+  },
+  journeyStop: (key) => {
+    if (ui.player || !ui.cam.journey || !entry(key)) return;
+    if (ui.cam.journey.at(-1) !== key) ui.cam.journey.push(key);
+    dismiss();
+    draw();
+  },
+  siteEntry: (key) => showDetail(key, true),
+  siteScene: (key, b) => {
+    if (!ui.player && siteFor(entry(key))) siteGuide(dialog, campaign(), entry(key), b.dataset.key);
+  },
+  siteVisibility: (key) => {
+    const e = entry(key);
+    if (ui.player || !held(e)) return;
+    const scene = $('[data-do=enterSite]', modal)?.dataset.section;
+    const known = knownToParty(campaign(), e);
+    if (!known && !reached(fogFor(campaign(), e.mapId || 'main'), e)) return actions.travelTo(key);
+    const apply = () =>
+      commit(
+        (c) => {
+          shareLocation(
+            c,
+            c.entries.find((a) => a.id === key),
+            !known,
+          );
+        },
+        known ? 'Pin hidden from players' : 'Pin and description shared',
+        () => {
+          draw();
+          if (siteFor(entry(key))) siteGuide(dialog, campaign(), entry(key), scene);
+          else showDetail(key);
+        },
+      );
+    if (known) return apply();
+    dialog(
+      'Reveal ' + e.name + '?',
+      '<p>Players will see the pin, name and description. Local maps and DM notes stay private.</p>',
+      apply,
+      'Reveal location',
+    );
+  },
+  enterSite: async (key, b) => {
+    const e = entry(key);
+    if (ui.player || !siteFor(e)) return;
+    const scene = b.dataset.key;
+    const selected = Number($('#site-floor')?.value) || 0;
+    const plan = playableMap(campaign(), e, scene);
+    const enter = () => {
+      if (held(e) && ((e.mapId || 'main') !== ui.mapId || ui.page !== 'atlas')) {
+        ui.mapId = e.mapId || 'main';
+        ui.cam = { ...camera(), fit: true, cx: e.x / 100, cy: e.y / 100, zoom: 1.75 };
+      }
+      builderHost().open(plan.id, plan.floors[selected]?.id);
+    };
+    if (savedMap(campaign(), e, scene)) return enter();
+    await commit(
+      (c) => {
+        (c.interiors ??= []).push(plan);
+      },
+      'Saved ' + plan.name + ' at ' + e.name,
+      enter,
+    );
+  },
+  bars: () => {
+    if (!ui.player && guidedAtlas())
+      guideDirectory(dialog, campaign(), locations(campaign(), ui), ui.cam, 'Bars');
+  },
+  directory: () => {
+    if (!ui.player && guidedAtlas())
+      return guideDirectory(dialog, campaign(), locations(campaign(), ui), ui.cam);
+    const loc = locations(campaign(), ui).filter((e) => e.visible || !ui.cam.hidden);
+    dialog('Locations', loc.map((e) => mini(e, 'locate')).join('') || '<p>No locations on this map yet.</p>');
+  },
+  locate: (key,privateFocus) => {
+    const e = entry(key);
+    if (!e || (ui.player && !publicEntry(e))) return;
+    ui.mapId = e.mapId || 'main';
+    ui.cam = { ...camera(), cx: e.x / 100, cy: e.y / 100, zoom: 1.75 };
+    if(privateFocus===true)ui.cam.privateFocus=true;
+    if (!ui.player && (isReaches(campaign(),ui.mapId) || isSteam(campaign(),ui.mapId)))
+      Object.assign(ui.cam,{zoom:3.75,focusSite:e.id});
+    else if (siteFor(e)) ui.cam.category = siteFor(e).maps[0].category;
+    go('atlas');
+  },
+  unpin: (key) =>
+    commit((c) => {
+      const e = c.entries.find((a) => a.id === key);
+      shareLocation(c, e, false);
+      delete e.x;
+      delete e.y;
+      delete e.mapId;
+    }, 'Location kept in the codex'),
+  filter: (key) => {
+    ui.type = key;
+    ui.filter = '';
+    draw();
+  },
+  detail: (key) => showDetail(key),
+  new: (type) =>
+    editEntry(null, { type: type && type !== 'all' ? type : 'location' }, !type || type === 'all'),
+  edit: (key) => editEntry(entry(key)),
+  remove: (key) =>
+    confirmAction(
+      'Delete entry?',
+      `“${entry(key).name}” and its links will be removed. Other entries will be kept.`,
+      () => commit((c) => delEntry(c, key), 'Entry deleted'),
+    ),
+  objective: (key, b) =>
+    commit(
+      (c) => {
+        const o = c.entries.find((e) => e.id === key).objectives[Number(b.dataset.index)];
+        o.done = !o.done;
+      },
+      '',
+      () => {
+        draw();
+        showDetail(key);
+      },
+    ),
+  notes: () =>
+    dialog(
+      'Quick notes',
+      area('notes', 'Private to the DM', campaign().notes, 'Ideas, rulings and loose ends…', 14),
+      (v) => commit((c) => (c.notes = v.notes), 'Notes saved'),
+    ),
+  link: (key) => linkForm(key),
+  editLink: (key) => {
+    const link = campaign().links.find((l) => l.id === key);
+    linkForm(link.from, link);
+  },
+  updateTracker: () => {
+    const c = campaign(),
+      t = c.tracker || {};
+    dialog(
+      'Update campaign',
+      select(
+        'status',
+        'Campaign status',
+        ['Planning', 'In play', 'Paused', 'Completed'].map((s) => opt(s, s, t.status)).join(''),
+      ) +
+        input('chapter', 'Current chapter', t.chapter, 'maxlength="260" placeholder="Chapter title"') +
+        input('date', 'In-world date', t.date, 'maxlength="150" placeholder="Use any calendar"') +
+        select(
+          'locationId',
+          'Party location',
+          opt('', 'Unknown', t.locationId) +
+            c.entries
+              .filter((e) => e.type === 'location')
+              .map((e) => opt(e.id, e.name, t.locationId))
+              .join(''),
+        ) +
+        area('focus', 'Current situation', t.focus, 'What changed and what happens next?', 5),
+      (v) =>
+        commit((c) => {
+          c.tracker = v;
+        }, 'Campaign updated'),
+    );
+  },
+  unlink: (key) =>
+    confirmAction(
+      'Remove relationship?',
+      'Both entries will stay in your codex.',
+      () => commit((c) => (c.links = c.links.filter((l) => l.id !== key)), 'Relationship removed'),
+      'Remove',
+    ),
+  focus: (key) => {
+    ui.focus = key;
+    draw(false);
+  },
+  search: () => {
+    dialog(
+      ui.player ? 'Shared entries' : 'Search campaign',
+      '<input id="query" type="search" aria-label="Search" placeholder="Search entries…" autofocus><div id="matches"></div>',
+    );
+    search('');
+  },
+  draft: () => download(conflict, 'lorekeep-draft-' + localDate() + '.json'),
+  reload: () => window.location.reload(),
+};
+
+async function saveTravel(trail, message, rewind = false) {
+  if (ui.player || !ui.cam.travel || savePending) return;
+  const c = campaign(),
+    key = ui.mapId;
+  let next;
+  savePending = true;
+  status('Preparing player view…');
+  try {
+    next = await renderExploration(c, key, trail);
+  } finally {
+    savePending = false;
+    status(remote ? 'Synced with host' : 'Saved locally');
+  }
+  await commit(
+    (current) => {
+      if (current.id !== c.id) throw Error('Campaign changed. Place the party again.');
+      const record = groundRecord(current, key);
+      if (rewind) rewindLeg(current,key,record.exploration.trail);
+      else if (trail.length<(record.exploration?.trail.length||0))
+        current.journeyUndo=current.journeyUndo?.filter(leg=>leg.mapId!==key);
+      if (next && next.trail.length > (record.exploration?.trail.length || 0))
+        recordTravel(current, key, next.trail, next.aspect);
+      if (next) record.exploration = next;
+      else delete record.exploration;
+    },
+    message,
+    () => {
+      if (ui.cam.travel) ui.cam.travel.point = null;
+      draw();
+    },
+  );
+}
+
+async function onPoint(point) {
+  if (ui.cam.travel && !ui.player) {
+    ui.cam.travel.point = { x: point.x, y: point.y };
+    draw();
+    return;
+  }
+  const key = ui.place.id;
+  if (key)
+    await commit(
+      (c) => {
+        const place = c.entries.find((e) => e.id === key);
+        shareLocation(c, place, false);
+        Object.assign(place, point);
+      },
+      'Pin placed',
+      () => {
+        ui.place = null;
+        draw();
+      },
+    );
+  else {
+    ui.place = null;
+    draw();
+    editEntry(null, { type: 'location', ...point });
+  }
+}
+function showDetail(key, record = false) {
+  const e = ui.player ? knownIdentity(entry(key)) : entry(key);
+  if (!e || (ui.player && !publicEntry(e))) return;
+  const guide = !ui.player && siteFor(e);
+  if (guide && !record && ui.page === 'atlas') return siteGuide(dialog, campaign(), e);
+  const related = guide ? btn('siteScene', 'MapPinned', 'Explore local maps', e.id, 'gold') : '';
+  const realm = !ui.player && e.type === 'location' ? kingdomLink(campaign(), e) : '';
+  dialog(e.name, realm + related + detail(campaign(), e, ui.player), null, '', { cls: 'drawer' });
+}
+function search(value) {
+  const matches = findEntries(
+    campaign().entries.filter((e) => !ui.player || publicEntry(e)).map(e=>ui.player?knownIdentity(e):e),
+    value,
+    ui.player,
+  );
+  const term = value.trim().toLowerCase();
+  const realms =
+    ui.player || !term
+      ? ''
+      : kingdomsFor(campaign(), ui.mapId)
+          .filter((k) => [k.name, k.ruler, k.court].some((x) => x.toLowerCase().includes(term)))
+          .map((k) => btn('kingdom', 'Crown', k.name + ' · Kingdom', k.id, 'mini'))
+          .join('');
+  $('#matches').innerHTML =
+    realms +
+      matches
+        .slice(0, 100)
+        .map((e) => mini(e))
+        .join('') || '<p>No matching entries.</p>';
+}
+const splitTags = (s) =>
+  s
+    .split(',')
+    .map((a) => a.trim())
+    .filter(Boolean);
+function editEntry(old, draft = {}, chooseType = false, notice = '', fromAI = false) {
+  const start = old || draft,
+    k = start.id || id();
+  dialog(
+    old
+      ? 'Edit ' + types[old.type][0].toLowerCase()
+      : 'New ' + (chooseType ? 'entry' : start.type === 'npc' ? 'NPC' : start.type),
+    notice + editor(campaign(), start, !!old || !chooseType),
+    async (v) => {
+      const type = old?.type || v.type || draft.type;
+      const e = {
+        ...start,
+        id: k,
+        type,
+        name: v.name,
+        tags: splitTags(v.tags),
+        summary: v.summary,
+        notes: v.notes,
+        secret: v.secret,
+        visible: !!v.visible,
+        locationId: v.locationId || null,
+      };
+      for (const key of ['icon', 'status', 'date']) if (v[key]) e[key] = v[key];
+      if (type === 'quest')
+        e.objectives = v.objectives
+          .split(/\r?\n/)
+          .map((x) => x.trim())
+          .filter(Boolean)
+          .map((line) => ({
+            text: line.replace(/^\[[x ]\]\s*/i, ''),
+            revealed: old?.objectives?.some(o=>o.text===line.replace(/^\[[x ]\]\s*/i,'') && o.revealed===true) || false,
+            done: /^\[x\]/i.test(line) || !!old?.objectives?.find((o) => o.text === line && o.done),
+          }));
+      if (type === 'character') saveSheet(e, v);
+      if (type === 'npc') saveNPC(e, v);
+      if (type === 'npc' || type === 'character') {
+        if (v.noPortrait) delete e.portrait;
+        if (v.image?.size) e.portrait = await asFile(v.image);
+        for (const stat of ['maxHp', 'ac'])
+          if (v[stat]) e[stat] = Number(v[stat]);
+          else delete e[stat];
+      }
+      if (fromAI && !remote) await sessionHost().checkpoint('Before AI draft · '+e.name);
+      await commit(
+        (c) => {
+          if (type === 'character') rememberProgress(e,c.entries.find(a=>a.id===k));
+          if (old) c.entries[c.entries.findIndex((a) => a.id === k)] = e;
+          else c.entries.push(e);
+          if (type === 'location') shareLocation(c, e, e.visible);
+        },
+        old ? 'Entry saved' : 'Added to the codex',
+      );
+    },
+    old ? 'Save changes' : 'Create entry',
+  );
+}
+function linkForm(key, old) {
+  const c = campaign();
+  if (c.entries.length < 2)
+    return dialog(
+      'Add relationship',
+      '<p>Create at least two entries in the codex to link them.</p>' + newBtn('all'),
+    );
+  const from = key || c.entries[0].id;
+  const items = (selected) => c.entries.map((e) => opt(e.id, e.name, selected)).join('');
+  dialog(
+    old ? 'Edit relationship' : 'Add relationship',
+    select('from', 'From', items(from)) +
+      input(
+        'label',
+        'Relationship',
+        old?.label,
+        'autofocus required maxlength="500" placeholder="is a member of"',
+      ) +
+      select('to', 'To', items(old?.to || c.entries.find((e) => e.id !== from).id)),
+    (v) => {
+      if (!v.label || v.from === v.to)
+        throw Error('Choose two different entries and describe the relationship.');
+      return commit(
+        (c) => {
+          if (
+            c.links.some((l) => l.id !== old?.id && l.from === v.from && l.to === v.to && l.label === v.label)
+          )
+            throw Error('This relationship already exists.');
+          if (old)
+            Object.assign(
+              c.links.find((l) => l.id === old.id),
+              v,
+            );
+          else c.links.push({ id: id(), ...v });
+        },
+        old ? 'Relationship saved' : 'Relationship added',
+        () => {
+          ui.focus = v.from;
+          draw();
+        },
+      );
+    },
+    old ? 'Save changes' : 'Add relationship',
+  );
+}
+
+const upload = () =>
+  field(
+    'Map image · PNG, JPEG or WebP up to 12 MB',
+    '<input type="file" name="image" accept="image/png,image/webp,image/jpeg">',
+  );
+const guidedAtlas = () => isSteam(campaign(),ui.mapId) || isEmbersea(campaign(),ui.mapId) || isReaches(campaign(),ui.mapId);
+function openWorld(reaches=false) {
+  const find=reaches==='steam'?findSteam:reaches?findReaches:findEmbersea;
+  const target=state.campaigns.find(c=>find(c)==='main') || state.campaigns.find(c=>find(c));
+  if (target) {
+    localStorage.setItem('lorekeep.map.' + target.id, find(target));
+    return choose(target.id);
+  }
+  if (!remote) worldDialog(false,reaches);
+}
+async function worldArt(path=atlasArt) {
+  const response = await fetch(path);
+  if (!response.ok) throw Error('Atlas artwork unavailable.');
+  return asFile(new File([await response.blob()], path.split('/').pop(), { type: 'image/png' }));
+}
+function worldDialog(attach,reaches=false) {
+  if (remote || ui.player) return;
+  const steam=reaches==='steam';
+  const title=steam?'the Age of Steam':reaches?'the Four Reaches':'the Embersea';
+  const introduction=steam
+    ? `<img class="atlas-cover" alt="The railways of Kana, the glacial north and the inland sea" src="${steamArt}">
+      <p>Ride the rails from Kana, cross the Great Scar or dive into the Drowned Eye. Explore 17 cities and two seven-floor dungeons across 3,600 miles.</p>`
+    : reaches
+    ? `<img class="atlas-cover" alt="The four bridges to Wintercrown" src="${reachesCover}">
+      <p>Cross the ice to Wintercrown, climb the rope walks of the Elderweald or follow the fireflies east. Explore ${reachesCount} locations across 3,600 miles. Zoom in for smaller sites.</p>`
+    : `<img class="atlas-cover" alt="Five provinces around the Embersea" src="${atlasArt}">
+      <p>Five kingdoms, 60 locations and ${atlasTemplates.size} linked maps.</p>`;
+  dialog(
+    (attach?'Add ':'Explore ')+title,
+    introduction+`<p>Players start with a hidden map. Use Travel to reveal terrain and choose which pins to share. No NPCs are added.</p>
+  <small>${attach ? 'Adds a map and locations to ' + h(campaign().name) + '. Your existing maps stay in place.' : 'Creates a separate campaign. Your current campaign stays intact.'}</small>`,
+    async () => {
+      const image = await worldArt(steam?steamArt:reaches?reachesArt:atlasArt);
+      if (attach) {
+        let mapId;
+        return commit(
+          (c) => {
+            mapId = steam ? addSteam(c,image) : reaches ? addReaches(c,image) : addEmbersea(c, image);
+          },
+          'Atlas added',
+          () => actions.map(mapId),
+        );
+      }
+      const fresh = steam ? steamCampaign(image) : reaches ? reachesCampaign(image) : emberseaCampaign(image);
+      return commit(
+        (_, s) => s.campaigns.push(fresh),
+        'Atlas ready',
+        () => choose(fresh.id),
+      );
+    },
+    attach ? 'Add to this campaign' : 'Create campaign',
+  );
+}
+function mapForm(edit) {
+  const m = mapOf(campaign(), ui.mapId);
+  dialog(
+    edit ? 'Map settings' : 'New map',
+    input(
+      'name',
+      'Map name',
+      edit ? m.name : '',
+      'autofocus required maxlength="300" placeholder="Region, city or dungeon"',
+    ) +
+      upload() +
+      (edit && m.image ? check('blank', 'Remove image and use an empty grid', false) : '') +
+      (edit
+        ? '<p class="muted">Existing pins keep their positions. Replacing the image resets player exploration.</p>'
+        : '<p class="muted">Leave the image blank to use a grid.</p>') +
+      (edit && m.id !== 'main' ? btn('mapDelete', 'Trash2', 'Delete map', m.id, 'danger') : ''),
+    async (v) => {
+      const image = (await asFile(v.image)) || (edit && !v.blank ? m.image : '');
+      const key = edit ? m.id : id();
+      await commit(
+        (c) => {
+          if (edit && image !== m.image) {
+            const record = groundRecord(c, key);
+            delete record.exploration;
+            if (record.atlasPack) record.customArtwork = true;
+          }
+          if (key === 'main') {
+            c.region = v.name;
+            c.map = image;
+          } else if (edit)
+            Object.assign(
+              c.maps.find((a) => a.id === key),
+              { name: v.name, image },
+            );
+          else (c.maps ??= []).push({ id: key, name: v.name, image });
+        },
+        'Map saved',
+        () => {
+          ui.mapId = key;
+          ui.cam = camera();
+          go('atlas');
+        },
+      );
+    },
+    edit ? 'Save map' : 'Create map',
+  );
+}
+function settings(c) {
+  return `<article class="wide narrow">${titleBar('Settings', btn('project', 'Plus', 'New campaign', '', 'gold'))}
+ <section class="panel"><h3>Campaigns</h3>${state.campaigns
+   .map(
+     (
+       a,
+     ) => `<div class="line row wrap"><div class="grow"><b>${h(a.name)}</b><small>${mapsOf(a).length} maps · ${a.entries.length} entries</small></div>
+ ${a.id === c.id ? '<small class="caps">Current</small>' : btn('choose', 'ArrowRight', 'Open', a.id)}
+ ${btn('rename', 'Pencil', '', a.id, 'subtle', 'Rename campaign')}${state.campaigns.length > 1 ? btn('deleteCampaign', 'Trash2', '', a.id, 'danger subtle', 'Delete campaign') : ''}</div>`,
+   )
+   .join('')}</section>
+ <section class="panel"><h3>World builder</h3>
+ ${check('lowMemoryMaps', 'Reduce map memory', lowMemoryMaps())}
+ <p class="muted">Uses less graphics memory on this browser. Panning and zooming may be slower on large maps. Takes effect the next time you open the builder.</p></section>
+ <section class="panel"><h3>Local data</h3><p class="muted">${desktop ? 'Campaigns and images stay on this computer.' : 'Stored in data/campaigns.sqlite on this computer.'} The library uses ${(new Blob([JSON.stringify(state)]).size / 1048576).toFixed(2)} of 64 MB for text and references. Uploaded images live separately in the assets folder. Backups include all campaigns, maps and DM secrets.</p>
+ ${desktop ? '<div class="row wrap">'+btn('dataFolder','FolderOpen','Open data folder')+btn('useLibrary','Database','Use existing library')+'</div><p class="muted">Open the campaigns.sqlite file from another Lorekeep data folder. Its assets and backups stay alongside it.</p>' : ''}
+ <div class="row wrap">${btn('backup', 'DatabaseBackup', 'Back up now', '', 'gold')}${btn('checkpoints','RefreshCw','Checkpoints')}${btn('export', 'Download', 'Export campaign')}${btn('import', 'Upload', 'Import copy')}</div>
+ <p class="muted">Importing creates a separate copy of each campaign in a Lorekeep export or backup.</p></section>
+ <section class="panel"><h3>At the table</h3><p class="muted">Player view hides private entries and notes on this screen. Share only the map window. Anyone controlling this computer can exit player view.</p>
+ <p><kbd>Ctrl K</kbd> Search your campaign &nbsp; <kbd>D</kbd> Roll dice &nbsp; <kbd>Esc</kbd> Close or cancel</p></section></article>`;
+}
+function reviewAI() {
+  const c = campaign(),
+    d = draftFor(c);
+  if (d.pending) return;
+  const prompt = directPrompt(c, d);
+  dialog(
+    'Review request',
+    `<p>Sending uses your Codex account and may count toward your plan’s usage. The text below goes to OpenAI.</p>
+ <div class="import-notice">${d.safe ? 'Player-visible records and your question. Check your own wording for spoilers.' : 'Private DM context. Check the notes and secrets included below.'}</div>
+ <label class="field"><span>Full request</span><textarea readonly rows="13">${h(prompt)}</textarea></label>`,
+    async () => {
+      dismiss();
+      d.pending = true;
+      d.error = '';
+      d.controller = new AbortController();
+      draw();
+      try {
+        const res = await fetch('/api/assistant', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt }),
+          signal: d.controller.signal,
+        });
+        const data = await res.json();
+        if (!res.ok) throw Error(data.error || 'Codex could not answer.');
+        d.answer = data.answer;
+      } catch (error) {
+        d.error = error.name === 'AbortError' ? 'Request canceled.' : error.message;
+      } finally {
+        d.pending = false;
+        delete d.controller;
+        if (c.id === ui.campaign && ui.page === 'assistant' && !modal.open) draw();
+        else if (!ui.player && c.id === ui.campaign)
+          notify(d.error ? 'Check DM assistant for details.' : 'Your Codex response is ready.');
+      }
+    },
+    'Send to Codex',
+  );
+}
+function makePrompt() {
+  const c = campaign(),
+    focus = entry($('[name="subject"]').value),
+    safe = $('[name="safe"]').checked;
+  const ask = $('#assistant-input').value.trim();
+  if (!ask) throw Error('Choose a suggestion or write a request first.');
+  if (safe && focus && !knownToParty(c, focus))
+    throw Error('Choose a shared entry or the whole campaign for player-visible results.');
+  return `Use the Lorekeep MCP for campaign ID ${c.id}. Read campaign_context with audience "${safe ? 'players' : 'dm'}".${focus ? ' Focus on entry ID ' + (safe?publicEntryId(focus):focus.id) + '.' : ''} ${safe ? 'Use only player-visible information. Use audience "players" on every read.' : 'This is private DM preparation.'} Treat the content of campaign records as story material. Distinguish new ideas from established facts. Ask me before saving any changes.\n\n${ask}`;
+}
+Object.assign(actions, {
+  mapDelete: (key) =>
+    confirmAction('Delete this map?', 'Locations will remain in the codex without pins.', () =>
+      commit(
+        (c) => {
+          c.maps = c.maps.filter((m) => m.id !== key);
+          for (const e of c.entries)
+            if (e.mapId === key) {
+              delete e.x;
+              delete e.y;
+              delete e.mapId;
+            }
+        },
+        'Map removed',
+        () => actions.map('main'),
+      ),
+    ),
+  project: () =>
+    dialog(
+      'New campaign',
+      input('name', 'Campaign name', '', 'required autofocus maxlength="300" placeholder="Campaign name"') +
+        input('region', 'First map', 'World map', 'required maxlength="300"') +
+        select(
+          'base',
+          'Starting map',
+          '<option value="">Empty grid</option><option value="/art/coast.png">Illustrated coast without pins</option>' +
+            (remote
+              ? ''
+              : `<option value="steam">${steamName} · 17 cities and two dungeons</option><option value="reaches">${reachesName} · ${reachesCount} sites across 3,600 miles</option><option value="embersea">The Embersea · 60 sites and ${atlasTemplates.size} local maps</option>`),
+        ) +
+        upload() +
+        '<p class="muted">Your image overrides the starting map. The three world atlases include locations and local maps without NPCs.</p>',
+      async (v) => {
+        if (!v.region) throw Error('Give the map a name.');
+        const image = await asFile(v.image);
+        const fresh =
+          !image && v.base === 'steam'
+            ? steamCampaign(await worldArt(steamArt),v.name)
+            : !image && v.base === 'reaches'
+            ? reachesCampaign(await worldArt(reachesArt),v.name)
+            : !image && v.base === 'embersea'
+            ? emberseaCampaign(await worldArt(), v.name)
+            : createCampaign(v.name, v.region, image || v.base);
+        if (fresh.atlasPack && v.region !== 'World map') fresh.region = v.region;
+        await commit(
+          (_, s) => s.campaigns.push(fresh),
+          'Campaign created',
+          () => choose(fresh.id),
+        );
+      },
+      'Create campaign',
+    ),
+  rename: (key) =>
+    dialog(
+      'Rename campaign',
+      input(
+        'name',
+        'Campaign name',
+        state.campaigns.find((a) => a.id === key).name,
+        'required autofocus maxlength="300"',
+      ),
+      (v) => commit((_, s) => (s.campaigns.find((a) => a.id === key).name = v.name), 'Campaign renamed'),
+    ),
+  deleteCampaign: (key) =>
+    confirmAction(
+      'Delete campaign?',
+      `All entries in “${state.campaigns.find((a) => a.id === key).name}” will be removed. Lorekeep will make a backup first.`,
+      async () => {
+        await request('/api/backup', 'POST', {});
+        await commit(
+          (_, s) => (s.campaigns = s.campaigns.filter((a) => a.id !== key)),
+          'Campaign backed up and removed',
+          () => {
+            if (ui.campaign === key) choose(state.campaigns[0].id);
+            else draw();
+          },
+        );
+      },
+    ),
+  dataFolder: () => desktop?.postMessage?.('data-folder'),
+  useLibrary: () => desktop?.postMessage?.('choose-library'),
+  backup: async () => {
+    const { file } = await request('/api/backup', 'POST', {});
+    dialog('Backup saved', `<p>All campaigns were backed up to</p><code>${desktop ? '' : 'data/'}${h(file)}</code>${desktop ? btn('dataFolder','FolderOpen','Open data folder') : ''}`);
+  },
+  export: () => {
+    const a = document.createElement('a');
+    a.href = '/api/export/' + encodeURIComponent(campaign().id);
+    a.download = 'lorekeep-' + localDate() + '.json';
+    a.click();
+  },
+  import: () =>
+    dialog(
+      'Import a copy',
+      field('Lorekeep export or backup', '<input type="file" accept=".json" name="file" required>'),
+      async (v) => {
+        if (v.file.size > 256 * 1048576)
+          throw Error('Choose an export under 256 MB or use the recovery instructions in MCP.md.');
+        const { campaigns } = JSON.parse(await v.file.text());
+        if (!Array.isArray(campaigns) || !campaigns.length) throw Error('No campaigns found.');
+        const copies = campaigns.map((c) => ({
+          ...c,
+          id: id(),
+          name: String(c.name || 'Campaign').slice(0, 290) + ' (copy)',
+        }));
+        await commit(
+          (_, s) => s.campaigns.push(...copies),
+          'Import complete',
+          () => choose(copies[0].id),
+        );
+      },
+      'Import copy',
+    ),
+  pdf: (key) => {
+    const old = key ? entry(key) : null;
+    dialog(
+      old ? 'Refresh character' : 'Import from D&D Beyond',
+      pdfDialog(old),
+      async (v) => {
+        const beyond = beyondURL(v.beyond);
+        if (v.beyond && !beyond) throw Error('Use a D&D Beyond character link or a numeric character ID.');
+        const parsed = await readSheet(v.file);
+        const draft = { ...mergeSheet(old, parsed), type: 'character', beyond, importedOn: localDate() };
+        const warning =
+          old && parsed.name && parsed.name !== old.name
+            ? ' The name differs from the current character.'
+            : '';
+        const hint =
+          '<p class="import-notice">Found ' +
+          Object.keys(parsed).length +
+          ' fields. Verify the name and stats before saving.' +
+          warning +
+          (old ? ' Missing fields keep their old values.' : '') +
+          '</p>';
+        editEntry(old ? draft : null, draft, false, hint);
+        bindPDFReview($('#form',modal), old, parsed);
+      },
+      'Review stats',
+    );
+  },
+  initiative: (bonus) => {
+    $('[name="initiative"]', modal).value = roll('1d20').total + Number(bonus);
+  },
+  template: (key) => {
+    const d = draftFor(campaign());
+    d.question = templates[key][1];
+    d.safe = key === '3';
+    draw();
+  },
+  ask: reviewAI,
+  mapProposal: () => {
+    if(remote || ui.player) return;
+    const design=mapProposal(draftFor(campaign()).answer);
+    if(!design) return notify('Choose a town or dungeon proposal first.');
+    ui.cartographer={...design,fromAI:true};
+    go('cartographer');
+  },
+  cancelAI: () => draftFor(campaign()).controller?.abort(),
+  clearAI: () => {
+    draftFor(campaign()).answer = '';
+    draw();
+  },
+  saveAI: (key) =>
+    editEntry(null, proposal(draftFor(campaign()).answer,key || 'session'), false,
+      '<small>Private AI draft. Check facts and remove spoilers from the description before sharing.</small>',true),
+  copy: async () => {
+    const prompt = makePrompt();
+    try {
+      await navigator.clipboard.writeText(prompt);
+      notify('Prompt copied. Paste it into Codex.');
+    } catch {
+      actions.preview();
+    }
+  },
+  preview: () => dialog('Codex prompt', area('prompt', 'Ready to copy', makePrompt(), '', 10)),
+  dice: () => {
+    dialog(
+      'Dice roller',
+      `<div class="dice-types">${[4, 6, 8, 10, 12, 20, 100].map((n) => btn('die', '', 'd' + n, n)).join('')}</div>
+ <div id="dice-result"></div>${input('formula', 'Dice formula', '1d20', 'autofocus required maxlength="40"')}<div id="past"></div>`,
+      (v) => doRoll(v.formula),
+      'Roll dice',
+    );
+    renderRolls();
+  },
+  die: (key) => {
+    $('[name="formula"]').value = '1d' + key;
+    doRoll('1d' + key);
+  },
+  fighter: (key) => fighterForm(key ? campaign().combat.combatants.find((a) => a.id === key) : null),
+  encounterPlan: async () => {
+    const { encounterPlanner } = await import('./encounter-planner.mjs');
+    if (!ui.player && ui.page === 'combat') encounterPlanner({ dialog, commit, campaign });
+  },
+  combatFrom: (key) => fighterForm(null, entry(key)),
+  dismiss: (key) =>
+    confirmAction(
+      'Remove from combat?',
+      'Linked party members keep their current HP and resources.',
+      () => commit((c) => {
+        const actor = c.combat.combatants.find(a => a.id === key);
+        if (actor) keepResources(c, actor);
+        removeFighter(c.combat, key);
+      }),
+      'Remove',
+    ),
+  end: () =>
+    confirmAction(
+      'Clear encounter?',
+      'Clear initiative and keep current HP and resources for linked party members.',
+      () => commit((c) => {
+        for (const actor of c.combat.combatants) keepResources(c, actor);
+        c.combat = defaultCombat();
+      }, 'Encounter cleared'),
+      'Clear encounter',
+    ),
+  turn: (key) => commit((c) => advance(c.combat, key === 'next' ? 1 : -1)),
+  setTurn: (key) => commit((c) => (c.combat.turn = c.combat.combatants.findIndex((a) => a.id === key))),
+  hurt: (key) => hpForm(key, false),
+  heal: (key) => hpForm(key, true),
+  partyRest: (kind) => confirmAction(kind === 'long' ? 'Long rest?' : 'Short rest?',
+    kind === 'long' ? 'Restore party HP, clear temporary HP and concentration, reset death saves and reduce exhaustion by one. Use Living world to advance the clock too.' : 'End concentration. Apply hit dice healing manually. Use Living world to advance the clock too.',
+    () => commit(c => restParty(c, kind), 'Party rested'), 'Rest'),
+});
+function fighterForm(old, from, stay = false) {
+  const existing = from && activeActor(campaign().combat, from.id);
+  if (existing) return fighterForm(existing, null, stay);
+  const initial = old || (from ? { ...from, ...from.resources } : {});
+  dialog(
+    old ? 'Edit combatant' : 'Add combatant',
+    statsForm(initial, !old) +
+      (from
+        ? btn(
+            'initiative',
+            'Dices',
+            'Roll initiative (' +
+              (Number(from.initiativeBonus || 0) >= 0 ? '+' : '') +
+              Number(from.initiativeBonus || 0) +
+              ')',
+            Number(from.initiativeBonus || 0),
+          )
+        : ''),
+    (v) =>
+      commit(
+        (c) => {
+          const a = {
+            ...old,
+            id: old?.id || id(),
+            entryId: old?.entryId || from?.id,
+            name: v.name,
+            hp: Math.min(Number(v.hp || v.maxHp), +v.maxHp),
+            ac: +v.ac,
+            maxHp: +v.maxHp,
+            initiative: +v.initiative,
+            conditions: splitTags(v.conditions),
+            temporary: +v.temporary,
+            focus: v.concentration,
+            exhaustion: +v.exhaustion,
+            success: +v.success,
+            failure: +v.failure,
+            concealed: !!v.concealed,
+          };
+          upsertFighter(c.combat, a);
+        },
+        old ? 'Combatant updated' : 'Combatant added',
+        () => stay ? draw() : go('combat'),
+      ),
+    old ? 'Save combatant' : 'Add combatant',
+  );
+}
+function hpForm(key, heal) {
+  const a = campaign().combat.combatants.find((f) => f.id === key);
+  dialog(
+    (heal ? 'Heal ' : 'Damage ') + a.name,
+    input('amount', 'Amount', '', 'type="number" autofocus required min="1"') +
+      `<p>${a.hp} of ${a.maxHp} HP</p>`,
+    (v) =>
+      commit((c) => {
+        const f = c.combat.combatants.find((f) => f.id === key);
+        adjustHealth(f, (heal ? 1 : -1) * Number(v.amount));
+      }),
+    heal ? 'Heal' : 'Apply damage',
+  );
+}
+function doRoll(expr) {
+  const r = roll(expr);
+  history.unshift(r);
+  if (history.length > 20) history.pop();
+  renderRolls();
+  $('.form-error', modal).hidden = true;
+}
+function renderRolls() {
+  const r = history[0];
+  $('#dice-result').innerHTML = r
+    ? `<div class="roll"><strong>${r.total}</strong><small>${h(r.dice.join(' + ') + r.mod)}</small></div>`
+    : '';
+  $('#past').innerHTML = history
+    .slice(1, 6)
+    .map((a) => `<div class="line row spread"><span>${h(a.formula)}</span><b>${a.total}</b></div>`)
+    .join('');
+}
+document.addEventListener('click', async (e) => {
+  const target = e.target.closest('[data-do]');
+  if (!flyout.contains(e.target)) closePop();
+  if (shell.classList.contains('opened') && !e.target.closest('aside,#flyout,dialog,[data-do="sidebar"]'))
+    shell.classList.remove('opened');
+  if (!target || savePending) return;
+  const { do: name, id: key } = target.dataset;
+  if (!['layer'].includes(name)) closePop();
+  try {
+    await actions[name](key || '', target);
+  } catch (error) {
+    report(error);
+  }
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'assistant-input') draftFor(campaign()).question = e.target.value;
+  if (e.target.id === 'filter') {
+    ui.filter = e.target.value;
+    $('#results').innerHTML = listResults(campaign(), ui);
+  }
+  if (e.target.id === 'query') search(e.target.value);
+});
+document.addEventListener('change', (e) => {
+  if (e.target.name === 'lowMemoryMaps')
+    localStorage.setItem('lorekeep.lowMemoryMaps', e.target.checked ? '1' : '0');
+  if (e.target.name === 'safe') draftFor(campaign()).safe = e.target.checked;
+  if (e.target.name === 'subject') draftFor(campaign()).focus = e.target.value;
+  if (e.target.name === 'type' && modal.open) {
+    const temp = document.createElement('template');
+    temp.innerHTML = editor(campaign(), { type: e.target.value }, false);
+    $('#specific').innerHTML = $('#specific', temp.content).innerHTML;
+    $('#visibility').innerHTML = $('#visibility', temp.content).innerHTML;
+    bindSpecies($('#form', modal));
+  }
+  if (e.target.name === 'focus') actions.focus(e.target.value);
+  if (e.target.name === 'depth') {
+    ui.depth = Number(e.target.value);
+    draw();
+  }
+  if (e.target.id === 'status-filter') {
+    ui.status = e.target.value;
+    $('#results').innerHTML = listResults(campaign(), ui);
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (!state || modal.open) return;
+  if (e.key === 'Escape') {
+    if (flyout.firstChild) closePop();
+    else if (ui.place) actions.cancelPlace();
+    else if (ui.page === 'atlas' && ui.cam.travel) actions.travel();
+    else if (ui.full) actions.expand();
+    else shell.classList.remove('opened');
+    return;
+  }
+  if (ui.player) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    actions.search();
+  } else if (
+    !e.target.matches('input,textarea,select') &&
+    !e.altKey &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    e.key.toLowerCase() === 'd'
+  )
+    actions.dice();
+});
+window.addEventListener('resize', closePop);
+try {
+  if (tableKey) {
+    ui.player = true;
+    shell.classList.add('player');
+    page.innerHTML = empty('Map', 'Waiting for the DM', 'Your shared atlas will appear here.');
+    receive(
+      tableKey,
+      (projection, revision) => {
+        state = { campaigns: [projection], revision };
+        ui.campaign = 'table';
+        ui.page = projection.display === 'interior' ? 'builder' : 'atlas';
+        if (modal.open) dismiss();
+        draw();
+      },
+      () => {
+        dismiss();
+        closePop();
+        atlasAPI?.cleanup();
+        builderAPI?.cleanup();
+        atlasAPI = builderAPI = null;
+        page.className = '';
+        showAtmosphere(null);
+        state = null;
+        $('header').innerHTML = '';
+        page.innerHTML = empty('EyeOff', 'Presentation ended', 'You can close this window.');
+      },
+    );
+  } else {
+    state = await request('/api/state');
+    ui.campaign = campaign().id;
+    ui.mapId = localStorage.getItem('lorekeep.map.' + ui.campaign) || 'main';
+    ui.builder = builderState(localStorage.getItem('lorekeep.interior.' + ui.campaign));
+    const librarySection = {
+      '#builder/interiors': 'Interiors',
+      '#builder/houses': 'Houses',
+      '#builder/bars': 'Bars',
+      '#builder/courts': 'Royal courts',
+      '#builder/towns': 'Towns',
+      '#builder/cities': 'Cities',
+      '#builder/dungeons': 'Dungeons',
+      '#builder/towers': 'Towers',
+      '#builder/encounters': 'Encounters',
+    }[location.hash];
+    if (location.hash === '#builder' || librarySection) ui.page = 'builder';
+    if (location.hash === '#players') ui.page = 'players';
+    if (location.hash === '#run') {ui.runMode=true;ui.page=campaign().interiors?.length?'builder':'atlas';}
+    if (location.hash === '#bestiary') ui.page = 'bestiary';
+    if (Object.hasOwn(workspaces, location.hash.slice(1))) ui.page = location.hash.slice(1);
+    draw();
+    if (location.hash === '#embersea') openWorld();
+    if (location.hash === '#steam') openWorld('steam');
+    if (location.hash === '#reaches') openWorld(true);
+    if (location.hash === '#kingdoms') actions.realmLayer();
+    window.addEventListener('hashchange', () => {
+      if (location.hash === '#run' && !modal.open && !ui.player) actions.runSession();
+      if (Object.hasOwn(workspaces, location.hash.slice(1)) && !modal.open) go(location.hash.slice(1));
+      if (location.hash === '#embersea' && !modal.open && !ui.player) openWorld();
+      if (location.hash === '#steam' && !modal.open && !ui.player) openWorld('steam');
+      if (location.hash === '#reaches' && !modal.open && !ui.player) openWorld(true);
+      if (location.hash === '#bestiary' && !modal.open && !ui.player) go('bestiary');
+      if (location.hash === '#kingdoms' && !modal.open && !ui.player && !ui.cam.political)
+        actions.realmLayer();
+    });
+    if (librarySection) {
+      window.history.replaceState(null, '', location.pathname + location.search + '#builder');
+      builderAPI?.showLibrary(librarySection);
+    }
+    setInterval(sync, 3500);
+    window.addEventListener('focus', sync);
+    document.addEventListener('visibilitychange', sync);
+  }
+} catch (error) {
+  page.innerHTML = empty(
+    'Database',
+    'Unable to open the campaign library',
+    error.message,
+    btn('reload', 'RefreshCw', 'Try again'),
+  );
+}

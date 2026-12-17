@@ -1,0 +1,82 @@
+.director h1,.director h2,.arrival h2 {margin:0}
+.director-grid {display:grid;grid-template-columns:1.55fr minmax(310px,1fr);gap:clamp(16px,2.4vw,36px);align-items:start}
+.director-grid .panel {padding:22px}
+.director-grid p {color:var(--sub);margin:7px 0 18px}
+.director .sky-link {display:grid;grid-template-columns:20px auto;text-align:left;gap:0 10px}
+.sky-link small {grid-column:2}
+.sky-link svg {grid-row:span 2;color:var(--gold)}
+.scene-live,.scene-live>div,.sound-preview {display:flex;align-items:center;gap:12px}
+.sound-preview:empty {display:none}
+.sound-preview input {min-height:0;padding:0;width:90px;max-width:100%;accent-color:var(--gold)}
+.scene-live {border-block:1px solid var(--hair);padding:12px 0;justify-content:space-between}
+.scene-live>div {min-width:0;overflow-wrap:anywhere}
+.scene-live svg {flex-shrink:0;color:var(--gold)}
+.scene-live small {display:block}
+.scene-live button {flex-shrink:0}
+.paintings {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.scene-art {display:block;width:100%;aspect-ratio:3/2;background:url('/art/scenes.png') no-repeat;background-size:300% 300%}
+.paintings button {display:block;position:relative;padding:0 0 10px;overflow:hidden;font:600 clamp(15px,1.3vw,19px) var(--serif);text-align:left;white-space:normal;background:var(--panel)}
+.paintings .scene-art {margin-bottom:9px}
+.paintings span+span {padding:0 10px;display:block}
+.paintings button[aria-pressed=true] {border-color:var(--gold);color:var(--gold);background:var(--active);box-shadow:0 0 0 1px var(--gold)}
+.paintings svg {border-radius:50%;background:#151610df;box-shadow:0 1px 5px #000a;position:absolute;top:7px;right:7px}
+dialog.arrival {width:min(82dvh,780px,94vw);padding:0;overflow:auto;max-height:92dvh;border:1px solid #e8bb7e82;box-shadow:0 24px 80px #0009;border-radius:12px;background:#111917}
+dialog.arrival::backdrop {background:#080e0edb}
+.arrival .scene-art {mask-image:linear-gradient(black 68%,transparent)}
+.arrival-copy {position:relative;text-align:center;padding:0 clamp(16px,4vw,52px) 25px;margin-top:-10%}
+.arrival-copy h2 {font:600 clamp(28px,3.8vw,42px)/1.1 var(--serif);margin:8px 0 16px;color:#ffe8bd;overflow-wrap:anywhere}
+.arrival-copy p {font:400 19px/1.48 var(--serif);white-space:pre-wrap;overflow-wrap:anywhere;text-wrap:pretty}
+.atmo-dock {position:absolute;z-index:3;bottom:18px;left:50%;transform:translateX(-50%);color:var(--fg);font-size:13px;font-weight:550;user-select:none;pointer-events:auto}
+.atmo-dock summary,.atmo-settings {border:1px solid #ffffff25;background:#171e1cfa;border-radius:10px;box-shadow:0 4px 14px #0005}
+.atmo-dock summary {display:flex;align-items:center;gap:7px;cursor:pointer;padding:9px 11px;white-space:nowrap;list-style:none}
+.atmo-dock summary::-webkit-details-marker {display:none}
+.atmo-dock summary svg,.atmo-dock summary:hover {color:var(--gold)}
+.atmo-settings {position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);padding:13px;display:grid;gap:8px;width:210px;max-height:min(350px,60vh);overflow:auto}
+.atmo-dock[open] {z-index:7}
+.stage .atmo-dock {left:15px;bottom:73px;transform:none}
+.stage:has(.atmo-dock) .stage-scale {display:none}
+.stage:not(:has(.town-nav)) .atmo-dock {top:15px;bottom:auto}
+.stage:not(:has(.town-nav)) .atmo-settings {bottom:auto;top:calc(100% + 6px)}
+.stage .atmo-dock[open] {z-index:8}
+.arrival-copy button {margin:14px auto 0}
+@media(max-width:1600px) {
+  .stage:has(.town-nav) .atmo-dock {bottom:124px}
+}
+.stage .atmo-settings {left:0;transform:none}
+.weather-layer {position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.weather-layer::before,.weather-layer::after {position:absolute;inset:-110px;pointer-events:none}
+.weather-layer:is([data-weather="Rain"],[data-weather="Storm"])::before,
+.weather-layer:is([data-weather="Snow"],[data-weather="Wind"])::before {content:"";background-image:linear-gradient(103deg,transparent 42%,#c9e7ff66 43%,#c9e7ff66 49%,transparent 50%),linear-gradient(103deg,transparent 75%,#cde9ff33 76%,#cde9ff33 80%,transparent 81%);background-size:27px 48px,49px 80px;animation:rainfall .45s linear infinite;opacity:.34}
+.weather-layer[data-weather="Rain"]::before,.weather-layer[data-weather="Storm"]::before {background-image:radial-gradient(ellipse 1px 10px at 7px 12px,#e6f4ff96 0%,transparent 100%),radial-gradient(ellipse 1px 7px at 22px 40px,#c7e7ff99 20%,transparent 100%);background-size:38px 82px,57px 82px;transform:skewX(-11deg)}
+.weather-layer[data-weather="Storm"]::before {opacity:.68;animation-duration:.25s}
+.weather-layer:is([data-weather="Fog"],[data-weather="Overcast"],[data-weather="Storm"],[data-weather="Heat"])::after {content:"";background:radial-gradient(ellipse at 38% 30%,#dadfd396,transparent 60%),radial-gradient(ellipse at 80% 75%,#cdd8ea66,transparent 80%);animation:fogBank 14s ease-in-out alternate infinite;opacity:.48}
+.weather-layer[data-weather="Overcast"]::after,.weather-layer[data-weather="Storm"]::after {background:#182335;opacity:.12}
+.weather-layer[data-weather="Heat"]::after {background:linear-gradient(#ffb53644,transparent);opacity:.48}
+.weather-layer[data-weather="Snow"]::before {background-image:radial-gradient(circle at 23px 15px,white 1px,transparent 2.4px),radial-gradient(circle at 65px 46px,white 1.5px,transparent 3px);background-size:81px 92px,108px 92px;opacity:.57;animation:snowfall 3s linear infinite}
+.weather-layer[data-weather="Wind"]::before {background-image:radial-gradient(ellipse 23px 1px at 42px 12px,#f2fdf6ab,transparent);background-size:93px 51px;opacity:.15;animation:gust .7s linear infinite}
+@keyframes rainfall {to {transform:skewX(-11deg) translateY(82px)}}
+@keyframes snowfall {from {transform:skewX(-9deg)} to {transform:skewX(-9deg) translateY(92px)}}
+@keyframes gust {to {transform:translateX(93px)}}
+@keyframes fogBank {to {transform:translateX(68px);opacity:.26}}
+@media(prefers-reduced-motion:no-preference) {
+ .arrival[open] {animation:sceneRise .32s ease-out}
+ @keyframes sceneRise {from {transform:translateY(12px);opacity:0}}
+}
+@media(max-width:1180px) {
+ .paintings {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .atmo-dock span {display:none}
+ .atmo-dock summary {padding:8px}
+}
+@media(max-width:850px) {
+ .director-grid {grid-template-columns:minmax(0,1fr)}
+ .paintings {grid-template-columns:repeat(3,minmax(0,1fr))}
+ .director-grid .panel {padding:15px}
+ div.atlas .atmo-dock {left:auto;right:14px;transform:none;bottom:185px}
+ div.atlas .atmo-settings {left:auto;right:0;transform:none;bottom:auto;top:50%;transform:translate(-40px,-50%);max-height:45dvh}
+}
+@media(max-width:540px) {
+ .paintings {gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .stage .atmo-dock {left:8px}
+ .stage:has(.town-nav) .atmo-dock {bottom:102px}
+ .scene-live>div {gap:5px}
+}

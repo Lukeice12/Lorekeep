@@ -1,0 +1,108 @@
+/* Generator controls and the editable map preview */
+.gen-page {
+  max-width: 1540px;
+  padding: clamp(20px, 3vw, 46px);
+  gap: 18px;
+}
+.gen-layout {
+  display: grid;
+  grid-template-columns: minmax(292px, 29%) minmax(0, 1fr);
+  align-items: start;
+  gap: 22px;
+}
+.gen-options { padding: 18px; }
+.gen-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  border-bottom: 1px solid var(--hair);
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+}
+.gen-modes button, .gen-levels button, .gen-links button {
+  min-height: 34px;
+  font-size: 13px;
+  padding: 7px 10px;
+  gap: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.gen-modes button { flex: auto; }
+.gen-page button[aria-pressed=true] {
+  border-color: #e8bb6e52;
+  background: #d7ad681b;
+  color: #f5d69f;
+}
+.gen-fields, .gen-draft {
+  min-width: 0;
+  display: grid;
+  gap: 15px;
+}
+.gen-fields .split, .gen-seed { gap: 10px; }
+.gen-fields .check { font-size: 12.5px; }
+.gen-seed { align-items: end; }
+.gen-seed button { height: 42px; color: var(--gold); }
+.gen-fields .field input, .gen-fields .field select, .gen-levels select { padding: 9px 10px; }
+.gen-help { border-top: 1px solid var(--hair); padding-top: 14px; }
+.gen-preview {
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--hair);
+  overflow: hidden;
+  border-radius: 12px;
+}
+.gen-surface {
+  background: #101412;
+  display: grid;
+  place-items: center;
+  border-block: 1px solid var(--hair);
+}
+.gen-surface canvas { width: 100%; max-height: 70dvh; max-width: 108.34dvh; height: auto; }
+.gen-clickable { cursor: pointer; }
+.gen-levels { padding: 12px 15px; flex-wrap: wrap; }
+.gen-levels select { flex: 1; min-width: 130px; }
+.gen-facts { padding: 15px 18px; }
+.gen-facts h2 { font-size: 24px; }
+.gen-facts .row { margin-top: 6px; gap: 5px 15px; color: var(--sub); font-size: 13px; }
+.gen-facts b { font-weight: 600; color: var(--gold); }
+.gen-links, .gen-note {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gen-links:empty, .gen-note:empty { display: none; }
+.gen-links .row { gap: 6px; }
+.gen-links button { color: #e0dfd6; }
+.gen-links .icon { color: var(--gold); }
+.gen-note {
+  border-top: 1px solid var(--hair);
+  padding-top: 14px;
+  color: var(--sub);
+  font-size: 13px;
+}
+.gen-note p { max-width: 78ch; }
+.gen-note details p { margin-block: 9px; }
+.gen-note summary { cursor: pointer; color: var(--gold); }
+@media (max-width: 1080px) {
+  .gen-layout { gap: 15px; grid-template-columns: 262px minmax(0, 1fr); }
+  .gen-options { padding: 15px; }
+  .gen-modes button { padding: 7px; }
+}
+@media (max-width: 790px) {
+  .gen-layout { grid-template-columns: minmax(0, 1fr); }
+  .gen-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .gen-fields .split, .gen-fields > .check, .gen-fields > small, .gen-fields .form-error { grid-column: 1 / -1; }
+  .gen-page .page-title { gap: 10px; }
+}
+@media (max-width: 540px) {
+  .gen-page { padding: 20px 14px; gap: 12px; }
+  .gen-fields { gap: 9px; }
+  .gen-options { padding: 13px; }
+  .gen-modes button, .gen-levels button { padding-inline: 8px; font-size: 12px; }
+  .gen-fields .field input, .gen-fields .field select, .gen-levels select { padding-inline: 7px; font-size: 13px; }
+  .gen-seed { gap: 5px; }
+  .gen-seed button { padding-inline: 8px; height: 39px; }
+  .gen-levels { padding: 10px; gap: 5px; }
+}

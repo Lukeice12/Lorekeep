@@ -1,0 +1,70 @@
+.legacy-page {
+  container-type:inline-size;
+  max-width:1250px;
+  min-width:0;
+  overflow-wrap:anywhere
+}
+.legacy-page :is(.page-title,.legacy-head,.row) {flex-wrap:wrap}
+.legacy-page :is(.legacy-head,.legacy-tie) {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.legacy-page button {gap:7px;white-space:normal;max-width:100%}
+.legacy-page .row {gap:7px}
+.legacy-hero {
+  isolation:isolate;position:relative;display:grid;align-content:center;
+  padding:22px 26px;min-height:145px;overflow:hidden;
+  border-radius:14px;border:1px solid #dcb67445;
+  background:linear-gradient(112deg,#253933,#1c312c 55%,#26372f)
+}
+.legacy-sky {position:absolute;height:100%;right:0;bottom:-1px;z-index:-1;color:#dbbd84;opacity:.87}
+.legacy-hero .caps,.legacy-meter small,.legacy-page .due {color:var(--gold)}
+.legacy-hero h2 {margin-block:5px;font:600 clamp(25px,3vw,34px) var(--serif)}
+.legacy-hero p {color:#ced9d1;font-size:14px}
+.legacy-tabs {display:flex;flex-flow:row wrap;gap:5px;padding-bottom:12px;border-bottom:1px solid var(--hair)}
+.legacy-tabs button {font-size:13px;border:1px solid transparent;background:none;color:var(--sub);padding:9px 11px}
+.legacy-tabs button:is(:hover,.selected) {color:var(--gold);background:#dcc18714;border-color:#dcc18738}
+.legacy-block,.legacy-card,.legacy-choice-list,.legacy-timeline {display:grid;min-width:0;gap:14px}
+.legacy-block+.legacy-block {padding-top:6px}
+.legacy-head h2 {font:600 24px var(--serif)}
+.legacy-page .legacy-intro {max-width:75ch;color:var(--sub);font-size:14px;margin:0}
+.legacy-empty {border:1px dashed var(--edge);border-radius:11px;padding:24px;color:var(--sub);line-height:1.55;font-size:14px}
+.legacy-grid {display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr))}
+.legacy-card {padding:19px;border-radius:12px;border:1px solid var(--hair);background:var(--panel);align-content:start;grid-template-columns:minmax(0,1fr)}
+.legacy-id {display:flex;gap:13px;align-items:center}
+.legacy-id>i {display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:12px;color:var(--gold);border:1px solid #dfbe8038;background:#cda25d16}
+.legacy-id>div {min-width:0}
+.legacy-id h3 {margin-bottom:3px}
+.legacy-card .prose,.legacy-card summary,.legacy-timeline .prose,.legacy-summary {font-size:14px}
+.legacy-card button,.legacy-timeline button {font-size:13px;min-height:32px;padding:6px 9px}
+.legacy-page details summary {cursor:pointer;color:var(--gold)}
+.legacy-page details[open] summary {margin-bottom:10px}
+.legacy-meter {display:grid;gap:6px}
+.legacy-meter progress {width:100%;height:8px;accent-color:var(--mint)}
+.legacy-choice-list {max-height:230px;overflow:auto;gap:8px}
+.legacy-date {display:grid;grid-template-columns:1fr 2fr 1.3fr;gap:10px}
+.legacy-date label,.legacy-date label>* {min-width:0}
+.legacy-tree {grid-column:1/-1}
+.legacy-branch {display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.legacy-branch>div {display:grid;gap:4px;padding:10px 14px;background:#d3b0670d;border:1px solid #ddbd7440;border-radius:9px;min-width:min(165px,100%);border-top:2px solid #ddbd7499}
+.legacy-branch small {font-size:12px}
+.legacy-tie {padding:8px 0;border-top:1px solid var(--hair)}
+.legacy-stats {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.legacy-stats>div {display:grid;gap:6px;padding:14px 18px;background:var(--panel);border:1px solid var(--hair);border-radius:10px}
+.legacy-stats b {font:600 26px var(--serif);color:var(--gold)}
+.legacy-timeline>div {display:grid;gap:14px;grid-template-columns:150px 1fr}
+.legacy-timeline article {position:relative;border-left:1px solid #ceb57155;padding:0 12px 16px 21px;display:grid;gap:9px;min-width:0}
+.legacy-timeline article::before {content:'';position:absolute;top:6px;left:-4px;width:7px;height:7px;background:var(--gold);transform:rotate(45deg)}
+.legacy-timeline>div>small {padding-top:2px}
+@container(max-width:750px) {
+  .legacy-sky {opacity:.23}
+  .legacy-stats {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .legacy-hero {padding:17px}
+  .legacy-tabs button {padding:7px}
+  .legacy-timeline>div {grid-template-columns:1fr;gap:8px}
+  .legacy-card {padding:16px}
+}
+@container(max-width:450px) {
+  .legacy-page .page-title button {padding:7px;font-size:12px}
+  .legacy-card button {font-size:12px}
+  .legacy-tabs button {font-size:12px;padding:6px}
+  .legacy-sky {right:-70px}
+}
+

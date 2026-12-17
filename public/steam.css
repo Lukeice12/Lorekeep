@@ -1,0 +1,137 @@
+.cover.cover-steam {
+  background:linear-gradient(0deg,#0e1212f7,#0b141650),url('/art/steam-world.png') left 78% / 180% auto,#778879;
+}
+.steam-layer {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+}
+.atlas.steam .sheet > img {
+  filter:none;
+}
+.steam .pin.hub.painted {
+  width:26px;
+  height:22px;
+  transform:translate(-50%,-20%);
+  filter:none;
+}
+.steam .pin.painted:not(.waypoint) i {display:none}
+.steam .pin.painted.waypoint i { align-self:center; }
+.steam .pin.hub.painted span {
+  position:absolute;
+  transform:translate(-50%,-12%);
+  top:20%;
+  bottom:auto;
+  left:50%;
+  right:auto;
+  padding:.18em .71em .22em;
+  font:700 clamp(13px,calc(19 * var(--plate-unit)),22px)/1.04 var(--serif);
+  letter-spacing:.025em;
+  color:#fff1c8;
+  border:.08em solid #e8c07e;
+  border-radius:2px;
+  background:linear-gradient(#303b39fa,#121e20f7);
+  box-shadow:0 0 0 1.4px #21170d,0 3px 4px #100f0ecc,inset 0 0 0 2px #0e191b;
+  text-shadow:0 1px 2px #050907;
+  pointer-events:auto;
+}
+.steam .pin.painted.curiosity span {
+  font-size:clamp(12px,calc(16 * var(--plate-unit)),18px);
+  font-style:italic;
+  color:#ffdfab;
+  background:linear-gradient(#572c22,#301916);
+  border-color:#cd9750;
+}
+.steam .pin.painted.shared span { border-color:#8beadb; color:#c2fff3; }
+.steam .pin.painted:is(:hover,:focus-visible,.waypoint) span {
+  color:#30190a;
+  background:linear-gradient(#fff0b8,#e3af5b);
+  border-color:#fff1b6;
+  box-shadow:0 0 0 1.4px #261812,0 4px 8px #101316b0;
+  text-shadow:none;
+  display:block;
+}
+.steam .pin.painted.quiet:not(:hover,:focus-visible)::after {
+  content:"";
+  position:absolute;
+  top:20%;
+  left:50%;
+  transform:translate(-50%,-50%) rotate(45deg);
+  width:8px;
+  height:8px;
+  border:1px solid #fff4bb;
+  background:#e0902e;
+  box-shadow:0 0 0 1.6px #40270f;
+}
+.steam.close-up .pin.painted:is(.edgeL,.edgeR) span { max-width:32vw }
+.steam .pin.painted.edgeL span { transform:translate(-14%,-12%) }
+.steam .pin.painted.edgeR span { transform:translate(-86%,-12%) }
+.steam .pin.painted.near-base span { transform:translate(-50%,-95%) }
+.steam .pin.painted.near-base.edgeR span { transform:translate(-88%,-95%) }
+.steam .pin.painted.near-base.edgeL span { transform:translate(-12%,-95%) }
+.steam .pin.painted.quiet:not(:hover,:focus-visible) span { display:none }
+.steam.placing .pin.painted span {pointer-events:none}
+.steam + .map-controls .world-filters button[data-do=steamLimits] {margin-left:4px;}
+.steam-details { margin:15px 0; border-top:1px solid var(--edge); padding-top:12px; }
+.steam-details p {margin:5px 0 12px}
+.steam-details summary {cursor:pointer;color:var(--gold);margin-top:12px}
+.steam-details summary .icon {vertical-align:middle}
+/* The line follows the streets on the painting. Keep the landscape clear until
+   a district is pointed at or the DM requests its extent. */
+.steam-layer polygon {fill:transparent;stroke:none;pointer-events:all;cursor:pointer}
+.steam.placing .steam-layer polygon {pointer-events:none}
+.steam-layer.limits polygon,.steam-layer polygon:hover {
+  stroke:#ffdc91;stroke-width:1.55px;stroke-linejoin:round;
+  fill:#ffdb7518;
+}
+.steam-layer.limits polygon:not(:hover) {stroke-dasharray:6 3;stroke-opacity:.72}
+.steam-door {
+  position:absolute;
+  display:none;
+  pointer-events:auto;
+  transform:translate(-50%,-50%);
+  width:24px;
+  min-height:24px;
+  height:24px;
+  padding:0;
+  background:#23251e;
+  color:#fff1b7;
+  border:1.5px solid #ffdc92;
+  border-radius:50%;
+  box-shadow:0 2px 6px #151008bb;
+}
+.steam-door::before {content:"";width:8px;height:8px;background:currentColor;transform:rotate(45deg)}
+.steam-door span {
+  position:absolute;
+  bottom:calc(100% + 5px);
+  left:50%;
+  transform:translateX(-50%);
+  color:#ffefc2;
+  background:#16201ef0;
+  border-radius:4px;
+  font:600 14px/1.1 var(--serif);
+  padding:4px 8px;
+  white-space:nowrap;
+  pointer-events:none;
+}
+.steam.streets .steam-door {display:grid;place-items:center}
+.steam .steam-door:hover {color:#352919;background:#ffd887;z-index:3}
+.steam .steam-door:hover span {color:#352919;background:#ffd887}
+.steam .pin.hub.painted.waypoint i {position:absolute;bottom:100%;margin-bottom:4px}
+.steam:not(.night) .window-light {display:none}
+.steam:not(.night) .steam-layer .steam-spark circle {opacity:.68}
+.steam .steam-rain {opacity:.46}
+.steam .pin.hub.painted.curiosity.edgeL span {transform:translate(-45%,-12%)}
+@media (prefers-reduced-motion:no-preference) {
+  .steam:not(.close-up) .sun-stone {animation:turn-stone 3.8s linear infinite}
+  .steam:not(.close-up) .sun-halo {animation:halo 11s linear infinite}
+  .steam:not(.close-up) .steam-rain {animation:shower .75s linear infinite}
+  .steam:not(.close-up) .steam-spark {animation:drift 4.7s ease-in-out infinite alternate}
+}
+@keyframes turn-stone {0%,100% {transform:scaleX(1)} 25%,75% {transform:scaleX(.22)} 50% {transform:scaleX(-1)}}
+@keyframes halo {to {transform:rotate(360deg)}}
+@keyframes shower {from {transform:translate(0,-7px);opacity:0} 35%,75% {opacity:.72} to {transform:translate(-10px,21px);opacity:0}}
+@keyframes drift {from {opacity:.4;transform:translate(-1px,-1px)} to {opacity:1;transform:translate(2px,-8px)}}
+

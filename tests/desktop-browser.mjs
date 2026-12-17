@@ -1,0 +1,132 @@
+// Run on Windows after npm --prefix desktop run build. Only our temporary
+// WebView2 profile has a debugging endpoint. No real library is opened.
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdtempSync, readFileSync, rmSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { openStore } from '../lib/state.mjs';
+
+const {chromium}=createRequire(import.meta.url)('playwright');
+const folder=mkdtempSync(join(tmpdir(),'Lorekeep test '));
+const program=resolve(process.argv[2]||join('dist',readFileSync('dist/latest.txt','utf8').trim(),'Lorekeep','Lorekeep.exe'));
+assert(existsSync(program));
+const allocated=createServer().listen(0,'127.0.0.1');
+await once(allocated,'listening');
+const debugPort=allocated.address().port;
+await new Promise(r=>allocated.close(r));
+const origin='http://127.0.0.1:'+debugPort;
+const env={...process.env,LOREKEEP_HOME:folder,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+debugPort};
+const start=()=>{
+  const instance=spawn(program,[],{env,windowsHide:true,stdio:['ignore','pipe','pipe']});
+  instance.stdout.pipe(process.stdout);
+  instance.stderr.pipe(process.stderr);
+  return instance;
+};
+const wait=async(test,label,cycles=160)=>{
+  for(let n=0;n<cycles;n++) { const value=await test(); if(value)return value; await sleep(100); }
+  throw Error('Timed out waiting for '+label);
+};
+let child, browser;
+// Each WebView2 control has its own DevTools target. Playwright's browser
+// context for the DM window does not always enumerate the second control.
+async function checkPlayer(local) {
+  const targets=()=>fetch(origin+'/json/list').then(r=>r.json());
+  const player=await wait(async()=>(await targets()).find(t=>t.url.startsWith(local+'/#table/')),'player presentation');
+  const socket=new WebSocket(player.webSocketDebuggerUrl);
+  await once(socket,'open');
+  let nextId=0;
+  async function evaluate(expression) {
+    const id=++nextId;
+    const reply=once(socket,'message',{signal:AbortSignal.timeout(3000)});
+    socket.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression,returnByValue:true}}));
+    const [message]=await reply;
+    const data=JSON.parse(message.data);
+    assert.equal(data.id,id);
+    return data.result.result.value;
+  }
+  try {
+    await wait(()=>evaluate('!!document.querySelector(".uncharted")'),'player fog');
+    assert.equal(await evaluate('document.querySelectorAll(".pin,.steam-door").length'),0);
+  } finally {
+    socket.close();
+    await fetch(origin+'/json/close/'+player.id);
+    await wait(async()=>!(await targets()).some(t=>t.id===player.id),'player window closing');
+  }
+}
+async function run(){
+  child=start();
+  await wait(()=>fetch(origin+'/json/version').then(r=>r.ok).catch(()=>false),'test WebView');
+  browser=await chromium.connectOverCDP(origin,{timeout:10000});
+  const page=await wait(()=>browser.contexts().flatMap(c=>c.pages()).find(p=>p.url().startsWith('http://127.0.0.1:')),'local window');
+  page.setDefaultTimeout(9500);
+  page.on('pageerror',err=>console.error('Page error',err.message));
+  page.on('response',res=>{if(res.status()>=400)console.error('HTTP',res.status(),new URL(res.url()).pathname);});
+  await page.locator('body[data-desktop] div.atlas').waitFor();
+  assert.equal((await fetch(new URL('/api/state',page.url()))).status,403);
+  return page;
+}
+async function stop() {
+  if(browser) await browser.close().catch(()=>{});
+  if(child && child.exitCode==null) {
+    execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command','(Get-Process -Id '+child.pid+').CloseMainWindow()'],{windowsHide:true});
+    try { await wait(()=>child.exitCode!==null, 'window close',70); }
+    finally { if(child.exitCode===null)child.kill(); }
+  }
+  child=null;browser=null;
+}
+try{
+  const page=await run();
+  assert.equal(await page.locator('.pin').count(),8);
+  console.log('PASS Native startup, isolated profile and private server');
+  const second=start();
+  assert.equal((await once(second,'exit'))[0],0);
+  const local=new URL(page.url()).origin;
+  await page.evaluate(()=>location.hash='steam');
+  await page.locator('dialog[open] .atlas-cover').waitFor();
+  await page.locator('dialog button[type=submit]').click();
+  await page.locator('.atlas.steam').waitFor();
+  await page.locator('.pin[aria-label="Kana"]').click();
+  assert.equal(await page.locator('#site-floor option').count(),95);
+  await page.locator('[data-do=enterSite]').click();
+  await page.locator('#floor-id').waitFor();
+  await page.locator('header [data-do=nav][data-id=atlas]').click();
+  await page.locator('.atlas.steam').waitFor();
+  console.log('PASS Single instance, campaign creation, Kana and return to atlas');
+  await page.locator('[data-do=player]').first().click();
+  await page.locator('[data-do=table]').first().click();
+  await checkPlayer(local);
+  await page.locator('[data-do=campaigns]').first().click();
+  await page.locator('[data-do=nav][data-id=settings]:visible').last().click();
+  await page.locator('[data-do=useLibrary]').waitFor();
+  await page.locator('[data-do=backup]').click();
+  await page.locator('dialog[open]').getByText('Backup saved').waitFor();
+  assert(readdirSync(join(folder,'data','backups')).some(s=>s.endsWith('.json')));
+  console.log('PASS Player display hides DM information and backup is outside the install directory');
+  await stop();
+  await wait(()=>fetch(local+'/api/health').then(()=>false).catch(()=>true),'backend shutdown');
+  // Simulate selecting an existing library on a disk with spaces in the path.
+  const selected=join(folder,'existing library','campaigns.sqlite');
+  renameSync(join(folder,'data'),join(folder,'existing library'));
+  writeFileSync(join(folder,'library.txt'),selected);
+  const reopened=await run();
+  await reopened.locator('.atlas.steam').waitFor();
+  await stop();
+  assert(!existsSync(join(folder,'data','campaigns.sqlite')));
+  const store=await openStore({file:selected});
+  try {assert.equal(store.read().campaigns.length,2);} finally {store.close();}
+  console.log('PASS Clean shutdown, existing library selection and saved campaigns after reopening');
+} catch(err) {
+  console.error(err.message);
+  if(browser) console.error(await Promise.all(browser.contexts().flatMap(c=>c.pages()).map(async p=>[p.url().split('#')[0],(await p.locator('body').innerText({timeout:1000}).catch(()=>'-')).slice(-250)])));
+  throw err;
+} finally {
+  await stop();
+  await sleep(900);
+  try { rmSync(folder,{recursive:true,force:true,maxRetries:10,retryDelay:300}); }
+  catch {console.warn('A WebView cache file is still in use in the test profile.');}
+}

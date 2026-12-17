@@ -1,0 +1,212 @@
+/* Treasury, market and their scoped prompts. */
+.treasury-page, .market-page {
+  gap: 20px;
+  overflow-wrap: anywhere;
+}
+.treasury-page :is(.vault-actions, .vault-tools, .page-title) button, .market-page button {
+  white-space: normal;
+  font-size: 13px;
+}
+.treasury-page .tabs .vault-pending {
+  color: #ffce90;
+  border-color: #cca25c66;
+}
+.vault-origin {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hair);
+}
+.vault-origin button { font-size: 13px; padding: 8px 11px; }
+.vault-origin .field { min-width: min(210px, 100%); }
+.vault-origin small { min-width: min(130px, 100%); overflow-wrap: anywhere; }
+.inspector [data-do=objectTreasury] {
+  width: 100%;
+  color: var(--gold);
+  background-color: #e8ba6e0b;
+  border-color: #d3ae6e33;
+}
+.vault-layout {
+  display: grid;
+  grid-template-columns: minmax(185px, 24%) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.vault-main, .vault-index, .vault-index section {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+.vault-index {
+  max-height: calc(100dvh - 156px);
+  overflow: auto;
+  position: sticky;
+  top: 16px;
+  padding-right: 5px;
+}
+.vault-index section { gap: 4px; }
+.vault-index section > small { padding: 5px 10px; }
+.vault-index select { display: none; }
+.vault-index button {
+  white-space: normal;
+  text-align: left;
+  border-color: transparent;
+  background: transparent;
+  padding: 12px 10px;
+  gap: 12px;
+}
+.vault-index b { font-weight: 580; }
+.vault-index button > .icon { color: var(--dim); }
+.vault-index button:hover, .vault-counters button:hover { background: #e9d39f0b; }
+.vault-index small:not(.caps) { margin-top: 3px; }
+.vault-index button[aria-pressed=true], .vault-counters button.on {
+  color: #f5d69f;
+  border-color: #d7ad683d;
+  background: linear-gradient(110deg, #d7ad681b, #d7ad680a);
+}
+.vault-index button[aria-pressed=true] > .icon { color: var(--gold); }
+.vault-hero {
+  isolation: isolate;
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 15px 25px;
+  border: 1px solid #dcb37648;
+  border-radius: 12px;
+  overflow: hidden;
+  padding: 25px;
+  background: radial-gradient(ellipse at 92% 9%, #9a6e3c36, transparent 62%),
+    linear-gradient(110deg, #29312d, #212920);
+}
+.vault-hero::before {
+  position: absolute;
+  inset: 5px;
+  content: '';
+  border-radius: 7px;
+  border: 1px solid #dfb46b17;
+  pointer-events: none;
+}
+.vault-art {
+  width: 112px;
+  max-height: 100px;
+  object-fit: contain;
+  transform: rotate(-10deg);
+  filter: drop-shadow(0 8px 8px #0005);
+}
+.vault-hero h2 { font-size: clamp(26px, 2.45vw, 35px); margin-block: 4px; }
+.vault-hero strong, .vault-total strong {
+  display: block;
+  font: 600 26px/1.3 var(--serif);
+  color: #f7d5a0;
+  font-variant-numeric: tabular-nums;
+}
+.vault-total strong { font-size: 30px; }
+.vault-hero .vault-tools { flex: 1 0 100%; gap: 8px; }
+.vault-tools button:not(.gold) { background: #0e161543; }
+.vault-tools button:not(.gold):hover { background: #ffffff10; }
+.vault-content > .row + input[type=search] {
+  margin-block: 17px 5px;
+  padding: 8px 12px;
+}
+.vault-content > p + input { margin-top: 15px; }
+.vault-content > .row:first-child { gap: 14px; }
+.vault-content > .row button { padding: 8px 12px; font-size: 13px; }
+.vault-line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--hair);
+  overflow-wrap: anywhere;
+}
+.vault-line:last-child { padding-bottom: 0; border-bottom: 0; }
+.vault-line > .grow { flex-basis: 145px; }
+.vault-line > .grow > small { margin-top: 2px; }
+.vault-line b { font-weight: 610; }
+.vault-line > .icon { color: var(--gold); }
+.vault-line .prose { margin-top: 5px; font-size: 13px; color: var(--sub); }
+.vault-qty {
+  display: grid;
+  min-width: 38px;
+  min-height: 38px;
+  place-items: center;
+  padding-inline: 5px;
+  border: 1px solid #e8c18031;
+  border-radius: 7px;
+  color: var(--gold);
+  font: 600 15px var(--serif);
+  font-variant-numeric: tabular-nums;
+  background: #c895400a;
+}
+.vault-actions { gap: 6px; }
+.vault-actions button { min-height: 34px; padding: 7px 10px; gap: 6px; font-size: 13px; }
+.market-page button.gold { background-color: #debb7f; }
+.market-page button.gold:hover { background-color: #f2d297; }
+.vault-hidden, .vault-state, .vault-summary, .market-order output { color: var(--gold); }
+.vault-state { font-size: 13px; font-weight: 600; }
+.vault-state[data-state=Approved], .vault-feedback { color: var(--mint); }
+.vault-state:is([data-state=Declined], [data-state=Cancelled]) { color: var(--sub); }
+.vault-blank {
+  padding: 40px 10px 24px;
+  display: grid;
+  gap: 8px;
+  place-items: center;
+  text-align: center;
+}
+.vault-blank .icon { color: var(--gold); }
+.vault-blank p { max-width: 365px; font-size: 13px; color: var(--sub); }
+.vault-fields, .vault-preview, .market-order {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  padding: 15px;
+  background: #0e141343;
+  border: 1px solid var(--hair);
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+details.vault-fields { display: block; }
+.vault-fields summary { cursor: pointer; color: var(--gold); }
+.vault-fields[open] > :not(summary) { margin-top: 12px; }
+.vault-preview { gap: 4px; font-size: 13px; }
+.vault-preview b { color: var(--gold); margin-bottom: 5px; }
+.vault-preview small { flex: none; }
+.vault-coins { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; }
+.vault-coins .field input[type=number] { padding-inline: 7px; }
+.vault-coins .field > span { color: var(--gold); }
+.vault-summary { align-self: end; padding-block: 8px; }
+.vault-counters { display: flex; flex-wrap: wrap; gap: 8px; }
+.vault-counters button { text-align: left; }
+.market-order { margin-block: 11px; border-color: #dcb27641; }
+.market-order .field { min-width: min(105px, 100%); }
+.market-order [role=alert] { color: var(--rust); }
+.vault-feedback:empty, .market-order [role=alert]:empty { display: none; }
+.vault-feedback { font-weight: 600; }
+@media (max-width: 1110px) {
+  .vault-layout { gap: 15px; }
+  .vault-art { width: 86px; }
+  .vault-hero, .panel.vault-content { padding: 20px; }
+}
+@media (max-width: 950px) {
+  .vault-layout { grid-template-columns: minmax(0, 1fr); }
+  .vault-index { position: static; padding: 0; }
+  .vault-index section { display: none; }
+  .vault-index select { display: block; }
+}
+@media (max-width: 620px) {
+  .treasury-page, .market-page { padding: 22px 15px; gap: 16px; }
+  .treasury-page .page-title, .market-page .page-title { gap: 12px; }
+  .treasury-page .tabs { gap: 4px; }
+  .treasury-page .tabs button { padding: 7px 9px; gap: 6px; }
+  .treasury-page .tabs button .icon { width: 15px; }
+  .vault-hero, .panel.vault-content, .panel.vault-receipts { padding: 17px; }
+  .vault-hero { gap: 13px; }
+  .vault-art { width: 70px; }
+  .vault-tools button, .vault-counters button { padding: 7px 10px; }
+  .vault-content .vault-line { gap: 10px; }
+  .vault-line > .vault-actions { flex-basis: 100%; }
+  .vault-coins { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .vault-line .vault-actions button { min-height: 38px; }
+  .vault-preview { padding: 12px; }
+}

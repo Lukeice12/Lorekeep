@@ -1,0 +1,74 @@
+.stage .tactics {position:absolute;right:15px;top:15px;z-index:4;display:grid;justify-items:end;gap:7px;pointer-events:none;max-width:calc(100% - 24px)}
+.tactics-row,.tactics section {background:#171f1df7;border:1px solid #ffffff27;box-shadow:0 6px 16px #0005;border-radius:11px;padding:5px;pointer-events:auto}
+.tactics-row {display:flex;gap:1px}
+.stage .tactics-row button {width:36px;height:37px}
+.tactics section {width:min(308px,100%);display:grid;gap:10px;padding:12px;max-height:calc(100dvh - 240px);overflow:auto}
+.tactics section strong {font:600 19px var(--serif);color:var(--gold)}
+.tactics section label {display:flex;align-items:center;justify-content:space-between;font-size:13px}
+.tactics section :is(input,select) {min-height:32px;font-size:13px}
+.tactics section input {width:86px}
+.tactic-move {display:grid;gap:7px;padding:8px 0;border-block:1px solid var(--hair)}
+.tactic-move details {display:grid;gap:6px}
+.tactic-move summary {font-size:13px;color:var(--gold);cursor:pointer}
+.tactic-move details label {margin:8px 0;gap:8px}
+.tactic-move details [type=checkbox] {width:17px;min-height:17px;margin:0}
+.tactic-move details label:has([type=checkbox]) {justify-content:start}
+.tactics .row {gap:4px}
+.tactics section button {border:1px solid var(--hair);padding:6px}
+.tactics section button.gold,.tactics section button.gold:hover {color:#261e0f;background:var(--gold)}
+.tactic-actor {display:flex;align-items:center;gap:4px;padding:4px;border-radius:6px}
+.tactic-actor.current {background:#d9af6424;box-shadow:0 0 0 1px #e6bf7675}
+.tactic-actor button:first-child {display:grid;flex:1;justify-content:start;text-align:left;white-space:normal;overflow-wrap:anywhere;gap:2px;border:0}
+.tactic-actor button:first-child strong {font-size:16px}
+.tactics small {line-height:1.4;overflow-wrap:anywhere}
+.battle-resources summary {cursor:pointer;color:var(--gold)}
+.battle-resources>div {margin-top:12px}
+.tactics .cover-picker,.tactics .pin-tools label {gap:8px;margin-block:5px}
+.tactics .cover-picker select,.tactics .pin-tools :is(select,input:not([type=checkbox])) {width:64%;min-width:0}
+.tactics .pin-tools :is(input[type=checkbox]) {min-height:16px;width:16px}
+.tactics .pin-tools label:has([type=checkbox]) {justify-content:start}
+.tactics .area-hits,.tactics [data-cover-note] {color:var(--gold)}
+.tactics .pinned-area {display:grid;gap:4px;padding-top:8px;border-top:1px solid var(--hair);overflow-wrap:anywhere}
+.tactics .pin-tools summary,.budget-party summary {cursor:pointer;color:var(--gold);font-size:14px}
+.tactics .pin-tools[open],.budget-party[open] {display:grid;gap:8px}
+.combat-page .battle-menu,.fighter-tools,.boss-ledger,.battle-record {display:grid;gap:10px;overflow-wrap:anywhere}
+.combat-page .battle-menu,.combat-page .battle-entry,.combat-page .fighter,.combat-page .fighter-tools {min-width:0}
+.combat-page .battle-entry {border-radius:12px;border:1px solid var(--hair);background:var(--panel)}
+.combat-page .battle-entry:has(.current) {border-color:#c7a16088}
+.combat-page .fighter {border:0;border-bottom:1px solid var(--hair);border-radius:11px 11px 0 0}
+.combat-page .fighter-tools {padding:9px 16px 12px}
+.combat-page .fighter-tools .row {gap:8px}
+.combat-page .fighter-tools button,.tactics .turn-spend button {font-size:12px;min-height:29px;height:auto;padding:5px 8px;gap:5px}
+.combat-page .fighter-tools button .icon {width:15px;height:15px}
+.combat-page .turn-spend button:not(.spent),.tactics .turn-spend button:not(.spent) {border-color:#9ccaad47;color:var(--mint)}
+:is(.combat-page,.tactics) .spent {color:var(--dim);text-decoration:line-through;background:transparent}
+.combat-page .focus-save,.combat-page .reserve-row {background:#d7ad5f13;border:1px solid #d7ad5f36;border-radius:9px;padding:10px 12px}
+.combat-page .focus-save strong,.combat-page .boss-ledger strong {color:var(--gold);font-size:14px}
+.combat-page .reserve-row small {display:block}
+.battle-record {gap:4px;border-bottom:1px solid var(--hair);padding-bottom:12px}
+.battle-record.reversed {opacity:.68}
+@media(max-width:680px) {
+  .combat-page .fighter {display:flex;flex-flow:row wrap}
+  .combat-page .fighter .adjust {margin-left:auto;max-width:100%;flex-wrap:wrap;gap:5px}
+  .combat-page .fighter-id {min-width:125px}
+  .combat-page .fighter-tools {padding:10px}
+  .combat-page .battle-menu button {font-size:13px;padding:8px}
+}
+@media (max-width:1100px) {
+  .stage .tactics {right:10px;top:70px}
+  .stage .tactics-row button {height:30px;min-height:30px;width:33px;padding:4px}
+  .stage:has(.inspector) .tactics:not(.open) {top:auto;bottom:72px}
+}
+@media(max-width:925px) and (min-height:690px) {
+  .tactics section {max-height:calc(65dvh - 267px)}
+}
+@media(max-height:550px) {
+  .stage .tactics {top:57px}
+  .stage .tactics.open {top:4px}
+  .tactics section {max-height:calc(100dvh - 156px)}
+}
+@media(max-width:635px) {
+  .stage .tactics {right:8px;top:58px}
+  .stage .tactics-row {padding:2px}
+  .tactics section {width:min(294px,85vw)}
+}
