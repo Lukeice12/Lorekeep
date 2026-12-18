@@ -1,3 +1,4 @@
+import {diceFinishes} from './sheet-style.mjs';
 import { h, icon } from './shared.mjs';
 
 import { castDice, parseDice, d20, signed } from './dice-model.mjs';
@@ -70,7 +71,8 @@ export function openDice({scope, initial={}, share, useTotal}={}) {
   tray.id='dice-tray';
   tray.setAttribute('aria-label','Dice tray');
   tray.innerHTML = '<div class="tray-header"><div class="row">'+icon('Dices',24)+'<h2>Dice tray</h2></div>'+
-    '<small>'+icon('Lock',13)+' Private roll</small><button type="button" aria-label="Close dice tray" class="ico subtle" data-do="close">'+icon('X')+'</button></div>'+
+    '<small>'+icon('Lock',13)+' Private roll</small><label class="tray-finish" title="Dice finish">'+icon('Sparkles',14)+
+    '<select aria-label="Dice finish">'+diceFinishes.map(([name],i)=>'<option value="'+i+'">'+h(name)+'</option>').join('')+'</select></label><button type="button" aria-label="Close dice tray" class="ico subtle" data-do="close">'+icon('X')+'</button></div>'+
     '<div class="tray-grid"><section class="tray-play"><div class="tray-felt">'+dial+
     '<canvas aria-hidden="true"></canvas><div class="tray-stamp"></div></div>'+
     '<div class="tray-score" aria-live="polite" aria-atomic="true"></div>'+
@@ -90,8 +92,23 @@ export function openDice({scope, initial={}, share, useTotal}={}) {
   document.body.append(tray);
   const $ = sel => tray.querySelector(sel);
   const canvas=$('canvas'), score=$('.tray-score'), field=$('[name=formula]'), tools=$('.tray-tools'), error=$('[role=alert]');
-  let mode=initial.mode||'normal', context=initial, result, cleanup, serial=0;
+  // A healing or charge roll already affected the saved sheet. Animate its
+  // actual faces exactly once. Later rerolls are ordinary standalone rolls.
+  const {resolvedRoll,...start}=initial;
+  let mode=initial.mode||'normal', context=start, result, cleanup, serial=0;
   const physics = import('./dice-physics.mjs');
+  const finish=$('.tray-finish select'),sheet=document.querySelector('.hero-stage .hero-sheet[data-dice-finish]');
+  let fallback=0;
+  try {fallback=Number(localStorage.getItem('lorekeep-dice-finish'));}catch{}
+  const skin=sheet?Number(sheet.dataset.diceFinish):fallback;
+  finish.value=String(Number.isInteger(skin)&&diceFinishes[skin]?skin:0);
+  let faces=[];
+  finish.onchange=()=>{
+    if(!sheet)try{localStorage.setItem('lorekeep-dice-finish',finish.value);}catch{}
+    // Repaint the same faces. Changing appearance cannot reroll, share or
+    // repeat a charge/healing action that already changed the sheet.
+    if(!finish.disabled&&faces.length)draw(faces,()=>{},true);
+  };
   const log = () => {
     $('[data-clear]').hidden = !records.length;
     $('#past').innerHTML = records.length ? records.map((r,i)=>
@@ -125,19 +142,31 @@ export function openDice({scope, initial={}, share, useTotal}={}) {
   }
   function draw(dice, done, preview=false) {
     const turn=++serial;
+    faces=dice;
+    finish.disabled=!preview;
     cleanup?.();
     cleanup=null;
     let settled=false;
-    const finish=()=>{ if (turn===serial && tray.open && !settled) { settled=true; done(); } };
+    const onSettle=()=>{ if (turn===serial && tray.open && !settled) { settled=true;finish.disabled=false;done(); } };
     physics.then(({throwDice})=>{
       if (!tray.open || turn!==serial) return;
-      cleanup=throwDice(canvas,dice,{reducedMotion:preview||matchMedia('(prefers-reduced-motion: reduce)').matches,onSettle:finish});
-    }).catch(finish);
+      cleanup=throwDice(canvas,dice,{reducedMotion:preview||matchMedia('(prefers-reduced-motion: reduce)').matches,onSettle,finish:Number(finish.value)});
+    }).catch(onSettle);
   }
-  function cast() {
+  function cast(settled) {
     error.textContent='';
     let r;
-    try { r={...context,...castDice(field.value,mode)}; }
+    try {
+      if(settled){
+        const {values}=settled;
+        let i=0;
+        r={...context,...castDice(field.value,mode,n=>{
+          const v=values?.[i++];
+          if(!Number.isInteger(v)||v<1||v>n)throw Error('Invalid saved die result.');
+          return v;
+        })};
+      }else r={...context,...castDice(field.value,mode)};
+    }
     catch (e) { error.textContent=e.message; return; }
     field.value=r.formula;
     controls();
@@ -148,7 +177,7 @@ export function openDice({scope, initial={}, share, useTotal}={}) {
     $('.tray-stamp').textContent=limited?'First 20 of '+r.values.length+' dice':'';
     score.innerHTML='<b>'+h(label(r))+'</b><span>'+h(r.formula)+' · Rolling…</span>';
     if (!r.count) {
-      ++serial; cleanup?.(); cleanup=null;
+      ++serial; cleanup?.(); cleanup=null;faces=[];finish.disabled=false;
       canvas.getContext('2d')?.clearRect(0,0,canvas.width,canvas.height);
       $('.tray-stamp').classList.add('fixed');
       $('.tray-stamp').innerHTML='<b>'+r.total+'</b>Fixed amount';
@@ -201,7 +230,7 @@ export function openDice({scope, initial={}, share, useTotal}={}) {
   tray.showModal();
   field.value=initial.formula||'1d20';
   controls(); log();
-  if (initial.formula) cast();
+  if (initial.formula) cast(resolvedRoll);
   else {
     score.innerHTML='<b>Choose a die to roll</b><span>Or enter a formula like 2d6+4.</span>';
     draw([4,6,8,10,12,20].map(sides=>({sides,value:sides})),()=>{},true);

@@ -557,3 +557,154 @@ dialog.folio-dialog {
     transition: none;
   }
 }
+.folio-heading, .folio-heading > div, .folio-tabs {
+  flex-wrap: wrap;
+}
+.folio-empty > .row {
+  justify-content: center;
+  margin-top: 18px;
+}
+.folio-author {
+  margin: 0 0 16px;
+}
+.folio-author button {
+  font-size: 13px;
+}
+.creature-dice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--rust);
+}
+.creature-dice button {
+  min-height: 34px;
+  padding: 6px 11px;
+  border-color: #e4c18845;
+  color: var(--gold);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.creature-rolls {
+  padding-top: 12px;
+  border-top: 1px solid var(--hair);
+  overflow-wrap: anywhere;
+}
+.creature-rolls b {
+  display: block;
+  margin-bottom: 6px;
+}
+dialog.creature-workshop {
+  width: min(775px, 96vw);
+}
+.creature-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 15px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+.creature-editor h3 {
+  margin-top: 6px;
+}
+.creature-stamp {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--hair);
+}
+.creature-stamp .tokenpic {
+  flex: 0 0 58px;
+  width: 58px;
+  height: 58px;
+}
+.creature-editor p {
+  font-size: 13px;
+  color: var(--sub);
+  line-height: 1.5;
+  margin-top: 5px;
+}
+.creature-grid,
+.creature-scores,
+.creature-features {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.creature-grid.identity {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.creature-grid.combat-values {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.creature-scores {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.creature-scores > div {
+  padding: 9px;
+  text-align: center;
+  background: var(--base);
+  border-radius: var(--radius);
+}
+.creature-scores input[type=number] {
+  text-align: center;
+  padding: 6px 0;
+  font-size: 16px;
+}
+.creature-scores small {
+  margin-top: 4px;
+  color: var(--gold);
+  font-size: 14px;
+}
+.creature-features {
+  grid-template-columns: minmax(0, 1fr);
+}
+.creature-features:empty {display: none}
+.creature-feature {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 15px;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: #1016144f;
+}
+.creature-feature legend {
+  color: var(--gold);
+  padding: 0 6px;
+  font-size: 13px;
+}
+.creature-feature .creature-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, .8fr) minmax(0, 1.1fr);
+}
+.creature-workshop .form-error:not(:empty) {
+  position: sticky;
+  bottom: -24px;
+  padding: 12px;
+  border: 1px solid var(--rust);
+  background: var(--panel);
+  border-radius: var(--radius);
+  z-index: 1;
+}
+@media (max-width: 760px) {
+  .folio-heading > div {width: 100%;gap: 7px}
+  .folio-heading button {flex-grow: 1}
+  .folio-tabs {gap: 0 12px;justify-content: flex-start}
+  .folio-tabs button {padding: 8px 0}
+  .creature-workshop .modal-body, .creature-workshop .modal-head, .creature-workshop .modal-foot {
+    padding: 12px;
+  }
+  .creature-workshop .form-error:not(:empty) {bottom: -12px}
+  .creature-workshop .modal-head h2 {font-size: 23px}
+  .creature-editor .creature-grid {grid-template-columns: repeat(2, minmax(0, 1fr));gap: 10px}
+  .creature-scores {grid-template-columns: repeat(3, minmax(0, 1fr))}
+  .creature-feature {padding: 9px}
+  .creature-editor .identity > label:first-child, .creature-editor .identity > label:last-child {
+    grid-column: 1 / -1;
+  }
+  .creature-grid > label > span {font-size: 12px}
+  .creature-grid input:not([type=checkbox]), .creature-grid select {padding: 10px 7px}
+}

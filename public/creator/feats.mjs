@@ -1,6 +1,7 @@
 // Digits index STR, DEX, CON, INT, WIS, CHA. A minimum score is an OR
 // across the listed abilities. Armor and class prerequisites are independent.
 import {revisedFeats,revisedStyles,revisedBoons,revisedAdditional,revisedOriginTips} from './revised-feats.mjs';
+import {olderFeats} from './older-feats.mjs';
 import {settingFeats} from './setting-feats.mjs';
 const general=(increase,tip,min='',requires='')=>({increase,tip,min,requires,level:4});
 const any='012345',mental='345';
@@ -81,13 +82,20 @@ export const boonRules={
 };
 export const additionalFeatRules={
   ...settingFeats,
+  ...olderFeats,
   ...revisedAdditional,
-  'Firearm Specialist':{tip:'Gain firearm proficiency. Once per rest, react to a misfire by rolling a d20 to exceed its score. A one-handed attack can allow a loaded Light firearm shot as a bonus action.'},
-  'Svirfneblin Magic':{requires:'Deep Gnome',tip:'Cast Nondetection on yourself at will. Once per long rest each, cast Blindness/Deafness, Blur and Disguise Self using Intelligence.'},
+  'Grappler (2014)':{source:'Basic Rules (2014)',min:'0',tip:'Gain advantage against someone you are grappling. You can spend your action to pin them with another grapple check. If successful, both of you are restrained.'},
+  'Firearm Specialist':{source:'Critical Role',tip:'Gain firearm proficiency. Once per rest, react to a misfire by rolling a d20 to exceed its score. A one-handed attack can allow a loaded Light firearm shot as a bonus action.'},
+  'Svirfneblin Magic':{source:'Elemental Evil Player’s Companion',requires:'Deep Gnome',tip:'Cast Nondetection on yourself at will. Once per long rest each, cast Blindness/Deafness, Blur and Disguise Self using Intelligence.'},
 };
 export const featRules={...generalRules,...boonRules,...additionalFeatRules};
 export const featTips={...revisedOriginTips,...styleRules,...Object.fromEntries(Object.entries(featRules).map(([name,r])=>[name,r.tip]))};
 export const ruleForFeat=name=>Object.hasOwn(featRules,name)?featRules[name]:Object.hasOwn(revisedFeats,name)?revisedFeats[name]:undefined;
 export const bonusKey=name=>'bonus.'+name.replace(/[^a-zA-Z0-9]/g,'');
 export const featEnergy=['Acid','Cold','Fire','Lightning','Thunder'];
-export const repeatable=new Set(['Ability Score Improvement','Skilled','Magic Initiate','Elemental Adept','Boon of Magic School Mastery']);
+export const repeatable=new Set(['Ability Score Improvement','Skilled','Magic Initiate','Elemental Adept','Elemental Adept (2014)','Boon of Magic School Mastery']);
+
+export const initiates=['Cleric','Druid','Wizard'].map(s=>'Magic Initiate ('+s+')');
+const schools=new Map(initiates.map(name=>[bonusKey(name),name.slice(16,-1)]));
+export const fixedSchool=key=>schools.get(key);
+export const baseFeat=name=>initiates.includes(name)?'Magic Initiate':name;

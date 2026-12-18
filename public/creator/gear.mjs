@@ -1,5 +1,6 @@
 // Equipment facts adapted from SRD 5.2.1, pp. 91-99. See attribution.mjs.
 // Costs in copper, weight per individual piece in pounds.
+import {optionalGear} from './extra-gear.mjs';
 const rows=[
   ["Alchemist’s Supplies","Tools",8,5000],
   ["Spellbook","Gear",3,5000],
@@ -186,7 +187,7 @@ const rows=[
   ["Sling bullets","Ammunition",0.075,4,20],
   ["Needles","Ammunition",0.02,100,50]
 ];
-export const gear=rows.map(([name,group,weight,price,a,b,c,mastery])=>{
+export const gear=[...rows,...optionalGear].map(([name,group,weight,price,a,b,c,mastery])=>{
   const result={name,group,weight,price,size:1};
   if (a&&typeof a==='string'&&/^(Martial|Simple) /.test(group)) {
     const range=c.match(/Range ([0-9/]+)/)?.[1];
@@ -198,4 +199,5 @@ export const gear=rows.map(([name,group,weight,price,a,b,c,mastery])=>{
   else if (a) Object.assign(result,{ac:a,required:b,stealth:c});
   return result;
 });
+export const coreGear=gear.slice(0,rows.length);
 export const gearIndex=new Map(gear.map(g=>[g.name,g]));

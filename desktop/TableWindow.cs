@@ -75,8 +75,8 @@ internal sealed class TableWindow : Form {
     private static readonly Regex Images = new Regex(@"\A/art/(people|floors|keep|monsters|kin|animals|wonders|homestead|lineages|prop-sheet|scenes)\.png\z");
     private static readonly Regex Maps = new Regex(@"\A/art/((coast|embersea|reaches)(-terrain)?|reaches-cover|steam-(world|terrain))\.png\z");
     private static readonly Regex Reads = new Regex(@"\A/api/(session|table|sheet/(mine|events)|state|health)\z");
-    private static readonly Regex Submissions = new Regex(@"\A/api/(admission|join|logout|party|rolls|market|move|beyond|room|sheet/(build|play|portrait|window))\z");
-    private static readonly Regex Picture = new Regex(@"\A/api/assets/[a-f0-9]{64}\.(png|jpg|webp)\z");
+    private static readonly Regex Submissions = new Regex(@"\A/api/(admission|join|logout|party|rolls|market|move|beyond|room|sheet/(build|play|portrait|window|library|companions))\z");
+    private static readonly Regex Picture = new Regex(@"\A/api/(?:assets/[a-f0-9]{64}\.(?:png|jpg|webp)|table/battle-map/[a-f0-9]{16}\.png)\z");
 
     internal TableWindow(CoreWebView2Environment env, TableLaunch launch, Action<string,string> notify, string popup = null) {
         environment=env;

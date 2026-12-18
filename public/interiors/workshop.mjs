@@ -154,7 +154,8 @@ export function scatterBrush(point,settings,plan,objects,random=Math.random) {
 export const customPiece = (art,p,angle=0) => {
   const terrain=art.kind==='terrain';
   return shape(terrain?'floor':'prop',p.x,p.y,art.w,art.h,angle,{artId:art.id,name:art.name,
-    ...(terrain ? {style:'grass',layer:'terrain'} : {asset:'custom',...(art.kind==='decor'?{layerId:'detail'}:{})})});
+    ...(terrain ? {style:'grass',layer:'terrain'} : {asset:'custom',
+      ...(['decor','reveal'].includes(art.kind)?{layerId:'detail'}:{}),...(art.kind==='reveal'?{hidden:true}:{})})});
 };
 
 // A return route is created explicitly. Existing passage links cannot be silently replaced.

@@ -1,3 +1,4 @@
+import {formOf} from '../form-health.mjs';
 import { barriers, clearRay } from './explore.mjs';
 import { surfaceLayer, onStroke } from './outdoors.mjs';
 import { inContour } from './terrain.mjs';
@@ -6,7 +7,7 @@ import { walkableStep, activeObjects } from './construction.mjs';
 const rough = new Set(['swamp','mud','snow','dune','scrub','water','deepwater','ice','lava']);
 const offsets = [[0,-1],[1,0],[0,1],[-1,0],[1,1],[1,-1],[-1,-1],[-1,1]];
 export function walkAllowance(actor, person, round) {
-  const speed = actor.walkSpeed ?? Number(String(person?.speed||'').match(/\b(\d{1,3})(?:\s*(?:ft\.?|feet))?\b/i)?.[1] ?? 30);
+  const speed = actor.walkSpeed ?? Number(String(formOf(person)?.speed||person?.speed||'').match(/\b(\d{1,3})(?:\s*(?:ft\.?|feet))?\b/i)?.[1] ?? 30);
   const spent = actor.walkRound === round ? actor.feetMoved || 0 : 0;
   return {speed,spent,left:Math.max(0,speed-spent),rough:actor.ignoreTerrain!==true};
 }

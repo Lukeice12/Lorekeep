@@ -1,3 +1,4 @@
+@import url('/encounter-planner.css');
 .stage .tactics {position:absolute;right:15px;top:15px;z-index:4;display:grid;justify-items:end;gap:7px;pointer-events:none;max-width:calc(100% - 24px)}
 .tactics-row,.tactics section {background:#171f1df7;border:1px solid #ffffff27;box-shadow:0 6px 16px #0005;border-radius:11px;padding:5px;pointer-events:auto}
 .tactics-row {display:flex;gap:1px}

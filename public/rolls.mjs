@@ -138,7 +138,7 @@ export function applyRollEffect(c,requestId,{damage=0,condition='',rounds=0,conc
     check(actor.focusChecks?.[0]?.requestId===r.id,'This concentration check has already ended.');
     resolveFocus(actor,concentration==='passed');
   }
-  if (damage) adjustHealth(actor,-damage);
+  if (damage) adjustHealth(actor,-damage,pc(c,r.characterId));
   if (condition.trim()) addCondition(c.combat,actor,condition,rounds);
   r.applied=true;
   r.effect={damage,condition:condition.trim(),rounds,concentration};

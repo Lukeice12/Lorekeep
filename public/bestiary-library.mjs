@@ -1,8 +1,11 @@
 import { srd } from './bestiary-data.mjs';
+import { revised } from './bestiary-revised.mjs';
+import { adventures } from './bestiary-adventures.mjs';
 import { domestic } from './bestiary-animals.mjs';
 import { variants } from './bestiary-variants.mjs';
 import { races } from './species.mjs';
 import { id } from './shared.mjs';
+import { customSource, featureRolls } from './bestiary-homebrew.mjs';
 
 // Each family of related creatures can share a portrait. Individual copies
 // can always change it or upload their own in the codex.
@@ -161,7 +164,26 @@ function creatureArt(key) {
   return faces.get(key.replace(/^giant-/, '').replace(/^swarm-of-(.*)s$/, '$1'));
 }
 export const crText = (cr) => ({ 0.125: '1/8', 0.25: '1/4', 0.5: '1/2' })[cr] ?? String(cr);
-export const profiles = [...srd.map((e) => ({ ...e, face: creatureArt(e.key) })), ...domestic, ...variants, ...races];
+const revisedFaces={
+  'allosaurus':146,'ankylosaurus':147,'animated-flying-sword':131,'animated-rug-of-smothering':117,'archelon':87,
+  'azer-sentinel':124,'bugbear-stalker':102,'bugbear-warrior':102,'centaur-trooper':206,'cultist-fanatic':51,
+  'giant-seahorse':177,'giant-venomous-snake':76,'gnoll-warrior':157,'goblin-boss':100,'goblin-minion':100,
+  'goblin-warrior':100,'guard-captain':46,'half-dragon':23,'hippopotamus':87,'hobgoblin-captain':198,'hobgoblin-warrior':198,
+  'incubus':22,'kobold-warrior':103,'merfolk-skirmisher':44,'minotaur-of-baphomet':112,'piranha':85,'pirate':47,
+  'pirate-captain':47,'priest-acolyte':48,'pteranodon':145,'sahuagin-warrior':152,'seahorse':177,'shrieker-fungus':121,
+  'sphinx-of-lore':114,'sphinx-of-valor':114,'sphinx-of-wonder':114,'succubus':22,'swarm-of-crawling-claws':94,
+  'swarm-of-piranhas':85,'swarm-of-venomous-snakes':76,'tough':47,'tough-boss':47,'troll-limb':104,'vampire':97,
+  'vampire-familiar':97,'venomous-snake':76,'warrior-infantry':46,'warrior-veteran':46,'werebear':53,'wereboar':55,
+  'wererat':73,'weretiger':65,'werewolf':52,
+};
+export const editionOf=e=>e.edition||(e.homebrew||e.group==='Races'?'House rules':'2014');
+export const sourceOf = p => p.source || (editionOf(p) === 'House rules' ? 'House rules' :
+  editionOf(p) === '2024' ? 'SRD 5.2.1' : 'SRD 5.1');
+export const sourceLabel = p => [sourceOf(p), p.page && 'p. ' + p.page].filter(Boolean).join(' · ');
+export const initiativeFor=p=>p.initiativeBonus??Math.floor((p.scores[1]-10)/2);
+const revisedArt=({key})=>revisedFaces[key.slice(6)]??creatureArt(key.slice(6));
+export const profiles = [...srd.map((e) => ({ ...e, face: creatureArt(e.key) })), ...domestic, ...variants, ...races,
+  ...revised.map(e=>({...e,face:revisedArt(e)})), ...adventures];
 export const index = new Map(profiles.map((e) => [e.key, e]));
 const highlights =
   'adult-red-dragon wolf race-elf owlbear mimic race-tiefling tiger lich race-dwarf giant-owl goblin unicorn race-dragonborn red-fox skeleton hydra race-orc cow archmage gelatinous-cube race-tabaxi vampire-vampire griffon warhorse'.split(
@@ -171,14 +193,21 @@ const clean = (s) =>
   s
     .toLowerCase()
     .replace(/[-/]/g, ' ')
-    .replace(/[^a-z0-9 ]/g, '');
+    .replace(/[^\p{L}\p{M}0-9 ]/gu, '');
 const rank = new Map(highlights.map((k, i) => [k, i]));
-const terms = new Map(
-  profiles.map((e) => [
-    e.key,
-    clean(
+// Keep the full-text search index out of the initial map load. Build it
+// only for the profiles a search reaches.
+const terms=new Map();
+function matches(e,words) {
+  if(!words[0])return true;
+  let entry=e.definition ? null : terms.get(e.key);
+  if(!entry){
+    entry=clean(
       [
         e.name,
+        editionOf(e),
+        sourceOf(e),
+        e.aliases?.join(' '),
         e.family,
         e.size,
         e.speed,
@@ -187,30 +216,35 @@ const terms = new Map(
         e.summary,
         e.group,
         e.alignment,
-        e.features?.flat(3).join(' '),
+        e.features?.flatMap(([label,rows])=>[label,...rows.flatMap(([name,value])=>[name,value])]).join(' '),
         e.info?.flat().join(' '),
         e.cr == null ? '' : 'CR ' + crText(e.cr),
       ].join(' '),
-    ),
-  ]),
-);
+    );
+    if(!e.definition)terms.set(e.key,entry);
+  }
+  return words.every(t=>entry.includes(t));
+}
 export function matching(
-  { group = 'All', family, size, challenge, move, variant, query = '', sort, starred },
+  { group = 'All', family, size, challenge, move, variant, edition, source, query = '', sort, starred },
   stars = new Set(),
+  authored = [],
 ) {
   const q = clean(query).trim(),
     words = q.split(/ +/);
   const level = challenge ? challenge.split(':').map(Number) : null;
-  const found = profiles.filter(
+  const found = (authored.length ? profiles.concat(authored) : profiles).filter(
     (e) =>
       (!starred || stars.has(e.key)) &&
-      (group === 'All' || group === e.group) &&
+      (group === 'All' || group === e.group || group === customSource && e.definition) &&
       (!family || family === e.family) &&
-      (!size || size === e.size) &&
+      (!size || size === e.size || size==='Small'&&e.info?.some(([field,v])=>field==='Type'&&v.startsWith('Medium or Small'))) &&
+      (!edition || edition===editionOf(e)) &&
+      (!source || source === sourceOf(e)) &&
       (!move || e.movement?.includes(move)) &&
       (!variant || e.variant===variant) &&
       (!level || (e.cr >= level[0] && e.cr <= level[1])) &&
-      words.every((t) => terms.get(e.key).includes(t)),
+      matches(e,words),
   );
   const order = (e) =>
     sort === 'asc'
@@ -268,8 +302,10 @@ export function draftProfile(p, character = false) {
   const subtitle = [p.size, p.family.toLowerCase()].join(' ');
   const extra = p.info.map(([label, txt]) => label + ' · ' + txt);
   const abilities = p.features.map(
-    ([label, items]) =>
-      label.toUpperCase() + '\n' + items.map(([name, desc]) => name + ' · ' + desc).join('\n\n'),
+    ([label, items]) => label.toUpperCase() + '\n' + items.map(([name, desc, action]) => {
+      const dice = action ? featureRolls(action) : [];
+      return name + ' · ' + (dice.length ? 'Roll ' + dice.join(', ') + (desc ? '\n' : '') : '') + desc;
+    }).join('\n\n'),
   );
   return {
     ...base,
@@ -279,10 +315,10 @@ export function draftProfile(p, character = false) {
     ac: p.ac,
     maxHp: p.maxHp,
     passive: p.passive,
-    initiativeBonus: Math.floor((p.scores[1] - 10) / 2),
+    initiativeBonus: initiativeFor(p),
     scores: [...p.scores],
     skills: p.skills,
-    actions: [[p.alignment, p.xp + ' XP', p.hpRoll].filter(Boolean).join(' · '), ...extra, ...abilities].join(
+    actions: [[p.edition && sourceLabel(p), p.alignment, p.xp + ' XP', p.hpRoll].filter(Boolean).join(' · '), ...extra, ...abilities].join(
       '\n\n',
     ),
   };

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -17,6 +17,7 @@ const {chromium}=createRequire(import.meta.url)('playwright');
 const online=process.argv.includes('--online');
 const program=resolve(process.argv.slice(2).find(a=>a!=='--online')||join('dist',readFileSync('dist/latest.txt','utf8').trim(),'Lorekeep','Lorekeep.exe'));
 if (online) delete process.env.JOIN_SHOTS;
+if (process.env.JOIN_SHOTS) mkdirSync('.test-output',{recursive:true});
 const profiles=[],errors=[];
 const wait=async(test,label,cycles=160)=>{
   for(let n=0;n<cycles;n++) {const result=await test();if(result)return result;await sleep(100);}
@@ -29,7 +30,15 @@ async function start(dm,app={}) {
   }
   const {home}=app;
   if(dm) {
-    const store=await openStore({file:join(home,'data','campaigns.sqlite'),seed:seedTable});
+    const seed=()=>{
+      const campaign=seedTable();
+      if(!online) Object.assign(campaign.entries.find(e=>e.id==='b'),{
+        species:'Dwarf',classLevel:'Fighter 3',ac:14,passive:12,initiativeBonus:2,speed:'30 ft.',
+        scores:[16,14,13,9,12,10],proficiency:2,face:2,details:{}
+      });
+      return campaign;
+    };
+    const store=await openStore({file:join(home,'data','campaigns.sqlite'),seed});
     store.close();
   }
   const port=createServer().listen(0,'127.0.0.1');
@@ -59,8 +68,13 @@ async function stop(app,keepProfile=false) {
   }
   await sleep(600);
   if(keepProfile) return;
-  try {rmSync(app.home,{recursive:true,force:true,maxRetries:10,retryDelay:300});}
-  catch {console.warn('A test profile is still in use.');}
+  // WebView2 can finish writing its cache after the main process exits.
+  // Retry the whole disposable profile if a nested directory reappears.
+  for(let n=0;n<8;n++) {
+    try {rmSync(app.home,{recursive:true,force:true,maxRetries:2,retryDelay:120});return;}
+    catch {await sleep(950);}
+  }
+  console.warn('A test profile is still in use.');
 }
 async function attach(app,match) {
   const target=await wait(async()=>(await app.targets()).find(t=>match(t.url)),'native guest window');
@@ -109,6 +123,181 @@ async function attach(app,match) {
     }};
 }
 const shot=(p,label)=>process.env.JOIN_SHOTS?p.screenshot({path:'.test-output/join-'+label+'.png'}):null;
+
+// Inspect the assets the packaged player window actually used. This runs
+// inside WebView2, so every read goes through TableWindow's route checks.
+async function playerAssets(table) {
+  const report=await table.run(`(async()=>{
+    await document.fonts.ready;
+    const resources=performance.getEntriesByType('resource').map(e=>new URL(e.name));
+    const paths=[...new Set(resources.filter(u=>u.origin===location.origin &&
+      /^\\/(?:guest|desktop|fonts|art)\\//.test(u.pathname)).map(u=>u.pathname))];
+    return {
+      foreign:resources.filter(u=>/^https?:$/.test(u.protocol)&&u.origin!==location.origin).length,
+      paths:await Promise.all(paths.map(async path=>{
+        const reply=await fetch(path,{cache:'no-store'});
+        const type=reply.headers.get('content-type');
+        const size=Number(reply.headers.get('content-length')) || (await reply.arrayBuffer()).byteLength;
+        return {path,status:reply.status,type,size};
+      }))
+    };
+  })()`);
+  assert.equal(report.foreign,0);
+  const files=report.paths.map(row=>row.path);
+  assert(files.some(p=>/^\/guest\/guest-[\w-]{8}\.mjs$/.test(p)),'Packaged guest entry');
+  assert(files.filter(p=>/^\/guest\/part-[\w-]{8}\.mjs$/.test(p)).length>=3,'Lazy guest chunks');
+  assert(files.some(p=>/^\/desktop\/style-[0-9a-f]{16}\.css$/.test(p)),'Compiled desktop stylesheet');
+  assert(files.some(p=>p.startsWith('/fonts/')),'Installed fonts');
+  for(const {path,status,type,size} of report.paths) {
+    assert.equal(status,200,path);
+    assert(size>0,path);
+    if(path.endsWith('.mjs')) {
+      assert.match(path,/^\/guest\/(guest|part)-[\w-]{8}\.mjs$/);
+      assert.match(type,/javascript/);
+    } else if(path.endsWith('.css')) assert.match(type,/text\/css/);
+    else if(path.endsWith('.woff2')) assert.match(type,/font\/woff2/);
+    else {
+      assert.match(path,/^\/art\/(people|floors|keep|monsters|kin|animals|wonders|homestead|lineages|prop-sheet|scenes)\.png$/);
+      assert.match(type,/image\/png/);
+    }
+  }
+  const blocked=await table.run(`Promise.all(['/art/reaches-cover.png','/art/steam-world.png','/bestiary.mjs',
+    '/guest/unavailable.mjs','/api/state'].map(async path=>(await fetch(path)).status))`);
+  assert.deepEqual(blocked,[403,403,403,403,403]);
+  const leaked=await table.run(`(async()=>{
+    const matches=/Secret Ruler|PRIVATE LORE|GM ONLY|SECRET CURSE|PRIVATE ALIAS|PRIVATE FIRE|SECRET AMULET|COVERED BOX/;
+    const snapshots=await Promise.all(['/api/table','/api/sheet/mine'].map(async path=>{
+      const response=await fetch(path);if(!response.ok)throw Error('Missing seat projection');
+      return response.text();
+    }));
+    return [document.body.innerText,...snapshots].some(text=>matches.test(text));
+  })()`);
+  assert.equal(leaked,false,'Private DM or other-seat data in a player projection');
+  console.log('PASS Packaged guest assets and local-only reads, '+files.length+' installed files, DM-only routes blocked');
+}
+
+async function localSheetJourney(dm,table) {
+  const library='dialog.lk-library[open]';
+  const book=(op,value)=>library+' [data-lib="'+op+'"]'+(value==null?'':'[data-key="'+value+'"]');
+  const click=async selector=>{await table.visible(selector);await table.click(selector);};
+  const change=async(selector,value,event='input')=>{
+    await table.visible(selector);
+    await table.run(`(()=>{
+      const el=document.querySelector(${JSON.stringify(selector)});
+      el.value=${JSON.stringify(value)};
+      el.dispatchEvent(new Event(${JSON.stringify(event)},{bubbles:true}));
+    })()`);
+  };
+  const has=(selector,text)=>table.until(
+    'document.querySelector('+JSON.stringify(selector)+')?.innerText.includes('+JSON.stringify(text)+')',text);
+  const ready=()=>table.visible('.hero-stage:not([aria-busy]) .hero-sheet');
+  const owner=()=>dm.evaluate(async()=>(await (await fetch('/api/state')).json()).campaigns[0].entries.find(e=>e.id==='b'));
+  const sheetLibrary=async()=>{
+    await click('[data-hero=library]');
+    await has(library+' [role=status]','private');
+  };
+  await table.run('performance.setResourceTimingBufferSize(1600)');
+  await dm.locator('aside [data-do=nav][data-id=character]').click();
+  await dm.locator('[data-do=detail][data-id=b]').first().click();
+  await dm.locator('.hero-stage:not([aria-busy]) .hero-sheet').waitFor();
+  assert.match(await dm.locator('.hs-name').first().innerText(),/Oren/);
+  await sheetLibrary();
+  await click(book('kind','Spell'));
+  await change(library+' [type=search]','Witch Bolt');
+  await click(book('row','spell:14:Witch Bolt'));
+  await has(library+' .lk-reader','30 feet');
+  await click(book('row','spell:24:Witch Bolt'));
+  await has(library+' .lk-reader','60 feet');
+  await click(book('save'));
+  await has(library+' [role=status]','Saved to your library');
+  await click(book('tab','mine'));
+  await has(library+' .lk-reader h2','Witch Bolt');
+  assert.equal(await table.run('document.querySelectorAll("[data-lib=share],[data-lib=publish]").length'),0);
+  await table.screenshot('rules-library');
+  await click(book('close'));
+  console.log('PASS Guest opened both rules editions and saved a private spell from the active sheet');
+
+  await dm.locator('[data-hero=tab][data-value=inventory]').click();
+  await click('[data-hero=tab][data-value=inventory]');
+  await click('[data-hero=armory]');
+  const catalog='dialog.cb-library[open]';
+  const item='Ring of Protection';
+  await change(catalog+' [data-search=item]',item);
+  await has(catalog+' .cb-gear-entry',item);
+  await click(catalog+' .cb-gear-entry [data-cb=addItem]');
+  await has(catalog+' [data-gear-status]',item);
+  await click('[data-gear-close]');
+  await ready();
+  await has('.hs-gear',item);
+  const equipped=dm.locator('.hs-gear').filter({hasText:item}).first();
+  await equipped.waitFor();
+  const ring=async()=> (await owner()).details.inventory.find(r=>r.name===item);
+  assert.equal((await ring()).equipped,false);
+  assert.equal((await owner()).ac,14);
+  await click('.hs-gear [data-value=equipped]');
+  await wait(async()=>(await ring())?.equipped,'ring equipped on DM sheet');
+  assert.equal((await owner()).ac,14);
+  await ready();
+  await click('.hs-gear [data-value=attuned]');
+  await wait(async()=>(await ring())?.attuned,'ring attunement on DM sheet');
+  await ready();
+  await equipped.locator('[data-value=equipped]').filter({hasText:'Equipped'}).waitFor();
+  await equipped.locator('[data-value=attuned]').filter({hasText:'Attuned'}).waitFor();
+  assert.equal((await owner()).ac,15);
+  await has('.hs-shield','15');
+  await dm.locator('.hs-shield').filter({hasText:'15'}).waitFor();
+  await table.screenshot('gear-equipped');
+  assert.equal((await owner()).resources.hp,16);
+  console.log('PASS Magic ring granted and equipped, AC 14 to 15 only after attunement on both active sheets');
+
+  await click('[data-hero=style]');
+  await change('.look-chooser [data-ensemble]','39','change');
+  await click('.look-chooser [data-style-tab=dice]');
+  await table.visible('.look-chooser canvas[data-finish="39"]');
+  await table.until('document.querySelector(".look-chooser img[data-finish=\\\"39\\\"]")?.naturalWidth>0','rendered die sample');
+  await table.screenshot('style-preview');
+  await click('dialog.look-chooser[open] [type=submit]');
+  const applied='.hero-sheet[data-palette="39"][data-backdrop="39"][data-dice-finish="39"] .hs-face .look-ring';
+  await table.visible(applied);
+  await dm.locator(applied).waitFor();
+  assert.deepEqual((await owner()).details.cosmetics,{palette:39,frame:39,backdrop:39,dice:39});
+  await shot(dm,'style-synced');
+  await click('[data-hero=dice]');
+  await table.visible('#dice-tray [aria-label="Dice finish"]');
+  assert.equal(await table.run('document.querySelector("#dice-tray select").value'),'39');
+  await click('#dice-tray [data-do=die][data-id="20"]');
+  await table.visible('#dice-tray .tray-score strong');
+  await table.screenshot('style-dice');
+  await click('[aria-label="Close dice tray"]');
+  console.log('PASS Eclipse set reached the DM and the player dice tray in the installed app');
+
+  await sheetLibrary();
+  await dm.locator('[data-hero=library]').click();
+  const hostBook=dm.locator(library);
+  const dmClick=(op,value)=>dm.locator(book(op,value)).first().click();
+  await hostBook.locator('[role=status]').filter({hasText:'private'}).waitFor();
+  await dmClick('tab','mine');
+  assert.equal(await hostBook.locator('[data-lib=row]').count(),0);
+  await dmClick('tab','all');
+  await dmClick('kind','Spell');
+  await hostBook.getByRole('searchbox').fill('Cure Wounds');
+  await dmClick('row','spell:24:Cure Wounds');
+  await hostBook.locator('.lk-reader .lk-rule:not([aria-busy])').waitFor();
+  await dmClick('share');await dmClick('publish');
+  await hostBook.locator('[role=status]').filter({hasText:'Shared at this table'}).waitFor();
+  await click(book('reload'));
+  await click(book('tab','table'));
+  await has(library+' .lk-reader h2','Cure Wounds');
+  await table.visible(library+' .lk-reader .lk-rule:not([aria-busy])');
+  await table.screenshot('shared-rule');
+  await playerAssets(table);
+  await click(book('close'));
+  await dmClick('close');
+  await dm.locator('#modal [data-hero=close]').click();
+  await dm.locator('aside [data-do=nav][data-id=players]').click();
+  await dm.locator('[data-room=member]').filter({hasText:'Finch'}).waitFor();
+  console.log('PASS DM shared a rule into the guest Rules library without accessing private saved choices');
+}
 try {
   const host=await start(true),friend=await start(false);
   const dm=host.page;
@@ -198,6 +387,7 @@ try {
   await wait(()=>dm.evaluate(async()=>(await (await fetch('/api/state')).json()).campaigns[0].entries.find(e=>e.id==='b').resources?.hp===16),'live HP on host');
   await sheet.close();
   console.log('PASS HP edits from the native character pop-out reach both guest and host');
+  if(!online) await localSheetJourney(dm,table);
   await table.close();
   if (!online) {
     await stop(friend,true);
@@ -213,6 +403,15 @@ try {
   assert.equal(await table.run('document.body.dataset.guest'),'player');
   assert(!(await player.evaluate(()=>JSON.stringify(localStorage))).includes(parseJoin(code).pin));
   assert.equal(await player.evaluate(async()=>(await (await fetch('/api/state')).json()).campaigns[0].name),localCampaign);
+  if(!online) {
+    await table.click('.guest-nav [data-id=sheet]');
+    await table.visible('.hero-sheet[data-palette="39"][data-dice-finish="39"]');
+    await table.click('[data-hero=tab][data-value=inventory]');
+    await table.until(`['Ring of Protection','Equipped','Attuned'].every(word=>document.querySelector('.hs-gear')?.innerText.includes(word))`,'saved ring after guest restart');
+    await table.until('document.querySelector(".hs-shield")?.innerText.includes("15")','restored effective armor class');
+    await table.screenshot('restored-gear');
+    console.log('PASS Appearance, gear and attunement survived a full restart of the guest app');
+  }
   await room('member').filter({hasText:'Finch'}).click();
   await dm.locator('[data-do=roomRemove]').click();
   await submit(dm).click();

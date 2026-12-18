@@ -10,6 +10,8 @@ import { MAX_REQUEST_BYTES } from './lib/assets.mjs';
 import { portraitBodyLimit } from './lib/portraits.mjs';
 import { sheetEvents } from './lib/sheet-events.mjs';
 import { createHosting } from './lib/hosting.mjs';
+import {companionCatalog} from './lib/sheet-companions.mjs';
+import {sheetLibrary,libraryLimit} from './lib/sheet-library.mjs';
 import { saveBuild } from './lib/character-builder.mjs';
 import { playSheet, sheetWindow } from './lib/hero-actions.mjs';
 import { assistantAccess, createAssistant } from './lib/assistant.mjs';
@@ -134,6 +136,12 @@ export async function createCampaignServer(store, directory = PUBLIC, assistant 
         throw new InputError('Invalid request path.');
       }
       check(path.startsWith('/') && !path.startsWith('//'), 'Invalid request path.');
+      if (path.startsWith('/api/table/battle-map/')) {
+        method(req,res,['GET','HEAD']);
+        const pixels=await room.seatMap(path);
+        res.writeHead(200,{'Content-Type':'image/png','Content-Length':pixels.byteLength,'Cache-Control':'private, no-store'});
+        return res.end(req.method==='HEAD' ? undefined : pixels);
+      }
       if(path==='/api/room'){
         method(req,res,['POST']);
         check(req.headers.origin === 'http://'+req.headers.host,'Use the host application to manage guests.',403);
@@ -148,6 +156,17 @@ export async function createCampaignServer(store, directory = PUBLIC, assistant 
       if (path==='/api/sheet/events') {
         method(req,res,['GET']);
         return events.connect(res,null,req.headers['x-lorekeep-wait']==='1');
+      }
+      if(path==='/api/sheet/companions'){
+        method(req,res,['POST']);
+        check(req.headers.origin==='http://'+req.headers.host,'Use the host window to access this sheet.',403);
+        const command=await body(req,2048);
+        return json(res,200,companionCatalog(store.read(),command));
+      }
+      if(path==='/api/sheet/library'){
+        method(req,res,['POST']);
+        check(req.headers.origin==='http://'+req.headers.host,'Use the host window to access the library.',403);
+        return json(res,200,sheetLibrary(store,await body(req,libraryLimit)));
       }
       if (path === '/api/sheet/build' || path === '/api/sheet/play' || path === '/api/sheet/window' || path === '/api/sheet/portrait') {
         method(req, res, ['POST']);

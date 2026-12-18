@@ -11,6 +11,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { openStore } from '../lib/state.mjs';
 import { core } from '../public/creator/catalog.mjs';
+import { encounterPacks } from '../public/encounter-packs.mjs';
 
 const {chromium}=createRequire(import.meta.url)('playwright');
 const folder=mkdtempSync(join(tmpdir(),'Lorekeep test '));
@@ -33,6 +34,18 @@ const wait=async(test,label,cycles=160)=>{
   throw Error('Timed out waiting for '+label);
 };
 let child, browser;
+const legacyName='Merit of the Watch';
+const scene=encounterPacks.find(p=>p.id==='counterfeit-helm');
+const snapshot=page=>page.evaluate(async()=>{
+  const res=await fetch('/api/state',{cache:'no-store'});
+  if(!res.ok)throw Error('The desktop host did not authorize this window.');
+  return res.json();
+});
+const shot=async(page,key)=>{
+  if(!process.env.SHEET_SHOTS)return;
+  await page.evaluate(()=>document.fonts.ready);
+  await page.screenshot({path:join(process.env.SHEET_SHOTS,'desktop-dm-'+key+'.png')});
+};
 // Each WebView2 control has its own DevTools target. Playwright's browser
 // context for the DM window does not always enumerate the second control.
 async function checkPopup(label,matches,inspect) {
@@ -48,6 +61,8 @@ async function checkPopup(label,matches,inspect) {
     const [message]=await reply;
     const data=JSON.parse(message.data);
     assert.equal(data.id,id);
+    if(data.error||data.result.exceptionDetails)
+      throw Error(data.error?.message||data.result.exceptionDetails.exception?.description||'Popup evaluation failed');
     return data.result.result.value;
   }
   try {
@@ -143,6 +158,220 @@ async function checkSheet(page) {
   await card.waitFor();
   console.log('PASS Native sheet window, dark mode, custom spell, class and spell selection, leveling, rest and live DM updates');
 }
+async function checkCharacterFile(page){
+  const before=await snapshot(page),original=before.campaigns[0].entries.find(e=>e.name==='Ellis Grey');
+  await page.locator('#results [data-do=detail][data-id="'+original.id+'"]').click();
+  await page.locator('#modal [data-hero=exportCharacter]').click();
+  const file=page.locator('.hc-dialog[open]'),submit=file.locator('button[type=submit]');
+  assert.equal(await file.locator('[name=notes]').isChecked(),false);
+  await file.locator('[name=notes]').check();
+  // Capture the real WebView2 download at the link click. Prevent its default
+  // action so the desktop never prompts for a destination or uses Downloads.
+  const output=await submit.evaluate(async button=>{
+    const make=URL.createObjectURL;
+    let download,blob,href;
+    const intercept=event=>{
+      if(!event.target.matches('a[download]'))return;
+      event.preventDefault();
+      download={name:event.target.download,local:event.target.href===href&&href.startsWith('blob:'+location.origin+'/')};
+    };
+    try{
+      document.addEventListener('click',intercept,true);
+      URL.createObjectURL=function(value){blob=value;href=make.call(URL,value);return href;};
+      button.click();
+      if(!download)throw Error('Missing local character download.');
+      return {...download,text:await blob.text()};
+    }finally{
+      URL.createObjectURL=make;
+      document.removeEventListener('click',intercept,true);
+    }
+  });
+  assert.equal(output.local,true);assert.equal(output.name,'Lorekeep - Ellis Grey.lorekeep.json');
+  const exported=JSON.parse(output.text).character;
+  assert.equal(exported.details.backstory,'The last watch.');
+  assert.equal(exported.id,undefined);
+  assert(exported.details.spellbook.some(s=>s.name==='Torchlight'));
+  await page.locator('#modal [data-hero=close]').click();
+  const select=async()=>{
+    await page.locator('[data-do=importCharacter]').click();
+    assert(await submit.isDisabled());
+    await file.locator('[type=file]').setInputFiles({name:output.name,mimeType:'application/json',buffer:Buffer.from(output.text)});
+    await file.locator('[data-review] h3').filter({hasText:'Ellis Grey'}).waitFor();
+    assert.match(await file.locator('[data-review]').textContent(),/Paladin 5.*Torchlight/s);
+  };
+  await select();
+  await file.locator('.hc-foot [data-cancel]').click();
+  assert.equal((await snapshot(page)).revision,before.revision);
+  await select();await submit.click();
+  await page.locator('#modal[open] .hs-name').filter({hasText:'Ellis Grey'}).waitFor();
+  await page.locator('.sheet-attack:has-text("Torchlight") [data-id="1d20+3"]').waitFor();
+  const rows=(await snapshot(page)).campaigns[0].entries;
+  assert.equal(rows.length,before.campaigns[0].entries.length+1);
+  assert.deepEqual(rows.find(e=>e.id===original.id),original);
+  const copy=rows.find(e=>e.id!==original.id&&e.name===original.name);
+  assert.equal(copy.visible,false);assert.equal(copy.resources.hp,original.maxHp);
+  assert.deepEqual(copy.build,original.build);assert.equal(copy.details.backstory,original.details.backstory);
+  await page.locator('#modal [data-hero=close]').click();
+  console.log('PASS Native WebView2 character file, local Blob, file input, cancellation and new private PC with custom spell');
+}
+async function checkLegacy(page){
+  const library=page.locator('dialog.lk-library[open]');
+  const status=re=>library.locator('footer [role=status]').filter({hasText:re}).waitFor();
+  const choose=(act,key)=>library.locator('[data-lib="'+act+'"]'+(key?'[data-key="'+key+'"]':'')).first().click();
+  const state=async()=> (await snapshot(page)).campaigns[0];
+  const pc=async()=> (await state()).entries.find(e=>e.name===legacyName);
+  const slot=async()=> (await pc()).details.slots[2];
+  const rev=(await snapshot(page)).revision;
+  await page.locator('aside [data-do=rulesLibrary]').click();
+  await status(/private/);
+  assert.equal(await library.locator('[data-lib=tab][data-key=sheet]').count(),0);
+  await choose('tab','inbox');
+  await library.getByRole('button',{name:'For review',exact:true}).waitFor();
+  await library.getByText(/Players can send individual saved entries here/).waitFor();
+  await choose('tab','all');
+  await choose('kind','Spell');
+  await library.getByRole('searchbox').fill('Cure Wounds');
+  const reference=library.locator('.lk-reader .lk-rule:not([aria-busy])').first();
+  for(const [year,edition,amount] of [['24',/2024 · SRD 5\.2\.1/,/2d8/i],['14',/2014 · SRD 5\.1/,/1d8/i]]){
+    await choose('row','spell:'+year+':Cure Wounds');
+    await reference.waitFor();
+    assert.match(await reference.innerText(),edition);
+    assert.match(await reference.innerText(),amount);
+    assert.match(await reference.innerText(),/CC BY 4\.0/);
+  }
+  await choose('save');await status(/Saved to your library/);
+  await choose('tab','mine');await reference.waitFor();
+  await shot(page,'legacy-library');
+  await choose('tab','all');await choose('kind','Class');
+  await library.getByRole('searchbox').fill('Cleric');
+  await choose('row','class:14:Cleric');
+  assert.match(await library.locator('[data-lib=use]').first().innerText(),/New character/);
+  assert.equal((await snapshot(page)).revision,rev,'Library reads and bookmarks must not edit the campaign');
+  await choose('use');
+  const builder=page.locator('dialog.character-builder[open]:not(.lk-library)');
+  const field=name=>builder.locator('[data-field="'+name+'"]').first();
+  const step=name=>builder.locator('nav [data-value="'+name+'"]').click();
+  await field('name').fill(legacyName);
+  assert.equal(await field('edition:Cleric').inputValue(),'2014');
+  const path=builder.locator('[data-panel="Cleric-Cleric Subclass-1"]');
+  if(!await field('subclass:Cleric').isVisible())await path.locator('summary').click();
+  await field('subclass:Cleric').selectOption('Life Domain');
+  await field('level:Cleric').selectOption('5');
+  await step('Equipment');
+  await field('pick:kit.Cleric.armor').selectOption('Chain Mail');
+  await field('pick:kit.Cleric.holy').selectOption('Emblem');
+  await builder.locator('[data-cb=pack][data-value="class:0"]').click();
+  await builder.locator('[data-cb=suggest]').first().click();
+  await step('Review');
+  assert.deepEqual(await builder.locator('.cb-issue.error').allTextContents(),[]);
+  await builder.locator('.cb-bottom [data-cb=commit]').click();
+  await page.locator('.hero-sheet .hs-name').filter({hasText:legacyName}).waitFor();
+  const saved=await pc();
+  assert.equal(saved.build.settings.rules,'2014');
+  assert.equal(saved.build.classes[0].edition,2014);
+  assert.equal(saved.build.classes[0].level,5);
+  assert.equal(saved.build.classes[0].subclass,'Life Domain');
+  assert.equal(saved.details.hitRecovery,'half');
+  assert(saved.details.inventory.some(r=>r.meta?.catalog==='14-chain-mail'&&r.equipped));
+  assert(saved.details.inventory.some(r=>r.meta?.catalog==='14-emblem'));
+  console.log('PASS Native standalone rules library loads both SRDs, stores a private bookmark and creates a 2014 Life Cleric with legacy gear');
+  await page.locator('.hero-sheet [data-hero=tab][data-value=spells]').click();
+  const spell=page.locator('.hs-spell').filter({hasText:'Cure Wounds'}).first();
+  assert.equal(await spell.locator('[data-do=sheetRoll]').first().getAttribute('data-id'),'1d8+7');
+  await spell.locator('.hs-edit-name').click();
+  const drawer=page.locator('.hero-drawer:not([hidden])');
+  await drawer.locator('.lk-rule:not([aria-busy])').first().waitFor();
+  assert.match(await drawer.innerText(),/2014 · SRD 5\.1/);
+  assert.match(await drawer.innerText(),/2d8\+8 · Disciple of Life \+4 HP/);
+  await drawer.locator('[data-panel-action=close]').first().click();
+  await spell.locator('[data-hero=cast]').click();
+  const cast=page.locator('dialog.hc-dialog[open]');
+  assert.equal(await cast.locator('[data-cast-roll="1"]').innerText(),'1d8+7');
+  assert.equal(await cast.locator('[data-cast-roll="2"]').innerText(),'2d8+8');
+  assert.equal(await cast.locator('[data-cast-roll="3"]').innerText(),'3d8+9');
+  assert.match(await cast.locator('[data-cast="2"]').innerText(),/3 \/ 3 available/);
+  await shot(page,'legacy-cast');
+  await cast.locator('[data-cast-roll="2"]').click();
+  await cast.waitFor({state:'hidden'});
+  await page.locator('#dice-tray .roll').first().waitFor();
+  assert.equal(await page.locator('#dice-tray [name=formula]').inputValue(),'2d8+8');
+  await page.locator('#dice-tray [data-do=close]').click();
+  await wait(async()=> (await slot()).used===1,'level 2 spell slot spent');
+  const campaignId=(await state()).id;
+  const target=new URL(page.url()).origin+'/#sheet/'+encodeURIComponent(campaignId)+'/'+encodeURIComponent(saved.id);
+  await page.locator('.hero-sheet [data-hero=pop]').click();
+  await checkPopup('legacy cleric',url=>url===target,async evaluate=>{
+    await wait(()=>evaluate('document.querySelector(".hs-name")?.innerText.includes("Cleric 5")'),'level five Cleric in pop-out');
+    await evaluate('document.querySelector("[data-hero=library]").click()');
+    await wait(()=>evaluate('document.querySelector(".lk-library [role=status]")?.textContent.includes("private")'),'host library in separate window');
+    await evaluate('document.querySelector("[data-lib=tab][data-key=mine]").click()');
+    await wait(()=>evaluate('document.querySelector(".lk-reader .lk-rule:not([aria-busy])")?.innerText.includes("2014 · SRD 5.1")'),'saved 2014 spell in pop-out');
+    await evaluate('document.querySelector("[data-lib=close]").click()');
+    await evaluate('document.querySelector("[data-hero=longRest]").click()');
+    await wait(()=>evaluate('!!document.querySelector(".rest-review [type=submit]")'),'long rest preview');
+    await evaluate('document.querySelector(".rest-review [type=submit]").click()');
+    await wait(async()=> (await slot()).used===0,'long rest restores level 2 slot');
+    await wait(()=>evaluate('!document.querySelector(".rest-review[open]")'),'long rest saved');
+  });
+  await wait(async()=>{
+    const row=page.locator('.hs-spell').filter({hasText:'Cure Wounds'}).first();
+    return await row.isVisible()&&await row.locator('[data-hero=cast]').isEnabled();
+  },'main sheet ready after pop-out rest');
+  await spell.locator('[data-hero=cast]').click();
+  assert.match(await cast.locator('[data-cast="2"]').innerText(),/3 \/ 3 available/);
+  await page.keyboard.press('Escape');
+  await cast.waitFor({state:'hidden'});
+  await page.locator('#modal [data-hero=close]').click();
+  console.log('PASS Native legacy spell details, upcast dice, slot spending and pop-out long rest with a shared private library');
+}
+async function checkEncounters(page){
+  const q=selector=>page.locator(selector);
+  const initial=(await snapshot(page)).revision;
+  await q('aside [data-id=bestiary]').click();
+  await q('[data-ref-filter=edition]').selectOption('2024');
+  await q('#ref-search').fill('adult red dragon');
+  await q('[data-do=refView][data-id=srd24-adult-red-dragon]').click();
+  const dragon=q('#modal[open]');
+  assert.match(await dragon.innerText(),/SRD 5\.2\.1/);
+  assert.match(await dragon.innerText(),/Fiery Rays/);
+  await dragon.locator('[data-do=close]').first().click();
+  await q('aside [data-do=nav][data-id=combat]').click();
+  await q('[data-do=encounterPlan]').first().click();
+  const planner=q('dialog.encounter-planner[open]');
+  await planner.locator('[data-plan-mode=browse]').click();
+  assert.equal(await planner.locator('[data-pack]').count(),encounterPacks.length);
+  await planner.locator('[name=packQuery]').fill('wheelhouse');
+  await planner.locator('[data-pack="'+scene.id+'"]').click();
+  const preview=planner.locator('.scene-preview');
+  assert((await preview.innerText()).includes(scene.twist));
+  // The installed window only serves the combined stylesheet. A stray CSS
+  // import used to leave this whole planner without any of its layout rules.
+  assert.equal(await planner.locator('.plan-tabs').evaluate(el=>getComputedStyle(el).display),'grid');
+  assert.equal(await preview.evaluate(el=>getComputedStyle(el).borderRadius),'11px');
+  assert.equal(await planner.locator('.scene-results').evaluate(el=>getComputedStyle(el).overflowY),'auto');
+  assert(await preview.evaluate(el=>el.clientWidth>200&&el.scrollWidth<=el.clientWidth+1));
+  await shot(page,'encounter-pack');
+  await planner.locator('[data-stage="'+scene.id+'"]').click();
+  assert.match(await planner.locator('.encounter-roster').innerText(),/Clockwork Horror/);
+  await planner.locator('[name=creature]').fill('wolf');
+  await planner.locator('[name=edition]').selectOption('2014');
+  await planner.locator('.encounter-choices [data-pick=wolf][data-delta="1"]').click();
+  await planner.locator('[name=enemyInit]').fill('13');
+  assert.equal((await snapshot(page)).revision,initial,'Previewing and staging a pack does not create campaign entries');
+  await planner.locator('button[type=submit]').click();
+  await planner.waitFor({state:'hidden'});
+  const campaign=(await snapshot(page)).campaigns[0];
+  const actors=campaign.combat.combatants;
+  assert.equal(actors.length,3);
+  assert(actors.every(a=>a.initiative===13));
+  const copies=actors.map(a=>campaign.entries.find(e=>e.id===a.entryId));
+  assert.deepEqual(copies.map(e=>e.name).sort(),['Clockwork Horror','Clockwork Horror 2','Wolf']);
+  assert(copies.every(e=>e.type==='npc'&&!e.visible));
+  await q('.battle-brief summary').click();
+  const notes=await q('.battle-brief').innerText();
+  for(const text of [scene.title,scene.hook,scene.field,scene.tactics,scene.twist])assert(notes.includes(text));
+  console.log('PASS Native DM bestiary, styled encounter pack preview, 2014 roster addition, private actors and DM-only battle notes');
+}
 async function run(){
   child=start();
   await wait(()=>fetch(origin+'/json/version').then(r=>r.ok).catch(()=>false),'test WebView');
@@ -180,6 +409,9 @@ try{
   await page.locator('#modal [name="detail.coins.gp"]').waitFor();
   await page.locator('#modal .modal-head [data-do=close]').click();
   await checkSheet(page);
+  await checkCharacterFile(page);
+  await checkLegacy(page);
+  await checkEncounters(page);
   await page.locator('aside [data-id=atlas]').click();
   await page.locator('#page div.atlas').waitFor();
   console.log('PASS Bundled character import shortcut and editable inventory');
@@ -230,7 +462,7 @@ try{
     await page.keyboard.press('Escape');
     await manual.waitFor({state:'hidden'});
   } finally {await page.evaluate(()=>{delete navigator.clipboard;delete window.copiedDownload;});}
-  console.log('PASS Sharing copies only the public download page and works without clipboard permission');
+  console.log('PASS Sharing copies only the private download page and works without clipboard permission');
   await page.locator('[data-do=backup]').click();
   await page.locator('dialog[open]').getByText('Backup saved').waitFor();
   assert(readdirSync(join(folder,'data','backups')).some(s=>s.endsWith('.json')));
@@ -246,7 +478,15 @@ try{
   await stop();
   assert(!existsSync(join(folder,'data','campaigns.sqlite')));
   const store=await openStore({file:selected});
-  try {assert.equal(store.read().campaigns.length,2);} finally {store.close();}
+  try {
+    const {campaigns}=store.read();
+    assert.equal(campaigns.length,2);
+    const hero=campaigns[0].entries.find(e=>e.name===legacyName);
+    assert.equal(hero.build.classes[0].edition,2014);
+    assert.equal(hero.details.slots[2].used,0);
+    assert.equal(campaigns[0].combat.combatants.length,3);
+    assert.deepEqual(store.shelves.read(JSON.stringify(['host'])).entries,[{link:'spell:14:Cure Wounds'}]);
+  } finally {store.close();}
   console.log('PASS Clean shutdown, existing library selection and saved campaigns after reopening');
 } catch(err) {
   console.error(err.message);

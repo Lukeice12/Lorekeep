@@ -1,0 +1,225 @@
+dialog.encounter-planner {
+  width: min(940px, 96vw);
+}
+.encounter-planner .modal-body {
+  gap: 14px;
+  padding: 16px 22px 18px;
+}
+.encounter-planner .modal-head,
+.encounter-planner .modal-foot {
+  padding: 13px 22px;
+}
+.encounter-planner button:disabled {
+  cursor: not-allowed;
+}
+.encounter-planner .form-error:not(:empty) {
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+  border: 1px solid var(--rust);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+}
+.plan-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 4px;
+  padding: 4px;
+  background: var(--base);
+  border-radius: 10px;
+}
+.plan-tabs button {
+  color: var(--sub);
+  border-color: transparent;
+  background: none;
+}
+.plan-tabs button[aria-pressed=true],
+.scene-results button[aria-pressed=true] {
+  background: var(--active);
+  border-color: #e4c18869;
+  color: var(--gold);
+}
+.plan-tabs b {
+  color: var(--gold);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.plan-target {
+  display: grid;
+  align-items: center;
+  gap: 16px;
+  grid-template-columns: 145px minmax(0, 1fr);
+}
+.plan-target .budget-party[open] {
+  align-self: start;
+}
+.plan-target .budget-party .stack {
+  gap: 8px;
+}
+.plan-target [data-budget-party] {
+  overflow: auto;
+  max-height: 135px;
+}
+.plan-editor,
+.scene-browser,
+.encounter-planner .modal-body > * {
+  min-width: 0;
+  flex-shrink: 0;
+}
+.plan-editor .split,
+.scene-filters {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+.scene-filters {
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+.scene-count {
+  margin: 12px 0;
+}
+.scene-split {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 37fr) minmax(0, 63fr);
+}
+.scene-results, .scene-preview {
+  max-height: clamp(322px, calc(92dvh - 402px), 650px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.scene-results {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.scene-results button {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  text-align: left;
+  white-space: normal;
+  padding: 11px 9px;
+  border-color: var(--hair);
+  line-height: 1.4;
+  font-size: 14px;
+}
+.scene-results .scene-level {
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.scene-results .icon {
+  color: var(--dim);
+}
+.scene-preview, .scene-staged, .encounter-roster {
+  background: var(--base);
+  border: 1px solid var(--hair);
+  border-radius: 11px;
+  padding: 16px;
+}
+.scene-preview h3 {
+  margin: 6px 0 15px;
+  font-size: 27px;
+  outline: none;
+}
+.scene-back {
+  display: none;
+}
+.scene-cast {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+  gap: 10px;
+}
+.scene-cast > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.scene-cast .tokenpic {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+}
+.scene-over {
+  color: var(--rust);
+}
+.scene-action {
+  margin: 15px 0 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--hair);
+  font-size: 14px;
+}
+.encounter-notes {
+  display: grid;
+  gap: 13px;
+  margin-top: 15px;
+}
+.encounter-notes p {
+  font-size: 14px;
+  line-height: 1.55;
+  margin-top: 4px;
+}
+.battle-brief summary,
+.scene-staged summary {
+  font: 550 19px/1.3 var(--serif);
+  color: var(--gold);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.scene-staged {
+  border-color: #e4c18850;
+  padding: 10px 15px 14px;
+}
+.scene-staged > small {
+  margin-top: 7px;
+}
+.encounter-roster, .encounter-choices {
+  gap: 9px;
+}
+.encounter-choices {
+  max-height: 255px;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+.encounter-choices > div, .encounter-roster > div {
+  flex-shrink: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.encounter-choices > div > div {
+  min-width: 0;
+}
+@media (min-width: 761px) {
+  .battle-brief .encounter-notes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 26px;
+  }
+}
+@media (max-width: 760px) {
+  .encounter-planner .modal-body {padding: 12px;gap: 11px}
+  .encounter-planner .modal-head, .encounter-planner .modal-foot {padding: 10px 12px}
+  .encounter-planner .modal-head h2 {font-size: 22px}
+  .plan-tabs {grid-template-columns: auto 1fr}
+  .plan-tabs button {font-size: 13px;padding: 8px 7px;gap: 6px}
+  .plan-tabs .icon {display: none}
+  .plan-target {grid-template-columns: 110px minmax(0, 1fr);gap: 10px}
+  .plan-target .budget-party[open] {grid-column: 1/-1}
+  .scene-filters {grid-template-columns: repeat(2, minmax(0, 1fr));gap: 10px}
+  .scene-filters .field:first-child {grid-column: 1/-1}
+  .scene-split {display: block}
+  .scene-results, .scene-preview {max-height: none;overflow: visible;scrollbar-gutter: auto}
+  .scene-browser:not(.show-scene) .scene-preview,
+  .scene-browser.show-scene :is(.scene-results, .scene-filters, .scene-count) {display: none}
+  .scene-back {display: flex;padding: 0 0 7px}
+  .scene-preview {padding: 12px}
+  .scene-preview h3 {font-size: 24px}
+  .scene-action button {flex-grow: 1}
+  .plan-editor .split {grid-template-columns: minmax(0, 1fr)}
+  .encounter-roster {padding: 12px}
+  .encounter-choices .row {gap: 6px}
+  .encounter-choices .row > button {padding: 8px}
+}

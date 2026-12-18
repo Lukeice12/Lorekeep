@@ -1,5 +1,8 @@
 // Short play reminders for selectable class abilities. Resource costs refer
 // to the parent pool so a new option never creates a second set of dice.
+import {specialistTips} from './specialist-guide.mjs';
+import {subclassTips} from './subclass-guide.mjs';
+import {formulaeAt} from './specialists.mjs';
 export const maneuverTips={
   Ambush:'Add your superiority die to Initiative or Dexterity (Stealth). You must be able to act.',
   'Bait and Switch':'Spend 5 feet of movement to trade places with a willing, capable neighbor. Neither provokes. Give one of you the die as an AC bonus until your next turn starts.',
@@ -90,13 +93,24 @@ export const optionTips={...maneuverTips,...shotTips,...metamagicTips,...invocat
   'Cast through Manifest Mind':'While the spectral mind is present, use its position and senses as the origin of a Wizard spell you cast on your turn.',
   'Reactive Resistance':'When acid, cold, fire, lightning or poison would harm you, use your reaction for resistance against that instance of damage.',
 };
+const curses=Object.fromEntries(Object.entries(specialistTips).filter(([name])=>name.startsWith('Blood Curse of ')));
+const mutagens=Object.fromEntries(formulaeAt(20).map(name=>[name,specialistTips[name]]));
+const classOptions=names=>Object.fromEntries(names.map(name=>[name,subclassTips[name]]));
+const openSea=classOptions(['Marine Layer','Fury of the Tides']);
+const cobalt=classOptions(['Extort Truth','Mind of Mercury','Debilitating Barrage']);
 const optionGroups={
+  'Blood Maledict':{...curses,'Rite Focus':specialistTips['Rite Focus']},Mutagencraft:mutagens,
+  'Channel Divinity':openSea,'Paladin · Channel Divinity':openSea,Ki:cobalt,'Monk’s Focus':cobalt,
   'Combat Superiority':maneuverTips,'Martial Adept':maneuverTips,'Adept Marksman':shotTips,
   Metamagic:metamagicTips,'Metamagic Adept':metamagicTips,
   'Eldritch Invocations':invocationTips,'Eldritch Adept':invocationTips,
 };
 export function optionGroup(name) {return Object.hasOwn(optionGroups,name)?optionGroups[name]:null;}
 export function optionCost(name) {
+  if (Object.hasOwn(curses,name)||name==='Rite Focus') return {units:1,label:'1 Blood Maledict'};
+  if (Object.hasOwn(mutagens,name)) return {units:1,label:'1 dose'};
+  if (Object.hasOwn(openSea,name)) return {units:1,label:'1 Channel Divinity'};
+  if (Object.hasOwn(cobalt,name)) return name==='Debilitating Barrage'?{units:3,label:'3 points'}:{units:1,label:'1 point'};
   if (Object.hasOwn(maneuverTips,name)) return {units:1,label:'1 superiority die'};
   if (Object.hasOwn(shotTips,name)) return {units:1,label:'1 grit'};
   if (Object.hasOwn(metamagicTips,name)) return ['Heightened Spell','Quickened Spell'].includes(name)?

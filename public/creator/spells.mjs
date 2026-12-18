@@ -343,11 +343,17 @@ const rows=[
   ["Word of Recall",6,"Conjuration",["Cleric"],"Action","5 feet","V","Instantaneous",0,175],
   ["Zone of Truth",2,"Enchantment",["Bard","Cleric","Paladin"],"Action","60 feet","V, S","10 minutes",0,175,"","charisma"]
 ];
+// Apply published errata after reading the SRD so the 2014 data stays independent.
+// https://www.dndbeyond.com/sources/dnd/sae/players-handbook#FlamingSphere
 const base=rows.map(([name,level,school,classes,time,range,components,duration,ritual,page,attack,save,roll,type])=>
-  ({name,level,school,classes:artificerList.has(name)?[...classes,'Artificer']:classes,
+  ({name,level,school:name==='Flaming Sphere'?'Evocation':school,classes:artificerList.has(name)?[...classes,'Artificer']:classes,
     time,range,components,duration,ritual:!!ritual,page,alias:spellAliases[name],attack,save,roll,type,concentration:duration.startsWith('Concentration')}));
 export const spells=[...base,...extraSpells];
 export const spellSource=s=>s.source||'SRD 5.2.1';
+// These 43 earlier spells have the same mechanics in both books. Search
+// either title without charging the player for a second learned spell.
+export const spellSources=s=>s.source==='Elemental Evil Player’s Companion'?
+  [s.source,'Xanathar’s Guide to Everything']:[spellSource(s)];
 export const spellIndex=new Map(spells.map(s=>[s.name,s]));
 export const spellKey=name=>String(name||'').trim().toLowerCase().replaceAll("'",'’').replace(/[‐–]/g,'-');
 const byName=new Map();

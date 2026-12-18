@@ -1,6 +1,8 @@
 // A row can have an optional identity shared by the spellbook, equipment, or
 // features and its attack shortcut. IDs are local to the character, never URLs.
 import { parseDice } from './dice-model.mjs';
+import {validPowers} from './authored-powers.mjs';
+import {validEnchantment} from './enchantment.mjs';
 
 export const actionTimes = {action:'Action',bonus:'Bonus action',reaction:'Reaction',other:'Other'};
 export const collections = {inventory:'item',spellbook:'spell',features:'action',attacks:'attack'};
@@ -10,16 +12,31 @@ const choices = {
   mode:['melee','ranged','other'], activation:Object.keys(actionTimes),
   recovery:['short','long','manual'],
 };
-const lengths={base:120,damageType:60,range:80,description:6000,duration:100,components:100,school:60,
+const lengths={catalog:80,craft:120,base:120,damageType:60,range:80,description:6000,duration:100,components:100,school:60,
   source:120,category:100,rarity:60,material:400,area:90,casting:160,tags:250,attunement:300,properties:400,book:120};
-const flags=['customized','mastery','proficient','concentration','ritual','autoEquip','managed','granted','atWill','isContainer','canAttune','magic','consumable','canEquip','legacy','alwaysPrepared'];
-const numeric={hit:[-999,999],dc:[1,999],stat:[1,6],bonus:[-999,999],shortRecover:[1,999],restValue:[0,999],shortMinimum:[1,999],costCp:[0,999999999],armor:[0,999],strength:[0,99],chargeMax:[1,999],chargesUsed:[0,999],capacity:[0,999999],ability:[1,6],castAt:[0,9]};
+const flags=['customized','mastery','proficient','concentration','ritual','autoEquip','managed','emptyMagic','granted','atWill','isContainer','canAttune','magic','consumable','canEquip','legacy','alwaysPrepared'];
+const numeric={bundleSize:[1,999999],hit:[-999,999],dc:[1,999],stat:[1,6],bonus:[-999,999],shortRecover:[1,999],restValue:[0,999],shortMinimum:[1,999],costCp:[0,999999999],armor:[0,999],strength:[0,99],chargeMax:[1,999],chargesUsed:[0,999],capacity:[0,999999],ability:[1,6],castAt:[0,9]};
 const plain=(s,n)=>typeof s==='string' && s.length<=n && !/[\x00-\x1f\x7f]/.test(s);
+export function validStoredSpell(s){
+  if(!s||Object.getPrototypeOf(s)!==Object.prototype||!plain(s.name,120)||!s.name.trim()||
+    !Number.isInteger(s.level)||s.level<1||s.level>5)return false;
+  const {name,level,...roll}=s;
+  return Object.keys(roll).every(k=>['damage','damageType','hit','dc','save','legacy'].includes(k))&&validMeta(roll);
+}
 export function validMeta(meta) {
   if (!meta || typeof meta!=='object' || Object.getPrototypeOf(meta)!==Object.prototype) return false;
   if ('chargesUsed' in meta&&(!meta.chargeMax||meta.chargesUsed>meta.chargeMax)) return false;
   for (const [k,v] of Object.entries(meta)) {
-    if (k==='ref'||k==='freeRef'||k==='container') {
+    if(k==='powers'){
+      if(!validPowers(v,meta))return false;
+    }else if(k==='enchant'){
+      if(!['weapon','item'].includes(meta.kind)||!validEnchantment(v)||meta.catalog)return false;
+    }else if(k==='storedSpells'){
+      if(!Array.isArray(v)||v.length>5||!v.every(validStoredSpell)||!meta.chargeMax||
+        v.reduce((sum,s)=>sum+s.level,0)!==(meta.chargesUsed||0))return false;
+    } else if (k==='catalog') {
+      if (typeof v!=='string'||!/^(14|24)-[a-z0-9-]{1,77}$/.test(v)) return false;
+    } else if (k==='ref'||k==='freeRef'||k==='container') {
       if (typeof v!=='string' || !/^[a-z][a-z0-9-]{1,48}$/.test(v)) return false;
     } else if (k==='weight') {
       if (!Number.isFinite(v) || v<0 || v>99999) return false;

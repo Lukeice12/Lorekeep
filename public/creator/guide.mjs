@@ -1,7 +1,8 @@
 // Brief play reminders, written for the sheet. See attribution.mjs.
 import {backgroundTips} from './origins.mjs';
-import {ancestryTips} from './ancestry-guide.mjs';
+import {ancestryTips,earlierAncestryTips} from './ancestry-guide.mjs';
 import {optionTips} from './option-guide.mjs';
+import {hunterStyles} from './critical.mjs';
 import {featTips} from './feats.mjs';
 import {subclassTips} from './subclass-guide.mjs';
 import {specialistTips} from './specialist-guide.mjs';
@@ -234,6 +235,8 @@ function classSummary(name) {
   ].join('\n');
 }
 export function tipFor(name,source) {
+  if(Object.hasOwn(earlierAncestryTips,source)&&Object.hasOwn(earlierAncestryTips[source],name))return earlierAncestryTips[source][name];
+  if(source==='Blood Hunter'&&Object.hasOwn(hunterStyles,name))return hunterStyles[name];
   if (name==='Shape Self'&&source==='Lorwyn Changeling') return ancestryTips['Shape Self (Lorwyn Changeling)'];
   if (Object.hasOwn(revisedTips,source)&&Object.hasOwn(revisedTips[source],name)) return revisedTips[source][name];
   if (name?.startsWith('Core ')&&name.endsWith(' Traits')) return classSummary(name.slice(5,-7));

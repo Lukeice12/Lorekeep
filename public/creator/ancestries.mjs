@@ -16,7 +16,8 @@ const spellborn=(name,spells,stat,rule={})=>define(name,{spells,stat,...rule});
 const known=(name,rule={})=>define(name,{source:'Expanded rules',...rule});
 const legacyDwarf='Darkvision|Dwarven Resilience|Dwarven Combat Training|Tool Proficiency|Stonecunning (2014)';
 const legacyElf=longLimbs+'|Elf Weapon Training';
-const infernal={...dark,resist:['Fire'],stat:5,spells:[magic('Thaumaturgy'),magic('Hellish Rebuke',3),magic('Darkness',5)]};
+const infernal={...dark,resist:['Fire'],stat:5,spells:[magic('Thaumaturgy'),magic('Hellish Rebuke',3),magic('Darkness',5)],
+  casting:{'Hellish Rebuke':{castAt:2,damage:'3d10',damageType:'Fire',activation:'reaction',save:'dexterity',note:'Innate cast at level 2 · 3d10 fire, half on a Dexterity save.'}}};
 const bonusSkill={choices:1},sail={swim:true};
 const lorwyn=(traits,rule)=>define(traits,{source:'Lorwyn: First Light',...rule});
 const wyrm=(traits,colors,power)=>define('Draconic Ancestry|Breath Weapon|Draconic Resistance|'+traits,
@@ -32,7 +33,7 @@ export const ancestryRules={
   'Wood Elf':legacy(legacyElf+'|Fleet of Foot|Mask of the Wild',{...elf,speed:35}),
   Drow:legacy(longLimbs+'|Sunlight Sensitivity|Drow Magic|Drow Weapon Training',
     {...deep,skills:['perception'],weapons:['Rapier','Shortsword','Hand Crossbow'],spells:[magic('Dancing Lights'),magic('Faerie Fire',3),magic('Darkness',5)],stat:5}),
-  'Eladrin Elf':legacy(legacyElf+'|Fey Step',{...elf,shortStep:true}),
+  'Eladrin Elf':legacy(legacyElf+'|Fey Step',{...elf,shortStep:true,stat:3,spells:[magic('Misty Step')],casting:{'Misty Step':{pool:'Fey Step'}}}),
   'Forest Gnome':legacy('Darkvision|Gnome Cunning|Natural Illusionist|Speak with Small Beasts',
     {...dark,...small,speed:25,spells:[magic('Minor Illusion')],stat:3}),
   'Rock Gnome':legacy('Darkvision|Gnome Cunning|Artificer’s Lore|Tinker',{...dark,...small,speed:25,training:['Tinker’s Tools']}),
@@ -48,12 +49,15 @@ export const ancestryRules={
     {...dark,resist:['Radiant','Necrotic'],stat:5,spells:[magic('Light'),magic('Lesser Restoration',3),magic('Daylight',5)]}),
   'Aarakocra (2014)':element('Flight|Talons',{speed:25,fly:50,natural:[4,'Slashing']}),
   'Deep Gnome (2014)':element('Darkvision|Gnome Cunning|Stone Camouflage',{...deep,...small,speed:25}),
-  'Air Genasi (2014)':element('Unending Breath|Mingle with the Wind',{stat:2,spells:[magic('Levitate')]}),
-  'Earth Genasi (2014)':element('Earth Walk|Merge with Stone',{stat:2,spells:[magic('Pass without Trace')]}),
+  'Air Genasi (2014)':element('Unending Breath|Mingle with the Wind',{stat:2,spells:[magic('Levitate')],
+    casting:{Levitate:{noMaterial:true,note:'This innate cast requires no material component.'}}}),
+  'Earth Genasi (2014)':element('Earth Walk|Merge with Stone',{stat:2,spells:[magic('Pass without Trace')],
+    casting:{'Pass without Trace':{noMaterial:true,note:'This innate cast requires no material component.'}}}),
   'Fire Genasi (2014)':element('Darkvision|Fire Resistance|Reach to the Blaze',
     {...dark,resist:['Fire'],stat:2,spells:[magic('Produce Flame'),magic('Burning Hands',3)]}),
   'Water Genasi (2014)':element('Acid Resistance|Amphibious|Call to the Wave|Swim',
-    {resist:['Acid'],swim:30,stat:2,spells:[magic('Shape Water'),magic('Create or Destroy Water',3)]}),
+    {resist:['Acid'],swim:30,stat:2,spells:[magic('Shape Water'),magic('Create or Destroy Water',3)],
+      casting:{'Create or Destroy Water':{castAt:2,note:'Innate cast at level 2 · Up to 20 gallons or a 35-foot cube.'}}}),
   'Goliath (2014)':element('Natural Athlete|Stone’s Endurance|Powerful Build|Mountain Born',{skills:['athletics'],powerful:true,resist:['Cold']}),
   Aarakocra:spellborn('Flight|Talons|Wind Caller',[magic('Gust of Wind',3)],null,{fly:true,natural:[6,'Slashing']}),
   'Air Genasi':spellborn('Darkvision|Unending Breath|Lightning Resistance|Mingle with the Wind',
@@ -164,3 +168,10 @@ export function ancestryFor(b) {
 export const availableSizes=species=>ancestryRules[species]?.sizes||(['Human','Tiefling'].includes(species)?both.sizes:
   ['Gnome','Halfling'].includes(species)?small.sizes:['Medium']);
 export const racialSpells=(b,level)=>(ancestryFor(b)?.spells||[]).filter(([,at])=>level>=at).map(([name])=>name);
+export function innateCast(source,name){
+  if(source==='Svirfneblin Magic'&&name==='Nondetection')
+    return {noMaterial:true,range:'Self',note:'Only on yourself, without a material component.'};
+  if(!Object.hasOwn(ancestryRules,source))return;
+  const rules=ancestryRules[source].casting;
+  return rules&&Object.hasOwn(rules,name)?rules[name]:undefined;
+}

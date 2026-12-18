@@ -1,3 +1,4 @@
+import {hasFeature} from './feat-effects.mjs';
 // Resource rules shared by the rest preview, private actions and the party rest.
 // Preserve free-form Hit Dice on older sheets unless we can read every group.
 const dice={barbarian:12,bard:8,cleric:8,druid:8,fighter:10,monk:8,paladin:10,ranger:10,
@@ -26,9 +27,11 @@ export function hitPools(sheet) {
 }
 export const diceText=groups=>groups.map(g=>g.left+'/'+g.max+' d'+g.sides).join(', ');
 export const conMod=sheet=>Math.floor(((sheet.scores?.[2]??10)-10)/2);
+export const minimumHealing=sheet=>hasFeature(sheet.details,'Durable (2014)')?Math.max(2,2*conMod(sheet)):1;
 export function useDice(sheet,rolls) {
   if (!Array.isArray(rolls) || rolls.length>20) throw Error('Choose up to 20 available Hit Dice.');
   const groups=hitPools(sheet), parts=[];
+  const floor=minimumHealing(sheet);
   let healing=0;
   for (const roll of rolls) {
     if (!roll || typeof roll!=='object' || Object.keys(roll).some(k=>k!=='index'&&k!=='face') ||
@@ -36,7 +39,7 @@ export function useDice(sheet,rolls) {
     const {index,face}=roll,g=groups[index];
     if (!g || g.left<=0) throw Error('No more dice in this pool. Reopen the rest to check your Hit Dice.');
     if (face<1||face>g.sides) throw Error('Enter the result of a d'+g.sides+' before modifiers.');
-    const amount=Math.max(1,face+conMod(sheet));
+    const amount=Math.max(floor,face+conMod(sheet));
     healing+=amount;
     parts.push({index,sides:g.sides,face,amount});
     g.left--;
@@ -111,6 +114,8 @@ export function restSummary(sheet,long,recovery=sheet.details?.hitRecovery) {
 export function recoverSheet(sheet,long,recovery) {
   const {dice,regained,slots,features}=restSummary(sheet,long,recovery);
   if (regained) (sheet.details??={}).hitDice=diceText(dice);
+  if (sheet.details?.mutagens)delete sheet.details.mutagens;
+  if (long) for(const card of sheet.details?.companions||[]) delete card.active;
   if (long&&resourceful(sheet)) (sheet.details??={}).inspiration=true;
   for (const s of slots) spendSlot(sheet,s.level,!!s.pact,0);
   for (const f of features) sheet.details.features[f.index].uses-=f.amount;
@@ -127,10 +132,11 @@ export function recoveryOptions(sheet) {
       ['natural','Natural Recovery','druid',6],['sorcery','Sorcerous Restoration','sorcerer',5]]) {
     const level=levels.get(cls)||0;
     const index=features.findIndex(f=>f.name===label&&f.max>(f.uses||0));
-    if (level<min||index<0) continue;
+    const earlier=features[index]?.meta?.legacy||sheet.build?.classes?.some(c=>c.name.toLowerCase()===cls&&c.edition===2014);
+    if (level<(earlier&&id==='natural'?2:earlier&&id==='sorcery'?20:min)||index<0) continue;
     if (id==='sorcery') {
       const pool=features.findIndex(f=>['Font of Magic','Sorcery Points'].includes(f.name)&&f.uses>0);
-      if (pool>=0) rows.push({id,label,index,pool,limit:Math.min(features[pool].uses,Math.floor(level/2))});
+      if (pool>=0) rows.push({id,label,index,pool,limit:Math.min(features[pool].uses,earlier?4:Math.floor(level/2))});
       continue;
     }
     const limit=Math.ceil(level/2);
@@ -172,6 +178,8 @@ export function recoverOptional(sheet,choices) {
   for (const {index} of spent) features[index].uses=(features[index].uses||0)+1;
 }
 export function tireless(sheet) {
+  const ranger=sheet.build?.classes?.find(c=>c.name==='Ranger')||sheet.details?.origins?.classes?.find(c=>c.name==='Ranger');
+  if(ranger?.edition===2014)return !!sheet.details?.features?.some(f=>f.name==='Tireless');
   return classDice(sheet).some(c=>c.name.toLowerCase()==='ranger'&&c.max>=10);
 }
 export function resourceful(sheet) {

@@ -34,7 +34,9 @@ export const moreBackgrounds={
   'Folk Hero':older('animal handling,survival','Artisan’s Tools','Rustic Hospitality',[10,'Background Tool','Shovel','Pot, Iron','Common Clothes','Pouch'],{tools:['Land Vehicles']}),
   'Guild Artisan':older('insight,persuasion','Artisan’s Tools','Guild Membership',[15,'Background Tool','Letter of Introduction','Traveler’s Clothes','Pouch'],{languages:1}),
   'Guild Merchant':older('insight,persuasion','Navigator’s Tools','Guild Membership',[15,'Mule','Cart','Letter of Introduction','Traveler’s Clothes','Pouch'],{languages:1}),
-  'Haunted One':older('','','Heart of Darkness',[0,'Monster Hunter’s Pack','Trinket','Common Clothes'],{languages:2,options:['arcana','investigation','religion','survival']}),
+  'Haunted One':older('','','Heart of Darkness',[0,'Monster Hunter’s Pack','Trinket','Common Clothes'],{
+    source:'Curse of Strahd · Character Options',silver:1,languages:2,options:['arcana','investigation','religion','survival'],
+    requiredLanguages:['Abyssal','Celestial','Deep Speech','Draconic','Infernal','Primordial','Sylvan','Undercommon']}),
   'Hermit (2014)':older('medicine,religion','Herbalism Kit','Discovery',[5,'Case, Map or Scroll','Blanket','Common Clothes','Herbalism Kit'],{languages:1}),
   'Noble (2014)':older('history,persuasion','Gaming Set','Position of Privilege',[25,'Fine Clothes','Signet Ring','Pedigree','Purse'],{languages:1}),
   Knight:older('history,persuasion','Gaming Set','Retainers',[25,'Fine Clothes','Signet Ring','Pedigree','Purse'],{languages:1}),

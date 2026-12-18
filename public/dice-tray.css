@@ -130,3 +130,13 @@
   #dice-tray #past { max-height:220px }
   .tray-modes button { font-size:11px }
 }
+
+#dice-tray .tray-finish { display:inline-flex; min-width:0; align-items:center; gap:4px; color:var(--gold); max-width:32% }
+#dice-tray .tray-finish select { min-width:0; width:126px; background:#161b1f; color:var(--gold); border:1px solid #e8c28558; border-radius:6px; min-height:32px; font-size:12px; padding:4px 6px }
+@media(max-width:590px) {
+  #dice-tray .tray-finish svg,#dice-tray .tray-header small { display:none }
+  #dice-tray .tray-finish { margin-left:auto; max-width:35% }
+  #dice-tray .tray-header { gap:5px }
+  #dice-tray .tray-header .row { flex-wrap:nowrap; gap:4px }
+  #dice-tray .tray-header h2 { white-space:nowrap; font-size:19px }
+}

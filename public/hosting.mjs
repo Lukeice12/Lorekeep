@@ -112,7 +112,7 @@ export function mountHosting(root, host) {
    <p>For a direct invitation, click <b>Invite</b> and send one personal link per person. They can paste it into <b>Join game</b> or open it in a browser.</p>
    <p>Cloudflare gives the guest page a temporary HTTPS address. Keep Lorekeep running and click <b>Close table</b> when you finish.</p>
    <p>Players can close the guest window and use <b>Join game → Rejoin last table</b> while their session is active. Signing out ends the session.</p>
-   <p>Reopening creates a new address. Share the new code and select a returning player’s saved seat during review, or send a <b>New invitation</b>. Players can download private tags in <b>Codex → My private NPC names</b> before you close, then restore them at the new table.</p>
+   <p>Reopening creates a new address. Share the new code and select a returning player’s saved seat during review, or send a <b>New invitation</b>. Assign a new seat to a different person. A saved seat keeps its private rules library. Players can export their rules under <b>Library → Saved</b> and download private tags in <b>Codex → My private NPC names</b> before you close, then restore them at the new table.</p>
    <h3>Friends on the same network</h3>
    <p>Choose your private network or VPN address and click <b>Open table</b>. Use the group code or personal invitations the same way. Local HTTP is unencrypted.</p>
    <h3>Using a fixed address</h3>
@@ -288,8 +288,8 @@ export function mountHosting(root, host) {
         confirm(
           remove ? 'Remove access?' : 'Replace invitation?',
           remove
-            ? 'This member loses access immediately. Their character stays in the party.'
-            : 'Any current link and session for this member will stop working.',
+            ? 'This member loses access immediately. Their character stays in the party. If they want to keep private saved rules, let them export their library first.'
+            : 'The old link and session will stop working. This invitation keeps the same private rules library and character assignment. Give it only to the same person.',
           async () => {
             const data = await call(remove ? 'remove' : 'reissue', { id: member.id });
             info = data;

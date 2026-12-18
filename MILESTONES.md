@@ -1,0 +1,85 @@
+# Lorekeep development log
+
+This is the project handoff for the private Windows release following 0.1.11. Entries record what has actually been checked. Source code, test output and signed releases are authoritative for the version in use. Keep credentials, names of private campaigns, character data, screenshots of accounts and source-book exports out of this log.
+
+## 18 December 2026 · Private access
+
+- The source repository and the existing download repository are private. Anonymous requests for the download repository and the previous installer returned HTTP 404. The download repository contains the installer instructions, with a matching pinned commit in the release script.
+- Publishing checks the visibility of both repositories. The Windows updater uses GitHub access for the download repository and separate per-user Windows encryption for an optional read token. It validates release signatures and does not send GitHub credentials to redirected asset hosts.
+- Version 0.1.11 used the public endpoint. A one-time upgrade is needed for those installations. The new installer and automatic private update path still need final release checks.
+
+## 18 December 2026 · Character creation and imports
+
+- Compared the signed-in builder and library against Lorekeep without removing or changing any characters. The account showed eight titles for both Owned and Owned plus Shared. The signed-in class chooser showed 25 choices. The background and species pickers showed 11 named backgrounds plus custom, and 31 species choices. Checked visible feat and spell lists for an existing character as well.
+- All 1,829 equipment rows visible in that account's picker matched a Lorekeep entry by name and edition after alias and variant corrections. This checks coverage of the accessible rows. It cannot certify every item effect or entitlements on someone else's account.
+- Added separate 2014 and revised progression, spell permissions, class resources and starting equipment. Checked the original handbook's 361 spell names and class lists against Wizards' spell index. Full open rules are available on demand for 319 earlier and 339 revised spells. Added source selection, flexible origin training, custom backgrounds, optional class features, 42 original handbook feats and separate subclass unlocks.
+- Added the earlier Artificer and four original specialist paths. All 66 infusion choices and 56 revised plans create gear. The workbench tracks active creations. Inventory changes update the sheet and follow matching combat stats without replacing DM overrides.
+- Added searchable equipment, purchases, grants, attunement, consumable and charged actions, spell storage and release. Existing imported and customized rows retain their identity and edits. The private library can save reusable sheet content, export and import personal entries and share a selected entry with a campaign. Personal shelves are held outside campaign snapshots.
+- Verified 1,043 subclass and level combinations through build, projection and reopen. A run before the creature changes passed 454 Node tests. Targeted desktop and mobile browser checks covered the creator, earlier classes, workbench, armory, spell storage and library.
+
+## 18 December 2026 · Creatures and next checks
+
+- Added 330 revised open stat blocks alongside 334 earlier ones. Checked the revised records against the official SRD PDF and verified edition filtering, placement and combat in a browser. Generated a compact set of 171 beast forms for the creator.
+- In progress at 03:58 UTC — companion cards, transformation rules, additional earlier subclasses, adventure creatures and an independent privacy review. Rerun the full suites and validate the packaged Windows app before publishing to both private repositories.
+
+## 18 December 2026 · 04:11 UTC
+
+- Earlier subclasses now include all 61 original paths from Xanathar’s Guide and Tasha’s Cauldron across 432 milestone builds and reopenings. Twelve shared names needed separate earlier behavior. Fixed additional grants for Shadow Magic, the Grave Domain and the Genie. The library indexes 27 class versions, 207 subclass versions, 180 backgrounds, 100 species, 327 feats, 977 spell versions and 2,692 gear or service options at this point.
+- Added 42 adventure and familiar profiles, including all 10 creatures from Monstrous Compendium Vol. 1. The Bestiary now has 874 entries including 76 playable ancestry profiles. Player sessions receive an authenticated companion list, and direct access to private Bestiary modules is blocked.
+- Added Extras cards, creature HP, functional Wild Shape, class companion math and spell level variants. Seven focused tests pass including stale player writes, card ownership, excess damage, both rest systems and keeping a local note through a remote creature rename.
+- Separate review and fixes covered 403 vs rate limiting, sign-in fallback, catalog effects on copied items, roll modifiers surviving a linked sheet refresh and closing nested windows when a seat loses access. The review’s 114 targeted checks and 2,662 inventory-template round trips passed. Additional browser and installer testing still follows.
+
+## 18 December 2026 · 04:20 UTC
+
+- In Library → D&D Beyond, a player or DM can check one public sheet link or paste names from their own collection. They can choose a printing and save only selected entries. The original character, other people’s libraries and shared campaign list are unchanged. Filtered results can be saved as a group.
+- Verified every indexed entry can be resolved by name, category and printing. A synthetic linked character preserved both custom spell attacks and its named greatsword. Confirmed no personal story, note, portrait or live resource counters in the selected records. In isolated Chrome sessions, the guest and DM tests passed, including reassignment while three nested windows were open. The separate Extras test also passed for both roles and mobile.
+- One HTTP test reported ECONNRESET during a concurrent suite. A separate 22-test rerun passed. Check this in the final suite.
+
+## 18 December 2026 · 04:36 UTC
+
+- Character appearance now includes 20 palettes, 16 portrait frames, 13 backdrops and 20 dice finishes. Updated the real rolling dice, saved styles per sheet and tested the mobile picker. Chrome confirmed that restyling a die does not change the result, total or history. Regression runs passed for styles, companions, Bestiary, information panels, guest access, regular and custom sheets.
+- Blood Hunter and its four Orders, Cobalt Soul, Gunslinger and Open Sea have dedicated progression, choices and resources. Added earlier Paladin and multiclass Channel Divinity corrections. The class review passed 97 targeted tests. Live costs and arcana casting are the next step.
+- The spell review confirmed 391 revised handbook spell names and 987 core-class assignments. Checked 95 Xanathar’s and 21 Tasha’s spells in separate selection and reopening tests for the earlier rules. Corrected grant duplication, schools, ranges and scaling. 114 targeted checks passed. Crusader’s Mantle uses Evocation per the specific spell entry. The published Paladin table lists a different school.
+- All three delegated reviews used GPT-6.3 Astra with ultra reasoning. The current review covers starting equipment, origin-specific rules and original ready-to-run encounter content. No account characters were changed.
+
+## 18 December 2026 · 04:51 UTC
+
+- Activated Blood Hunter rules on the live sheet. The explicit action pays a rolled hemocraft cost once. Each active weapon gets its own damage roll. Optional curse amplification, Souleater recovery and both patron spell costs use the correct counters. Damage uses the normal temporary HP and concentration flow. 24 server and character checks passed, followed by isolated player and DM windows and mobile casting.
+- The quick-start equipment review covered all 27 class and edition combinations, 380 distinct earlier equipment choices and 17 current packages. The 2014 Fighter now carries its crossbow as a backup while wielding a longsword and shield. Saved, imported and manual equipment are left alone.
+- Added private authoring under Library → Create for spells, weapons, gear, features, subclasses, species, backgrounds and feats. Grants can change scores, training, movement, defenses, HP, AC and initiative, unlock spells, and create attacks and rest counters. Private edits use revision checks and do not rewrite shared snapshots or existing characters. All 14 library checks and the end-to-end authored subclass, mobile, reassignment and sharing test passed.
+- Registered the 48 new drop-in encounters and their browser test. Final integration tests, the Windows update and packaging checks still follow.
+
+## 18 December 2026 · 05:03 UTC
+
+- Crossed all 31 starter species with 12 backgrounds in both rule editions, including all 744 quick builds and reopens. Corrected origin choices, speed, spells and their cast levels, tool and language overlap, and Haunted One supplies. Four synthetic imports checked source-specific choices. Clockwork device expiration remains manual.
+- Added ritual access from Wizard books, quick rituals, innate casting at a specified level, free and at-will casts, and separate daily and Pact costs for early Warlock invocations. Verified a level 2 innate reaction rolled 3d10, the DM saw its spent counter, and the player could still cast a book ritual on mobile. Prepared casting spent its normal slot. A full Node run passed 551 checks at this point.
+- Exercised the native Windows updater against the publisher with disposable test keys and a simulated private release, including authenticated redirects, expiry, cancellation and signature checks. All seven checks passed. This is separate from checking the installed version and the published release.
+
+## 18 December 2026 · 05:12 UTC
+
+- In Bestiary → My creatures, DMs can create, edit, duplicate, import/export, roll and place monsters and animals, and use them in the encounter planner. Round-tripped all 798 editable source profiles. Local tests confirmed distinct custom and stock creatures with the same name, co-DM conflict protection, backup recovery, player privacy, and 360-pixel controls.
+- Fixed a host-only roster boundary. A secondary DM can edit campaign material while only the host controls remembered seats. The tests cover name, identifier, assignment and role, deletion and addition, and a normal reissue after reopening. Saved library files recover valid entries when an old reference cannot resolve. Unknown links cannot be bookmarked, and unavailable rows can be removed or exported.
+- Homebrew save-only powers and ability-sized pools no longer get accidental hit buttons on refresh. Built and tested the live Mutagencraft actions using all 20 formula definitions. Temporary changes run on a view copy so a modified ability and related weapon bonus cannot be saved as permanent sheet data. The focused run passed 31 checks.
+
+## 18 December 2026 · 05:33 UTC
+
+- Open Rules library from the main sidebar or an unassigned player seat. Start a character from a rule, choose multiple Saved entries to share, or export only Shared at table. Verified on a narrow screen that sharing two of three saved records and exporting them does not include the third one. A DM’s private list stays outside campaign data.
+- The library’s 4,510 rows now include readable rule details. Fixed earlier-edition epic boons being displayed then rejected and a double-bladed scimitar’s bonus strike appearing only after a reload. The inventory update now preserves existing custom and spent actions.
+- All 8,691 cases passed in the full catalog check. It covers 3,808 subclass and level combinations, 1,214 origin and feat cases in two editions, 977 spell entries and 2,692 gear and service entries. The separate Node suite passed 592 tests.
+- Battle map artwork, stickers, tokens and reveals now work in the builder. Tested imported PNGs, fog, resize, role changes, revocation and host preview. Only pixels that fall entirely in revealed squares are sent to the player. A closed or reassigned seat loses access to old links. Players can keep images they already saw.
+- Work continues on fixed-weight storage, cosmetic options, active form HP and the private Windows release.
+
+## 18 December 2026 · 05:58 UTC
+
+- Luke confirmed that the Windows app is the target and that updates should stay on GitHub. Both new and existing accounts still require permission for private downloads. The native Windows client used the local Git for Windows sign-in to fetch and verify all 128,693,675 bytes of the signed 0.1.11 release. Its second check returned current. No installation took place during this test.
+- The sidebar, equipment, 2014 rules, adjustable style and shared-library tests now run against real packaged Windows apps. In isolated copies the Cleric spent a slot and recovered it from a popped-out window. The guest equipped a ring. Both windows showed AC going from 14 to 15 only after attunement, and the change survived reopening. The guest also opened a single shared rule. The package now includes the encounter planner’s CSS.
+- Added private proposals for one saved rule at a time. Only that player and the campaign DMs can review the pending copy. 29 Node checks, two desktop-sized browser flows, and the WebView2 route and chunk checks passed.
+- Added 160 distinct style choices in four categories and 20 matching sets. The guest version of Highlands uses an original etching and never requests the private atlas cover. Also fixed weight, capacity, coin allocations and speed when using nested ordinary or fixed-weight containers. Weight and volume warnings leave contents intact.
+- Integrated active Wild Shape stats, rolled actions, speed and AC with the live sheet. The earlier Druid has a separate HP pool. Temporary HP absorbs damage first, then beast HP, with excess carrying over and one concentration check. Direct edits, gear, tracker, rolls, dungeon hazards and MCP share this logic. Scoped combat undo restores the correct form. Passed 68 focused checks plus a real two-window damage and undo scenario.
+- The first complete application UI run passed 131 checks. Further desktop checks will include portable characters, authored item powers and class healing modifiers before publishing.
+
+## 18 December 2026 · 06:05 UTC
+
+- Desktop release candidate passed all 15 native checks using isolated test data. These include character export and import without overwriting an existing character, Life Domain spell dice and slots, rest, library access, privacy, save and reopen. Character files also passed 108 build combinations.
+- Custom items can grant passive bonuses, require attunement and spend charges on powers. Confirmed the real sheet rolls once, the preview clears the power inputs, and bonuses survive Manage and roll back on unequip. Consumable changes now reach the linked tracker.
+- All delegated work finished. Scope closed for the private Windows release. Keep automatic GitHub updates and apply on exit. No campaign-based update channel.

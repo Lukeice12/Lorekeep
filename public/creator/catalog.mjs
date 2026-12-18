@@ -66,7 +66,8 @@ export const backgrounds={
 export const originFeats=['Alert','Crafter','Healer','Lucky','Magic Initiate','Musician','Savage Attacker','Skilled','Tavern Brawler','Tough',...revisedOrigins];
 export const styles=Object.keys(styleRules);
 export const boons=Object.keys(boonRules);
-export const languages=['Common Sign Language','Draconic','Dwarvish','Elvish','Giant','Gnomish','Goblin','Halfling','Orc','Abyssal','Celestial','Deep Speech','Druidic','Infernal','Primordial','Sylvan','Thieves’ Cant','Undercommon'];
+export const standardLanguages=['Common Sign Language','Draconic','Dwarvish','Elvish','Giant','Gnomish','Goblin','Halfling','Orc'];
+export const languages=[...standardLanguages,'Abyssal','Celestial','Deep Speech','Druidic','Infernal','Primordial','Sylvan','Thieves’ Cant','Undercommon'];
 export const tools=gear.filter(g=>g.group==='Tools').map(g=>g.name);
 export const artisanTools=tools.filter(name=>!/Kit$|Navigator|Thieves/.test(name));
 export const games=gear.filter(g=>g.group==='Gaming').map(g=>g.name);

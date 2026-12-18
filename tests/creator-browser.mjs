@@ -174,7 +174,8 @@ try {
   await step(player,'Equipment');
   await cb(player,'gearView','browse');
   await player.locator('[data-search=item]').fill('Greatsword');
-  await cb(player,'addItem','Greatsword');
+  await player.locator('[data-panel="stock-24-greatsword"] summary b').filter({hasText:/^Greatsword$/}).waitFor();
+  await cb(player,'addItem','24-greatsword');
   await cb(player,'gearView','owned');
   const great=player.locator('.cb-own').filter({hasText:'Greatsword'}).last();
   await great.locator('[data-cb=wear]').click();

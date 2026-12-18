@@ -100,13 +100,16 @@ async function writeChanges(base, updated, remote) {
   const payload = remote ? updated : {revision:base.revision, edits:changes(base.campaigns,updated.campaigns)};
   return integrate(base, await request('/api/state','PUT',payload));
 }
-export async function persist(original, updated, remote = false) {
+export async function persist(original, updated, remote = false, validateRetry = null) {
   for (const c of updated.campaigns) checkInteriors(c);
   try {
     return await writeChanges(original,updated,remote);
   } catch (error) {
     if (error.status !== 409) throw error;
     const disk = await request('/api/state');
+    // A copy may depend on data it did not itself edit. Validate such
+    // read dependencies before retrying against the new library revision.
+    validateRetry?.(disk);
     try {
       const merged = mergeLibrary(original, updated, disk);
       for (const c of merged.campaigns) checkInteriors(c);

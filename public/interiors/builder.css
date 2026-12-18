@@ -505,6 +505,39 @@
   display: block;
   margin-top: 4px;
 }
+.map-preview {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  overflow: hidden;
+  padding: 10px;
+  border: 1px solid var(--hair);
+  border-radius: 9px;
+  background: #101714;
+}
+.map-preview canvas {
+  max-width: 100%;
+  max-height: min(230px,30vh);
+  object-fit: contain;
+}
+.map-preview output {
+  font-size: 13px;
+  color: var(--gold);
+  text-align: center;
+}
+.workshop-kit > [data-w=mapImport],
+.workshop-kit > [data-w=reveals] {
+  margin: 0 0 7px;
+  width: 100%;
+  white-space: normal;
+}
+.workshop-kit > [data-w=mapImport] {
+  color: var(--gold);
+  border-color: #b4995b70;
+}
+.workshop-kit > .workshop-split + [data-w=reveals] {
+  display: flex;
+}
 #landing-coords[hidden] {
   display: none;
 }

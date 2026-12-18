@@ -51,8 +51,7 @@ export const specialistTools={
 export const bloodCurses=['the Anxious','Binding','Bloated Agony','Exposure','the Eyeless','the Fallen Puppet','the Marked','the Muddled Mind']
   .map(s=>'Blood Curse of '+s);
 export const rites={Flame:'Fire',Frozen:'Cold',Storm:'Lightning',Dead:'Necrotic',Oracle:'Psychic',Roar:'Thunder',Dawn:'Radiant'};
-export const formulaeAt=level=>["Aether","Alluring","Celerity","Conversant","Cruelty","Deftness","Embers","Gelid","Impermeable","Mobility","Nighteye","Percipient","Potency","Precision","Rapidity","Reconstruction","Sagacity","Shielded","Unbreakable","Vermillion"]
-  .filter(n=>level>=(['Aether','Cruelty','Precision'].includes(n)?11:n==='Reconstruction'?7:3));
+export {formulaeAt} from './mutagens.mjs';
 export const patronSecrets={
   Archfey:['Blur','Slow'],Celestial:['Lesser Restoration','Revivify'],Fathomless:['Gust of Wind','Lightning Bolt'],
   Fiend:['Scorching Ray','Fireball'],Genie:['Phantasmal Force','Protection from Energy'],'Great Old One':['Detect Thoughts','Haste'],

@@ -1,6 +1,7 @@
 import {h,icon} from './shared.mjs';
 import {coinBags,coinSettings,denominations,copper,purse,price,units,goldText,lifestyles,coinCount,maxCoin} from './coin-model.mjs';
 import {gearIndex} from './creator/gear.mjs';
+import {carryFactor,containerRule,storageWeight,inventoryLoad} from './container-load.mjs';
 
 // Each metal has a distinct silhouette as well as a colour. Flat facets
 // keep the mint marks legible in a 14 px field label on either theme.
@@ -24,24 +25,28 @@ const count=n=>(n||0).toLocaleString('en-US');
 const pounds=n=>n.toLocaleString('en-US',{maximumFractionDigits:3})+' lb.';
 const gold=coins=>`${goldText(copper(coins))} ${coinIcon('gp',16)}<span class="hc-unit">gp</span>`;
 export const itemRule=row=>gearIndex.get(row.meta?.base||row.name)||gearIndex.get(row.name.replaceAll("'",'’'));
-export const itemWeight=row=>row.meta?.weight??itemRule(row)?.weight;
+const listedWeight=row=>row.meta?.weight??itemRule(row)?.weight;
+export const itemWeight=row=>storageWeight(listedWeight(row),containerRule(row.meta?.catalog,row.meta?.base||row.name,row.meta?.legacy),row.meta);
 export const rowWeight=row=>(itemWeight(row)||0)*(row.quantity??1);
-export function loadInfo(e) {
-  const d=e.details||{},items=d.inventory||[],settings=coinSettings(e);
-  const coinWeight=settings.ignoreWeight?0:coinCount(d.coins)/50;
-  const weight=items.reduce((n,i)=>n+rowWeight(i),coinWeight);
+export function inventorySummary(e){
+  const d=e.details||{};
+  return inventoryLoad(d.inventory||[],{coins:d.coins,wallet:d.wallet,ignoreCoins:coinSettings(e).ignoreWeight,
+    legacy:e.build?.settings?.rules==='2014',weightOf:listedWeight});
+}
+export function loadInfo(e,{weight,coinWeight,unknown}=inventorySummary(e)) {
+  const d=e.details||{};
   const large=/^(?:Goliath|Firbolg|Bugbear|Orc \(Legacy\))/i.test(e.species||'')||d.features?.some(f=>f.name==='Powerful Build');
-  const factor=large?2:({Tiny:0.5,Large:2,Huge:4,Gargantuan:8})[d.size]||1;
+  const factor=carryFactor(d.size,large);
   const capacity=e.scores?.[0]?e.scores[0]*15*factor:null;
   const mode=(e.build?.settings||e.details?.origins?.settings)?.weight;
   const variant=mode==='variant';
   const load=capacity?weight/capacity:0;
   const status=mode==='off'?'Weight tracking off':!capacity?'Carried':
     load>1?'Over capacity':variant&&load>2/3?'Heavily encumbered':variant&&load>1/3?'Encumbered':'Unencumbered';
-  return {weight,capacity,status,coinWeight,unknown:items.filter(i=>itemWeight(i)==null).length};
+  return {weight,capacity,status,coinWeight,unknown};
 }
-export function wealth(ctx) {
-  const {weight,capacity,status,unknown}=loadInfo(ctx.e);
+export function wealth(ctx,summary) {
+  const {weight,capacity,status,unknown}=loadInfo(ctx.e,summary);
   const coins=ctx.d.coins;
   const values=units.map(k=>`<span title="${denominations[k].name}">${coinIcon(k)}<b>${count(coins?.[k])}</b> ${k.toUpperCase()}</span>`).join('');
   return `<div class="hs-pack-head">

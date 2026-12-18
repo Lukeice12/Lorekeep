@@ -1,3 +1,9 @@
+import {applyInBuilder} from './library-actions.mjs';
+import {selectedSources,toggleSource} from './source-groups.mjs';
+import {allocateOrigin} from './heritage.mjs';
+import {backgrounds as originBooks} from './catalog.mjs';
+import {workshop,craftItem,removeCreation} from './workbench.mjs';
+import {revealRules} from './rules.mjs';
 import {mountCatalog} from './catalog-browser.mjs';
 import {h,icon} from '../shared.mjs';
 import {checks,modifier} from '../sheet-details.mjs';
@@ -10,15 +16,15 @@ import {castDice,signed} from '../dice-model.mjs';
 import {core,stats,label,standardArray,suggested,xpLevel} from './catalog.mjs';
 import {descriptors,totalLevel,many,magicLimits} from './choices.mjs';
 import {bonusKey} from './feats.mjs';
-import {derive,itemRule,buy,newItem,takePack,purchasePrice} from './mechanics.mjs';
-import {draftFrom,buildMark,rollStat,addClass,removeClass,selectSpecies,selectBackground,pruneChoices,suggest} from './draft.mjs';
+import {derive,itemRule,buy,newItem,takePack} from './mechanics.mjs';
+import {draftFrom,buildMark,rollStat,addClass,removeClass,changeEdition,setRules,selectSpecies,selectBackground,pruneChoices,suggest} from './draft.mjs';
 import {inspectDraft} from './review.mjs';
-import {gearIndex} from './gear.mjs';
+import {catalogItem,entryFor} from './armory.mjs';
 import {projectBuild} from './project.mjs';
 import {button,sections,steps,row,field,badge,hint,statLine,glyphs} from './controls.mjs';
 import {settingsView,backgroundView,speciesView,abilitiesView,reviewView} from './steps.mjs';
 import {classView,spellList} from './class-view.mjs';
-import {equipmentView,storeList} from './equipment.mjs';
+import {equipmentView,storeList,armoryFilters,equipmentPrice,bundleCount,updateBundles} from './equipment.mjs';
 
 const screens=[settingsView,classView,backgroundView,speciesView,abilitiesView,equipmentView,reviewView];
 const names=['Ilya Moss','Nera Vale','Arlen Voss','Corin Alder','Briar Wren','Tamsin Reed','Dara Flint','Orrin Thorne','Mira Fen','Caden Pike','Jasper Grey','Selene Ward'];
@@ -93,8 +99,8 @@ function printPage(ctx) {
     ${Object.values(story).some(Boolean)?'<h2>Background</h2>':''}${Object.entries(story).filter(([,v])=>v).map(([k,v])=>`<p><b>${h(label(k))}</b> ${h(v)}</p>`).join('')}`;
 }
 
-export function openBuilder({sheet=null,actor=null,campaignId,player=false,request,after,current=()=>true,spells=false,section}) {
-  if (document.querySelector('.character-builder[open]')) return;
+export function openBuilder({sheet=null,actor=null,campaignId,player=false,request,after,current=()=>true,spells=false,section,fromLibrary}) {
+  if (document.querySelector('.character-builder:not(.lk-library)[open]')) return;
   const dialog=document.createElement('dialog');
   dialog.className='character-builder';
   dialog.setAttribute('aria-label','Character builder');
@@ -102,7 +108,7 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
   let b=draftFrom(sheet),saving=false,active,lastChange='',prompt,portraitDraft;
   const initial=JSON.stringify(b),undo=[],redo=[];
   const ui={step:sheet?1:0,expanded:b.classes[0]?.name||'',magic:'',hp:false,addClass:false,
-    spellSearch:'',spellLevel:'',spellSource:'',magicView:'available',gearView:'owned',itemSearch:'',gearGroup:'',
+    spellSearch:'',spellLevel:'',spellSource:'',magicView:'available',gearView:'owned',...armoryFilters(),
     customItem:false,customName:'',rolled:[],nameIdeas:false};
   const destination=['settings','class','background','species','abilities','equipment'].indexOf(section);
   if (sheet&&destination>=0) ui.step=destination;
@@ -115,7 +121,7 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
   dialog.innerHTML=`<div class="cb-shell"><header class="cb-top"><div class="cb-brand">${icon('BookOpen',21)}
     <div><b>Character builder</b><span>${sheet?'Manage character':'New character'}</span></div></div>
     <nav aria-label="Character steps"></nav><div class="cb-actions">
-    ${button('undo','','','cb-icon','ArrowLeft','Undo last builder change')+button('redo','','','cb-icon','ArrowRight','Redo builder change')+
+    ${button('library','Library','','cb-library-trigger','BookOpen','Browse rules and saved options')+button('undo','','','cb-icon','ArrowLeft','Undo last builder change')+button('redo','','','cb-icon','ArrowRight','Redo builder change')+
       button('close','','','cb-icon','X','Close character builder')}</div></header>
     <div class="cb-scroll"><div class="cb-layout"><div class="cb-main">
       <div class="cb-profile"><button type="button" class="cb-avatar" data-cb="picture" data-value="" aria-label="Change character portrait" title="Change portrait">
@@ -161,6 +167,7 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
     else screen.innerHTML=body;
     for (const el of screen.querySelectorAll('details[data-panel]')) if (open.has(el.dataset.panel)) el.open=open.get(el.dataset.panel);
     for (const panel of screen.querySelectorAll('details[open][data-panel]')) mountCatalog(ui,panel);
+    revealRules(screen);
     if (focus) [...screen.querySelectorAll('[data-field]')].find(e=>e.dataset.field===focus)?.focus({preventScroll:true});
     scroller.scrollTop=reset?0:top;
     if (reset) nav.querySelector('[aria-current]')?.scrollIntoView({block:'nearest',inline:'center'});
@@ -206,6 +213,21 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
   const cls=name=>b.classes.find(c=>c.name===name);
   function setField(key,value) {
     const [type,name,index]=key.split(':');
+    if(key==='settings.customizeOrigin'){
+      b.settings.customizeOrigin=value;
+      if(!value){
+        for(const k of Object.keys(b.picks))if(k.startsWith('species.swap.'))delete b.picks[k];
+        if(!b.legacy)allocateOrigin(b,originBooks[b.background]);
+      }
+      return;
+    }
+    if(key==='settings.sources'||type==='source'){
+      const prior=b.settings.sources;
+      b.settings.sources=type==='source'?toggleSource(prior,name,value):value==='selected'?[...selectedSources(prior)]:value;
+      ui.gearPage=0;ui.spellSource='';return;
+    }
+    if (type==='edition') {changeEdition(b,cls(name),value);ui.expanded=name;ui.spellLevel='';return;}
+    if (key==='settings.rules') {setRules(b,value);return;}
     if (type==='level') {cls(name).level=+value;ui.expanded=name;ui.spellLevel='';return;}
     if (type==='subclass') {cls(name).subclass=value;return;}
     if (type==='assign') {
@@ -215,7 +237,7 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
       if (value!=='') b.base[+value]=group[index].total;
       return;
     }
-    if (type==='view') {ui[name]=value;return;}
+    if (type==='view') {ui[name]=value;if(name.startsWith('gear'))ui.gearPage=0;return;}
     if (type==='roll') {if (value) b.hitRolls[name]=value;else delete b.hitRolls[name];return;}
     if (type==='item') {b.items[+name][index]=value;return;}
     if (type==='pick') {b.picks[name]=value?[value]:[];return;}
@@ -246,9 +268,11 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
   function inputMessage(e) {
     const el=e.target,key=el.dataset.field;
     if (saving||prompt) return;
+    if(updateBundles(el))return;
     if (el.dataset.search) {
       const which=el.dataset.search;
       ui[which+'Search']=el.value;
+      if(which==='item')ui.gearPage=0;
       find('[data-results="'+which+'"]').innerHTML=which==='item'?storeList(active):spellList(active,cls(ui.magic));
       return;
     }
@@ -278,6 +302,9 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
     const v=parse(el);
     if (v==='__custom') {render();custom(key);return;}
     const set=()=>{change(()=>setField(key,v));render(false,key);};
+    if (key.startsWith('edition:')) {
+      ask('Switch class rules?','This updates the feature list and removes choices unique to the previous edition. Review remaining spells and skills before saving. Undo is available here.',set,false,'Switch rules');return;
+    }
     if (key.startsWith('level:')&&+v<cls(key.split(':')[1]).level) {
       render();
       ask('Lower the class level?','Higher features and their resources will leave the sheet when saved. You can check affected spells and undo changes here.',set,false,'Lower level');
@@ -306,10 +333,42 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
       warn(e.message||'Unable to save. Check the connection to your table.');
     } finally {saving=false;dialog.removeAttribute('aria-busy');}
   }
+  function useLibraryEntry(entry,slot) {
+    if(!current()||!dialog.isConnected)throw Error('The active character changed. Reopen Manage.');
+    let focus;
+    change(()=>{focus=applyInBuilder(b,ui,entry,slot);});
+    lastChange='';
+    render(true);
+    if(focus){
+      const panel=find('[data-panel="'+focus+'"]');
+      if(panel){panel.open=true;panel.scrollIntoView({block:'nearest'});}
+    }
+  }
   function action(key,v) {
     const [a,k,...rest]=v.split(':'),c=cls(a);
     switch (key) {
       case 'close':return cancel();
+      case 'library':return import('./library.mjs').then(({openLibrary})=>{
+        if(!dialog.isConnected||!current())return;
+        return openLibrary({sheet,builder:b,campaignId,player,request,current:()=>dialog.isConnected&&current(),onUse:useLibraryEntry});
+      });
+      case 'removeBrew':{
+        const rule=b.brews?.[+v];if(!rule)return;
+        return ask('Remove '+rule.name+'?','This removes its grants when you save the character. Saved library copies are unchanged.',()=>{
+          change(()=>{
+            b.brews.splice(+v,1);
+            if(!b.brews.length)delete b.brews;
+            if(rule.brew==='Species')selectSpecies(b,'');
+            if(rule.brew==='Background')selectBackground(b,'');
+            if(rule.brew==='Subclass'&&cls(rule.base)?.subclass===rule.name)cls(rule.base).subclass='';
+          });
+          render();
+        },false,'Remove');
+      }
+      case 'removeCopy':change(()=>{
+        b.libraryCopies.splice(+v,1);
+        if(!b.libraryCopies.length)delete b.libraryCopies;
+      });break;
       case 'bonusFeat':change(()=>{
         const chosen=many(b,'extra.feats');
         if (chosen.includes(v)) {
@@ -399,16 +458,40 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
         const group=ui.rolled[+v],indices=stats.map((_,i)=>i).filter(i=>!group.some(g=>g.ability===i));
         for (const g of group) {g.ability??=indices.shift();b.base[g.ability]=g.total;}
       });break;
+      case 'craft':{
+        const shop=workshop(b);
+        const plan=shop.options.includes(ui.craftPlan)?ui.craftPlan:shop.options[0];
+        let created;
+        change(()=>{created=craftItem(b,plan,v);});
+        ui.gearView='owned';
+        warn('Made '+created.name+'. Equip it in Inventory.');
+        break;
+      }
+      case 'detachCraft':change(()=>{
+        const item=b.items[+v];
+        removeCreation(b,+v);
+        delete item.craft;b.items.splice(+v,0,item);
+      });break;
       case 'gearView':ui.gearView=v;break;
       case 'pack':change(()=>takePack(b,a,k));break;
+      case 'gearClear':Object.assign(ui,armoryFilters());break;
+      case 'gearPage':
+        ui.gearPage=+v;render();find('.cb-gear-filters')?.scrollIntoView({block:'start'});return;
       case 'buy':case 'addItem':{
-        const g=gearIndex.get(v);
+        const c=catalogItem(v);
+        if(!c||key==='addItem'&&c.service)throw Error('Choose an item.');
         change(()=>{
-          if (key==='buy'&&!buy(b.coins,purchasePrice(g.price,active.r.feats))) throw Error('Not enough coins.');
-          const prior=b.items.find(x=>x.name===v&&x.from===-1&&!x.equipped&&!x.attuned&&!x.notes&&!g.die&&!g.ac);
-          if (prior) prior.quantity+=g.size;else b.items.push(newItem(v,g.size));
+          const price=equipmentPrice(c,active.r.feats),amount=bundleCount(screen,c.id);
+          const prior=!c.canEquip&&!c.chargeMax&&b.items.find(x=>x.catalog===v&&x.name===c.name&&x.from===-1&&!x.equipped&&!x.attuned&&!x.notes);
+          if(!prior&&!c.service&&b.items.length>=150)throw Error('There’s no room. Remove an item first.');
+          if(key==='buy'&&(price==null||!buy(b.coins,price*amount)))throw Error('Not enough coins.');
+          if(!c.service){
+            const quantity=c.size*amount;
+            if((prior?.quantity||0)+quantity>999999)throw Error('Reduce the quantity to keep this stack below one million.');
+            if(prior)prior.quantity+=quantity;else b.items.push({...entryFor(c),quantity});
+          }
         });
-        warn('Added '+g.name+' to inventory.');break;
+        warn(c.service?'Paid for '+c.name+'.':'Added '+c.name+' to inventory.');break;
       }
       case 'toggleCustom':ui.customItem=!ui.customItem;break;
       case 'customItem':if (!ui.customName.trim()) return warn('Give your item a name.');
@@ -421,7 +504,7 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
         }
         i.equipped=!i.equipped;
       });break;
-      case 'removeItem':change(()=>b.items.splice(+v,1));break;
+      case 'removeItem':change(()=>removeCreation(b,+v));break;
       default:return;
     }
     render();
@@ -432,6 +515,7 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
   const safe=fn=>async e=>{try {await fn(e);} catch (err) {warn(err.message);}};
   screen.addEventListener('toggle',safe(e=>{
     if (e.target.matches('details[data-panel]')) mountCatalog(ui,e.target);
+    if(e.target.open)revealRules(e.target);
   }),true);
   dialog.addEventListener('input',safe(inputMessage));
   dialog.addEventListener('change',safe(changed));
@@ -447,7 +531,7 @@ export function openBuilder({sheet=null,actor=null,campaignId,player=false,reque
     e.stopPropagation();warn();
     return action(button.dataset.cb,button.dataset.value);
   }));
-  try {render(true);dialog.showModal();if (!sheet) profile.focus();else find('[aria-current]')?.focus({preventScroll:true});}
+  try {if(fromLibrary)useLibraryEntry(fromLibrary.entry,fromLibrary.slot);else render(true);dialog.showModal();if (!sheet) profile.focus();else find('[aria-current]')?.focus({preventScroll:true});}
   catch (error) {close();throw error;}
   return dialog;
 }

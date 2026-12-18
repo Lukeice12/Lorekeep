@@ -1,3 +1,4 @@
+import {visibleChoices} from './source-list.mjs';
 import {coinIcon} from '../coin-view.mjs';
 import {h,icon} from '../shared.mjs';
 import {signed} from '../dice-model.mjs';
@@ -51,6 +52,7 @@ export function multiple(id,title,values,current,count,display=pretty,allow=fals
     ${allow?button('extraPick','Custom choice',id,'cb-link','Plus'):''}</div>`;
 }
 export function descriptor(b,d) {
+  d=visibleChoices(b,d);
   const fields=choiceFields(b,d);
   if (!/\.(?:maneuvers|shots|metamagic|invocations?|power)$/.test(d.key)) return fields;
   const options=d.options.filter(name=>Object.hasOwn(optionTips,name)||Object.hasOwn(optionTips,name.replace(/ \(.+\)$/,'')));

@@ -1,18 +1,16 @@
 import { recoverSheet, tireless } from './rest-rules.mjs';
 
+import {activeActor,beastPool,formOf,setBeastHp} from './form-health.mjs';
+
 // Adventure-day state is local to Lorekeep. Imported maximum HP remains authoritative.
-export const activeActor = (combat, id) => {
-  if (!id || !combat?.combatants) return;
-  const current = combat.combatants[combat.turn];
-  return current?.entryId === id ? current : combat.combatants.find(a => a.entryId === id);
-};
+export {activeActor};
 export function keepResources(c, fighter) {
   const pc = c.entries.find(e => e.id === fighter.entryId && e.type === 'character');
   if (!pc || activeActor(c.combat, pc.id) !== fighter) return;
   const { hp, temporary = 0, exhaustion = 0, success = 0, failure = 0, focus = '', conditions = [] } = fighter;
   pc.resources = { hp, temporary, exhaustion, success, failure, focus, conditions: conditions.slice() };
 }
-export function adjustHealth(actor, amount) {
+export function adjustHealth(actor, amount, sheet) {
   if (!Number.isSafeInteger(amount)) throw Error('Use whole hit points.');
   const damage = -amount;
   if (amount < 0 && actor.temporary) {
@@ -20,8 +18,18 @@ export function adjustHealth(actor, amount) {
     amount += absorbed;
     actor.temporary -= absorbed;
   }
+  // A single hit can pass through temporary HP and a beast's HP before
+  // reaching the Druid. Concentration still sees the original damage once.
+  const beast=amount&&beastPool(sheet);
+  if(beast){
+    const left=beast.hp+amount;
+    setBeastHp(beast,left);
+    amount=Math.min(0,left);
+  }
   actor.hp = Math.max(0, Math.min(actor.maxHp, actor.hp + amount));
   if (actor.hp === 0) {
+    const form=formOf(sheet);
+    if(form)delete form.active;
     actor.focus = '';
     delete actor.focusChecks;
   } else {

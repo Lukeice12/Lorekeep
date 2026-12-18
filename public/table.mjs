@@ -1,4 +1,5 @@
 import { id, mapOf } from './shared.mjs';
+import { mapPresenter } from './interiors/map-preview.mjs';
 
 export { playerAtlas as projectTable } from './exploration.mjs';
 import { playerAtlas as projectTable } from './exploration.mjs';
@@ -15,9 +16,8 @@ export function present(campaign, mapId, onClose, projector = null) {
   tab.opener = null;
   let last = project(campaign),
     revision = 0;
-  function send() {
-    channel.postMessage({ campaign: last, revision });
-  }
+  const presenter=mapPresenter((campaign,revision)=>channel.postMessage({campaign,revision}));
+  function send() {return presenter.publish(last,revision);}
   channel.onmessage = ({ data }) => {
     if (data === 'ready') send();
   };
@@ -25,6 +25,7 @@ export function present(campaign, mapId, onClose, projector = null) {
     if (tab.closed) stop();
   }, 1000);
   function stop() {
+    presenter.stop();
     clearInterval(timer);
     window.removeEventListener('pagehide', stop);
     channel.postMessage({ end: true });

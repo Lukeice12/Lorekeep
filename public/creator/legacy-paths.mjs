@@ -1,3 +1,5 @@
+import {originalPath} from './original-paths.mjs';
+import {classicSpellIndex} from './classic.mjs';
 // Earlier paths adapted to the core 2024 progression. Features formerly
 // earned at 1 or 2 start at 3. Clerics use the core Blessed Strikes choice.
 // An expanded list adds options, whereas a grant is always prepared.
@@ -115,21 +117,27 @@ export const runeOptions=['Cloud Rune','Fire Rune','Frost Rune','Stone Rune','Hi
 export const totems=['Bear','Eagle','Elk','Tiger','Wolf'];
 export const lunarSpells={'Full Moon':'Shield','New Moon':'Ray of Sickness','Crescent Moon':'Color Spray'};
 export function expandedMagic(c,b) {
-  if (!c||c.level<3||!Object.hasOwn(earlierPaths,c.name)||!Object.hasOwn(earlierPaths[c.name],c.subclass)) return [];
+  const older=originalPath(c);
+  if(older?.expanded)return older.expanded.slice(0,Math.ceil(c.level/2)*2);
+  if (!c||c.level<(c.edition===2014&&c.name==='Warlock'?1:3)||!Object.hasOwn(earlierPaths,c.name)||!Object.hasOwn(earlierPaths[c.name],c.subclass)) return [];
   const common=earlierPaths[c.name][c.subclass].expanded||[];
-  if (c.subclass!=='The Genie') return common;
   const kind=b?.picks?.['Warlock.genie']?.[0];
-  return Object.hasOwn(genieSpells,kind)?[...common,...genieSpells[kind]]:common;
+  const list=c.subclass==='The Genie'&&Object.hasOwn(genieSpells,kind)?[...common,...genieSpells[kind]]:common;
+  return c.edition===2014?list.filter(name=>classicSpellIndex.get(name)?.level<=Math.ceil(c.level/2)):list;
 }
 export function importedPath(name,subclass) {
   // Beyond's class picker can shorten patron and school names or put the
   // source book in parentheses. Keep the actual imported label for homebrew.
   const text=subclass.replace(/\s*\((?:TCSR|CR|Legacy|2014|2024|XGtE|TCoE|PHB|SCAG|DMG|EGtW|VRGtR)\)$/i,'').replaceAll("'",'’').trim().toLowerCase();
   if (name==='Warlock') return text.replace(/^the /,'').replace(/ patron$/,'');
+  if (name==='Blood Hunter') return text.replace(/^(?:order of )?(?:the )?/,'');
+  if (name==='Paladin'&&/^(?:oath of )?(?:the )?open sea$/.test(text)) return 'open sea';
+  if (name==='Monk'&&/^(?:(?:way|warrior) of )?(?:the )?cobalt soul$/.test(text)) return 'cobalt soul';
+  if (name==='Druid') return text.replace(/^circle of (?:the )?stars$/,'stars');
   if (name==='Wizard') return text.replace(/^school of /,'').replace(/ magic$/,'')
     .replace(/^abjuration$/,'abjurer').replace(/^illusion$/,'illusionist').replace(/^divination$/,'diviner').replace(/^evocation$/,'evoker');
   if (name==='Sorcerer') return text.replace(/ sorcery$/,'').replace(/^draconic bloodline$/,'draconic').replace(/^aberrant mind$/,'aberrant').replace(/^clockwork soul$/,'clockwork');
-  if (name==='Monk') return text.replace(/^way of /,'warrior of ');
+  if (name==='Monk') return text.replace(/^way of /,'warrior of ').replace('the four elements','the elements');
   if (name==='Fighter'&&text==='purple dragon knight') return 'banneret';
   return text;
 }

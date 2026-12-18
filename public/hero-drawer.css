@@ -201,3 +201,10 @@
   .hero-drawer {display:none!important}
   .hero-stage.hs-dock-right,.hero-stage.hs-dock-left {inset:0}
 }
+
+.hero-drawer .hd-powers {display:grid;gap:7px;margin:6px 0 9px}
+.hero-drawer .hd-power button {display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:40px;padding:8px 10px;text-align:left;white-space:normal}
+.hero-drawer .hd-power button small {display:block;font-weight:400;margin:3px 0 0}
+.hero-drawer .hd-power button b {white-space:nowrap;font-size:12px}
+.hero-drawer .hd-power details {padding:4px 2px;font-size:12px}
+.hero-drawer .hd-power summary {cursor:pointer}

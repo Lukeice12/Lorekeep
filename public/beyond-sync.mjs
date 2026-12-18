@@ -1,5 +1,6 @@
 import {reconcileBags} from './coin-model.mjs';
 import {refreshBonuses} from './sheet-links.mjs';
+import {equipmentChecks} from './creator/gear-effects.mjs';
 // Public links only. Strip profile names, share codes and query strings before saving or sending.
 export function beyondURL(value) {
   const raw = String(value || '').trim();
@@ -65,7 +66,8 @@ export function mark(value) {
 function keyed(rows, prefix) {
   const result = new Map(), counts = new Map();
   for (const row of rows || []) {
-    const name = row.meta?.ref ? 'id:'+row.meta.ref : mark(row.name.trim().toLowerCase());
+    const ref=row.meta?.ref||(prefix==='details.companions'&&row.ref);
+    const name = ref ? 'id:'+ref : mark(row.name.trim().toLowerCase());
     const index = counts.get(name) || 0;
     counts.set(name,index+1);
     result.set(prefix+':'+name+':'+index,row);
@@ -83,6 +85,10 @@ export function mergeBeyond(source, incoming, url, {replace=false, inCombat=fals
   const base = {...prior};
   const next = {...source, beyond:beyondURL(url)};
   const kept = [];
+  const managedChecks=!replace&&(source.build||source.details?.features?.some(f=>f.meta?.managed));
+  const appendCheck=(checks,effect)=>{
+    if(checks.length<120&&!checks.some(s=>s.item===effect.item&&s.name===effect.name&&s.mode===effect.mode))checks.push(effect);
+  };
   const bases = new Map((incoming.details?.inventory||[]).map(row=>[row.meta?.ref,row.meta?.base]));
   function take(path,current,value) {
     const saved = prior[path];
@@ -91,16 +97,38 @@ export function mergeBeyond(source, incoming, url, {replace=false, inCombat=fals
     kept.push(path);
     return current;
   }
+  // A note on a familiar should not pin its name or HP to an old sync.
+  // Keep compact fingerprints for the three independently changed groups.
+  function companionParts(key,row,next,merged) {
+    const groups={label:['name'],vitals:['hp','maxHp'],note:['notes'],
+      profile:['kind','species','size','speed','armor','edition']};
+    const preserve=merged&&merged===row;
+    for(const [group,keys] of Object.entries(groups)){
+      const path='extra.'+key+'.'+group;
+      const incoming=keys.map(k=>next[k]);
+      base[path]=mark(incoming);
+      if(!preserve||!prior[path]||row.active&&group!=='note')continue;
+      if(prior[path]!==mark(keys.map(k=>row[k])))continue;
+      if(row===merged)merged={...row};
+      for(const field of keys){
+        if(next[field]!=null)merged[field]=next[field];
+        else delete merged[field];
+      }
+    }
+    return merged;
+  }
   function rows(path,local,remote) {
     const current=keyed(local,path), fresh=keyed(remote,path), result=[];
+    const creatures=path==='details.companions';
+    if(creatures)for(const k of Object.keys(base))if(k.startsWith('extra.'+path+':'))delete base[k];
     // Older versions keyed by the visible name. Match each occurrence once,
     // including renamed copies of a weapon, then switch to its stable identity.
     const order=new Map(), seen=new Map(), originalKeys=[...current.keys()], aliases=new Map();
     for (const [k,row] of fresh) {
-      const ref=row.meta?.ref;
+      const ref=row.meta?.ref||(path==='details.companions'&&row.ref);
       if (!ref) continue;
       order.set(ref,order.size);
-      const original=path==='attacks'?bases.get(ref):row.meta.base;
+      const original=path==='attacks'?bases.get(ref):row.meta?.base;
       for (const name of new Set([original,row.name].filter(Boolean))) {
         const key=path+':'+mark(name.trim().toLowerCase());
         const i=seen.get(key)||0;
@@ -127,12 +155,15 @@ export function mergeBeyond(source, incoming, url, {replace=false, inCombat=fals
       const row=current.get(k);
       if (fresh.has(k)) {
         const incomingRow=fresh.get(k);
-        const merged=take(k,row,incomingRow);
+        let merged=take(k,row,incomingRow);
+        if(creatures)merged=companionParts(k,row,incomingRow,merged);
         // A locally renamed or re-rolled entry may predate richer imports.
         // Fill previously unknown descriptive fields without restoring a
         // deleted die, attack modifier or customization.
         const enrich={};
-        if (merged===row&&incomingRow.meta) for (const field of ['ref','category','source','book','rarity','material','casting',
+        if(merged===row&&path==='details.companions') for(const field of ['ref','maxHp','edition','kind','species','size','speed','notes'])
+          if(incomingRow[field]!=null&&row[field]==null)enrich[field]=incomingRow[field];
+        if (merged===row&&incomingRow.meta) for (const field of ['ref','catalog','managed','category','source','book','rarity','material','casting',
           'area','properties','tags','armor','strength','magic','consumable','weight','costCp','canAttune','attunement',
           'canEquip','capacity','isContainer','ability','legacy','description'])
           if (incomingRow.meta[field]!=null&&row.meta?.[field]==null) enrich[field]=incomingRow.meta[field];
@@ -140,7 +171,7 @@ export function mergeBeyond(source, incoming, url, {replace=false, inCombat=fals
           enrich.chargeMax=incomingRow.meta.chargeMax;
           enrich.chargesUsed=incomingRow.meta.chargesUsed||0;
         }
-        result.push(!merged.meta&&incomingRow.meta?{...merged,meta:incomingRow.meta}:
+        result.push(path==='details.companions'?{...enrich,...merged}:!merged.meta&&incomingRow.meta?{...merged,meta:incomingRow.meta}:
           Object.keys(enrich).length?{...merged,meta:{...enrich,...merged.meta}}:merged);
         fresh.delete(k);
       } else if (!prior[k] || (!replace && mark(row)!==prior[k])) result.push(row);
@@ -148,6 +179,7 @@ export function mergeBeyond(source, incoming, url, {replace=false, inCombat=fals
     }
     for (const [k,row] of fresh) {
       const value=take(k,undefined,row);
+      if(creatures)companionParts(k,undefined,row,value);
       if (value) result.push(value);
     }
     if (path==='attacks' && order.size)
@@ -162,16 +194,14 @@ export function mergeBeyond(source, incoming, url, {replace=false, inCombat=fals
       if (key==='rollSources') {
         // The builder can add equipment and class effects that have no
         // counterpart on the linked sheet. Never discard those on refresh.
-        const managed=source.build||source.details?.features?.some(f=>f.meta?.managed);
-        if (replace||!managed) obj[key]=value;
+        if (!managedChecks) obj[key]=value;
         else {
           const keep=(local?.rollSources||[]).slice();
-          for (const effect of value) if (effect.item&&!keep.some(s=>s.item===effect.item&&s.name===effect.name&&s.mode===effect.mode))
-            keep.push(effect);
+          for (const effect of value) if (effect.item) appendCheck(keep,effect);
           obj[key]=keep;
         }
       }
-      else if (Array.isArray(value)&&key!=='conditions') obj[key] = rows(p,obj[key],value);
+      else if (Array.isArray(value)&&key!=='conditions'&&key!=='gearScores') obj[key] = rows(p,obj[key],value);
       else if (['skills','saves','slots','coins'].includes(key)) obj[key] = fields(p,obj[key],value);
       else {
         const merged = take(p,obj[key],value);
@@ -195,9 +225,22 @@ export function mergeBeyond(source, incoming, url, {replace=false, inCombat=fals
       if (merged !== undefined) next[key]=merged;
     }
   }
-  if (next.details?.rollSources && !incoming.details?.rollSources && incoming.details?.inventory&&
-      (replace||!source.build&&!source.details?.features?.some(f=>f.meta?.managed)))
-    delete next.details.rollSources;
+  if (!managedChecks&&incoming.details?.inventory) {
+    // On an imported sheet the service supplies innate and conditional rules.
+    // Add catalog effects from the final inventory, including locally retained
+    // gear, after the row merge regardless of the incoming property order.
+    const inventory=next.details.inventory,refs=new Set(inventory.map(row=>row.meta?.ref));
+    const checks=(incoming.details.rollSources||[]).filter(s=>!s.item||refs.has(s.item));
+    for (const effect of equipmentChecks(inventory)) appendCheck(checks,effect);
+    if (checks.length||incoming.details.rollSources) next.details.rollSources=checks;
+    else delete next.details.rollSources;
+  }
+  if(next.details?.gearScores&&!incoming.details?.gearScores&&incoming.details?.inventory&&
+    (replace||prior['details.gearScores']===mark(next.details.gearScores)&&
+      (next.details.gearScores.every((v,i)=>v===next.scores?.[i])||!kept.some(k=>k.startsWith('details.inventory:')||k.startsWith('scores.'))))){
+    delete next.details.gearScores;
+    delete base['details.gearScores'];
+  }
   if (replace) delete next.build;
   if (next.details&&next.details!==source.details) reconcileBags(next.details);
   refreshBonuses(next);

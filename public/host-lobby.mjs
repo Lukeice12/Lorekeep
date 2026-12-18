@@ -75,7 +75,7 @@ export function reviewSeat(person,info,campaign,dialog,submit) {
     if (!dm) trusted.checked=false;
     remember.closest('label').hidden=dm;
     characterId.closest('label').hidden=role.value!=='player';
-    $('[data-seat-note]',form).textContent=using?'Rejoins as '+label(using)+'. Their existing assignment stays in place.':
+    $('[data-seat-note]',form).textContent=using?'Rejoins as '+label(using)+'. Their existing assignment and private rules library stay with this seat. Choose a new seat for a different person.':
       dm?'Only the host can manage access.':role.value==='spectator'?'Spectators can watch the shared scene and public turns.':
       'Players can control their own sheet and see only what you share with them.';
   }

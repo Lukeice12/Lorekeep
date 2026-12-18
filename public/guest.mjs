@@ -236,8 +236,7 @@ async function refresh() {
       closeDice(true);
       myHero=null;
       document.querySelector('.rest-review')?.close();
-      document.querySelector('.hc-dialog')?.close();
-      document.querySelector('.character-builder')?.close();
+      for(const dialog of document.querySelectorAll('.hc-dialog, .character-builder'))dialog.close();
       if (tab==='sheet') $('.guest-body')?.replaceChildren();
       if (modal.open) close();
     }
@@ -566,7 +565,7 @@ function showSheet() {
   if (sheetRoute && s?.id!==sheetRoute.characterId) {
     document.title='Character unavailable · Lorekeep';
     document.querySelector('.rest-review')?.close();
-    document.querySelector('.character-builder')?.close();
+    for(const dialog of document.querySelectorAll('.hc-dialog, .character-builder'))dialog.close();
     surface.innerHTML=empty('BookUser','Character unavailable','Your assignment has changed. Close this window and return to the table.');
     return;
   }
@@ -600,8 +599,8 @@ function showSheet() {
   }
   surface.innerHTML=`<article class="wide narrow guest-sheet">
  <div class="player-overline"><small class="caps">${h(data.campaign)}</small><h1>My character</h1></div>
- <section class="sheet-welcome"><div class="sheet-art"></div><div class="stack"><h2>Bring your adventurer</h2><p>Build a character from level one, or bring a D&amp;D Beyond sheet.</p>
- <div class="row wrap">${preview?'':btn('createHero','UserRoundPlus','Create character','','gold')+btn('beyond','Link','Import character')+btn('edit', 'FileUp', 'Import Beyond PDF', 'pdf')+btn('edit', 'BookUser', 'Quick add')}</div>
+ <section class="sheet-welcome"><div class="sheet-art"></div><div class="stack"><h2>Bring your adventurer</h2><p>Build a character or bring a Lorekeep or D&amp;D Beyond sheet.</p>
+ <div class="row wrap">${preview?'':btn('createHero','UserRoundPlus','Create character','','gold')+btn('importCharacter','FileUp','Import Lorekeep file')+btn('beyond','Link','Import character')+btn('rulesLibrary','BookOpen','Rules library')+btn('edit', 'FileUp', 'Import Beyond PDF', 'pdf')+btn('edit', 'BookUser', 'Quick add')}</div>
  <small>Your PDF stays on this device. The reviewed stats are saved to your party with your DM.</small></div></section>
  <div class="party-next"><h3>Already in the party?</h3><p>Your host can assign your existing character under Play together. You’ll see the sheet here automatically.</p></div>
  </article>`;
@@ -869,20 +868,27 @@ async function actions(key, value, button, event) {
     return mapDialog(key,value,data,pageAPI?.camera?.() || view.cam,openPartyForm,panel,sendParty,close);
   if (key === 'answerRoll') return answerRoll(value);
   if (key === 'tab') return showTab(value);
-  if (key==='createHero'&&!preview&&!spectating()&&!data.sheet) {
-    const {openBuilder}=await import('./creator/ui.mjs');
+  if (['createHero','importCharacter','rulesLibrary'].includes(key)&&!preview&&!spectating()&&!data.sheet) {
     const current=()=>!terminal&&!data?.sheet&&!spectating();
-    if (!current()) return;
-    return openBuilder({player:true,request:write,current,after:async()=>{
-      sheetsChanged();
-      tab='sheet';
-      etag='';
-      if (checking) {
-        ++sequence;
-        while (checking&&!terminal) await new Promise(resolve=>setTimeout(resolve,20));
-      }
-      await refresh();
-    }});
+    const create=async fromLibrary=>{
+      const open=key==='importCharacter'?(await import('./character-file.mjs')).importCharacterDialog:(await import('./creator/ui.mjs')).openBuilder;
+      if(!current())return;
+      return open({player:true,request:write,current,fromLibrary,after:async()=>{
+        sheetsChanged();
+        tab='sheet';
+        etag='';
+        if (checking) {
+          ++sequence;
+          while (checking&&!terminal) await new Promise(resolve=>setTimeout(resolve,20));
+        }
+        await refresh();
+      }});
+    };
+    if(key==='createHero'||key==='importCharacter')return create();
+    const {openLibrary}=await import('./creator/library.mjs');
+    if(current())return openLibrary({player:true,request:write,current,standalone:true,
+      onUse:(entry,slot)=>create({entry,slot})});
+    return;
   }
   if (key === 'beyond' && !preview && !spectating()) return sheetEditor(false,data.sheet?.beyond?'refresh':'import');
   if (key === 'edit') return sheetEditor(value === 'pdf');

@@ -1,5 +1,14 @@
 ## Lorekeep for Windows x64
 
+### Private updates and the new desktop tools
+
+If your Windows installation is on 0.1.10 or 0.1.11, use the MSI once to connect to the private update channel. For later versions, check **Settings → App updates**. You can play offline. The portable ZIP needs manual updates.
+
+- **Rules library** in the sidebar opens before you have a character. Search by source and edition, start a build from a rule or create homebrew. Use **D&D Beyond** to review options from a public sheet or a list of names.
+- Players can send a saved entry to their DMs. **For review** lets a DM keep a private copy, share it with this campaign or decline. Use **Saved → Export** and **Shared at table → Export shared** to back up both lists separately from your campaign.
+- **Inventory → Browse equipment** supports prices, grants, magic item actions, attunement and nested storage. **Extras → Add creature** tracks companions, summons and Wild Shape. Choose a matching set of sheet and dice styles beside **Manage**.
+- **Combat tracker → Build encounter** includes 48 prepared encounters. **Bestiary → My creatures** holds custom monsters. **World builder → Import battle map** adds your own map under fog. You can also import stickers, hidden reveals and tokens.
+
 ### Join a campaign in the app
 
 **Host** — Open **Play together → Host Online → Copy code**. Send the whole code to your group privately. Choose **Review** for each friend and compare the four digits with them. Assign a role and character or choose their saved seat, then click **Approve & join**. Dungeon Masters have access to campaign secrets.
@@ -10,7 +19,7 @@ Codes expire in 15 minutes. **Lock** and **New code** dismiss pending requests a
 
 ### Share Lorekeep with your group
 
-Send friends the [public download page](https://github.com/Lukeice12/Lorekeep-Downloads) or use **Settings → App updates → Copy download link**. Anyone can get the Windows installer and portable ZIP without signing in. The download includes starter content. Friends need your approval or a personal invitation to access your table.
+Use **Settings → App updates → Copy download link** for [private downloads](https://github.com/Lukeice12/Lorekeep-Downloads). Only people with access to the downloads repository can use this link. You can also send your friend the installer directly. Joining a campaign still needs host approval or an invitation.
 
 ### See your imported background
 
@@ -34,7 +43,7 @@ With **Sync now → Review notes & traits**, compare an individual section and c
 
 Open **Characters → Create character** as a DM or **Character → Create character** as an unassigned player. On an existing sheet, choose **Manage** beside the name. The six steps cover settings, class, background, species, abilities and equipment. Pick a portrait, level up, add a class, prepare spells and review changes before saving. Your player and DM windows update together.
 
-The builder now includes 14 classes, 159 subclass paths, 100 species and variants, 180 backgrounds, 287 feats, 599 spells and 184 equipment entries. Browse by source and filter **Class → Manage feats** to **Available to me**. Choose regular level-up feats under their class feature. Some effects still need a ruling or manual adjustment at the table. See **Settings → Rules and attribution** in the builder for sources.
+The builder now includes 27 class progressions across 14 class names, 207 subclass paths, 100 species and variants, 180 backgrounds, 327 feats, 977 spell entries and 2,692 equipment and service entries. These counts distinguish editions and equipment variants. Browse by source and filter **Class → Manage feats** to **Available to me**. Choose regular level-up feats under their class feature. Some effects still need a ruling or manual adjustment at the table. See **Settings → Rules and attribution** in the builder for sources.
 
 Click a skill, save or initiative label to inspect its advantage or disadvantage, roll once or set a default. **Short rest** previews Hit Dice and recovery, including dice you enter from Discord. **Long rest** lets you choose all or half of your Hit Dice. Spell slots, Pact Magic and free casts have separate counters.
 
@@ -52,9 +61,9 @@ Choose **Cast** beside a spell to spend a slot. Use the boxes on an action to tr
 
 AI starts off. To use the optional assistant, check your Codex sign-in and enable it under **Settings → AI features** on the host. The rest of Lorekeep works without it.
 
-Download **Lorekeep-0.1.11-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
+Download **Lorekeep-0.1.12-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
 
-For the portable version, extract **Lorekeep-0.1.11-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
+For the portable version, extract **Lorekeep-0.1.12-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
 
 ### Automatic updates
 
@@ -62,7 +71,7 @@ The installed app checks for stable releases on startup and every four hours. It
 
 Go to **Settings → App updates** to see your version, check now or turn automatic updates off. Offline play still works when GitHub is unavailable.
 
-The installed app now checks signed public releases without a GitHub login. If an earlier version asks you to connect GitHub, close Lorekeep and run the [latest installer](https://github.com/Lukeice12/Lorekeep-Downloads/releases/latest/download/Lorekeep-Setup-x64.msi) once. If Lorekeep saved an old token, **Remove old GitHub token** lets you remove that local copy.
+The installer reads signed releases from the private [Lorekeep-Downloads](https://github.com/Lukeice12/Lorekeep-Downloads) repository. Versions 0.1.10 and 0.1.11 need the new MSI once because they check anonymously. Sign in with an authorized account in Git for Windows or use **Settings → App updates → Connect GitHub** with your own fine-grained token restricted to read-only Contents for that repository. Keep your token private. Campaign access is separate.
 
 - Windows 10 or 11 x64 with .NET Framework 4.8 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) is required. Lorekeep offers the Microsoft download page if the runtime is missing.
 - The updater verifies the attached **.msi.sig** automatically. The installer has no Windows Authenticode certificate, so Windows may show an unknown publisher warning on manual installation. You can compare the download's SHA-256 with the attached checksum file using `Get-FileHash` in PowerShell.

@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Drawing;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -64,6 +65,7 @@ internal sealed class Updates {
         try {
             post(new JavaScriptSerializer().Serialize(new {
                 type = "lorekeep-updates", version = current.ToString(), automatic, state,
+                savedToken = installed && GitHubAccess.HasSavedToken,
                 legacyAccess = installed && File.Exists(legacyToken),
                 next = next == null ? "" : next.ToString(), percent
             }));
@@ -78,9 +80,12 @@ internal sealed class Updates {
             string flag = Path.Combine(folder, "automatic.off");
             switch (command) {
                 case "updates-check": Check(); break;
+                case "updates-connect":
+                    if (active == null && state != "ready" && Connect()) Check();
+                    break;
                 case "updates-forget":
                     if (File.Exists(legacyToken) && MessageBox.Show(owner,
-                        "Remove the old GitHub token saved by Lorekeep on this PC? Public updates no longer use it. Your GitHub account and Git for Windows will be unchanged.",
+                        "Remove the old GitHub token saved by Lorekeep on this PC? It was for the source repository and is never used for downloads. Your GitHub account and Git for Windows will be unchanged.",
                         "Remove saved update token", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                         MessageBoxDefaultButton.Button2) == DialogResult.Yes) {
                         File.Delete(legacyToken);
@@ -102,6 +107,34 @@ internal sealed class Updates {
                     break;
             }
         } catch { Set("error"); }
+    }
+
+    private bool Connect() {
+        using (var dialog = new Form {
+            Text = "Lorekeep updates · GitHub", FormBorderStyle = FormBorderStyle.FixedDialog,
+            StartPosition = FormStartPosition.CenterParent, MaximizeBox = false, MinimizeBox = false,
+            ShowInTaskbar = false, ClientSize = new Size(480, 210), Font = SystemFonts.MessageBoxFont,
+            AutoScaleMode = AutoScaleMode.Font
+        }) {
+            var explanation = new Label { Left = 18, Top = 16, Width = 444, Height = 96,
+                Text = "Use only your own read-only Contents token for Lukeice12/Lorekeep-Downloads. Do not enter a password or someone else’s token.\n\nWindows protects the token for this account. Save an empty field to remove it and retry Git for Windows." };
+            var input = new TextBox { Left = 18, Top = 114, Width = 444, UseSystemPasswordChar = true,
+                MaxLength = 512, AccessibleName = "GitHub token" };
+            var save = new Button { Left = 225, Top = 159, Width = 135, Height = 32, Text = "Save and check", DialogResult = DialogResult.OK };
+            var cancel = new Button { Left = 370, Top = 159, Width = 92, Height = 32, Text = "Cancel", DialogResult = DialogResult.Cancel };
+            dialog.Controls.AddRange(new Control[]{ explanation, input, save, cancel });
+            dialog.AcceptButton = save;
+            dialog.CancelButton = cancel;
+            if (dialog.ShowDialog(owner) != DialogResult.OK) return false;
+            string value = input.Text.Trim();
+            input.Clear();
+            if (value.Length != 0 && !value.StartsWith("github_pat_", StringComparison.Ordinal)) {
+                MessageBox.Show(owner, "Enter a fine-grained GitHub token.", "Lorekeep updates");
+                return false;
+            }
+            GitHubAccess.Set(value);
+            return true;
+        }
     }
 
     private void Cancel() {
@@ -126,8 +159,9 @@ internal sealed class Updates {
                 Set("downloading");
             });
             var target = await Task.Run(async delegate {
+                string token = GitHubAccess.Read();
                 using (var releases = new GitHubUpdates()) {
-                    return await releases.Check(current, folder,
+                    return await releases.Check(token, current, folder,
                         (v, p) => ((IProgress<Tuple<Version,int>>)progress).Report(Tuple.Create(v,p)), cancel);
                 }
             }, cancel);
@@ -135,7 +169,8 @@ internal sealed class Updates {
             UpdatePackage.Remove(Path.Combine(folder, "install-failed.txt"));
             next = target;
             Set(next == null ? "current" : "ready");
-        } catch (UpdateLimitException) { if (active == attempt) Set("limited"); }
+        } catch (UpdateAccessException) { if (active == attempt) Set("auth"); }
+          catch (UpdateLimitException) { if (active == attempt) Set("limited"); }
           catch { if (active == attempt) Set("error"); }
         finally {
             if (active == attempt) active = null;

@@ -1,11 +1,12 @@
 import {icon} from './shared.mjs';
+import {formOf} from './form-health.mjs';
 import {slotValue} from './rest-rules.mjs';
 import {reviewRest, changeMax} from './hero-rest.mjs';
 import {portrait} from './interiors/people.mjs';
 import {sheetExpected} from './hero-actions.mjs';
 import {mountDrawer} from './hero-drawer.mjs';
 import {heroSheet} from './hero-sheet.mjs';
-import {manageCustom,editCustom,editPortrait,castSpell,quickChange} from './hero-editor.mjs';
+import {manageCustom,editCustom,editPortrait,castSpell,quickChange,openStoreSpell} from './hero-editor.mjs';
 
 const themeKey='lorekeep-sheet-theme';
 function darkSheet() {
@@ -109,6 +110,7 @@ export function mountHero(root, adapter) {
   status.className='hero-status';
   status.setAttribute('role','status');
   root.replaceChildren(stage,status);
+  let creatureBook,projectMutation,mutationLoading;
   const drawer=preview?null:mountDrawer(root,stage,()=>model,send,doAction);
   const current=()=>stage.isConnected && root.contains(stage);
   function tell(message,bad=false) {
@@ -116,6 +118,18 @@ export function mountHero(root, adapter) {
     status.classList.toggle('bad',bad);
     status.textContent=message;
     noticeTimer=setTimeout(()=>{status.textContent='';},bad?6500:2400);
+  }
+  function loadCreatures(id){
+    if(creatureBook?.id===id&&!creatureBook.failed)return creatureBook.loading;
+    const loading=Promise.all([import('./companion-view.mjs'),adapter.request('/api/sheet/companions','POST',{
+      ...(player?{}:{campaignId}),characterId:id})]).then(([module,profiles])=>module.companionView(profiles,player));
+    const note=creatureBook={id,loading};
+    loading.then(view=>{
+      if(note!==creatureBook)return;
+      note.view=view;
+      if(current()&&model?.sheet.id===id&&formOf(model.sheet))paint(true);
+    },()=>{note.failed=true;}).catch(()=>{note.failed=true;});
+    return loading;
   }
   function paint(force=false,tabSwitch=false) {
     if (!current()) return;
@@ -133,13 +147,27 @@ export function mountHero(root, adapter) {
     const top=stage.scrollTop, content=stage.querySelector('.hs-content'), inner=content?.scrollTop || 0;
     const tabsLeft=stage.querySelector('.hs-tabs')?.scrollLeft || 0;
     amount=findInput(stage,'amount')?.value ?? amount;
-    model=next;
+    if(sheet.details?.mutagens?.active?.length&&!projectMutation&&!mutationLoading){
+      mutationLoading=import('./creator/mutant-view.mjs').then(({mutantView})=>{
+        projectMutation=mutantView;
+        if(current())paint(true);
+      }).catch(()=>{mutationLoading=null;tell('Could not load active mutagens. Reopen the sheet to retry.',true);});
+    }
+    let shown=projectMutation?projectMutation(sheet):sheet;
+    if(!preview&&formOf(sheet)){
+      if(creatureBook?.id!==sheet.id)
+        loadCreatures(sheet.id).catch(()=>{if(current())tell('Open the active form to reload its stats.',true);});
+      if(creatureBook?.view)shown=creatureBook.view.show(shown);
+    }
+    // Keep commands and optimistic marks on the canonical record. Only
+    // display values use temporary ability and equipment adjustments.
+    model=shown===sheet?next:{...next,shown};
     signature=fingerprint;
     deferred=false;
     const pool=actor || sheet.resources || sheet.vitals || {};
     const maxHp=actor?.maxHp ?? sheet.maxHp;
-    stage.innerHTML=heroSheet(sheet,{
-      ...pool,hp:pool.hp ?? maxHp,maxHp,temporary:pool.temporary??0,ac:actor?.ac??sheet.ac,
+    stage.innerHTML=heroSheet(shown,{
+      ...pool,hp:pool.hp ?? maxHp,maxHp,temporary:pool.temporary??0,ac:actor?.ac!=null&&actor.ac!==sheet.ac?actor.ac:shown.ac,
       live:!!actor,preview,locked:!!next.locked,player,popped,portrait:portrait(sheet),
       tab,extra,combatAction,filter,originFilter,dark:document.documentElement.classList.contains('dark-sheet'),
     });
@@ -173,7 +201,7 @@ export function mountHero(root, adapter) {
     stage.setAttribute('aria-busy','true');
     const pending=setTimeout(()=>tell('Saving…'),300);
     try {
-      await adapter.request(action.action==='portrait'?'/api/sheet/portrait':'/api/sheet/play','POST',{
+      const outcome=await adapter.request(action.action==='portrait'?'/api/sheet/portrait':'/api/sheet/play','POST',{
         ...(player?{}:{campaignId}),characterId:sheet.id,...action,expected:sheetExpected(sheet,action,actor),
       });
       sheetsChanged();
@@ -181,8 +209,12 @@ export function mountHero(root, adapter) {
       await adapter.refresh();
       if (!current()) return;
       paint(true);
-      if (action.action.endsWith('Rest')) tell('Rest completed');
+      if(['gearUse','gearStore','blood','arcana','mutagen'].includes(action.action)&&outcome?.message){
+        tell(outcome.message);
+        if(outcome.roll)adapter.dice({person:sheet.name,title:outcome.message,formula:outcome.roll.formula,resolvedRoll:outcome.roll});
+      }else if (action.action.endsWith('Rest')) tell('Rest completed');
       else if (action.action==='portrait') tell('Portrait updated');
+      else if (action.action==='cosmetics') tell('Sheet and dice updated');
       else if (action.action==='custom') tell(action.value?'Saved to the sheet':'Removed from the sheet');
       else if (dialog && action.action==='slot') tell('Level '+action.level+' slot used');
       else status.textContent='';
@@ -211,27 +243,80 @@ export function mountHero(root, adapter) {
       try {localStorage.setItem(themeKey,dark?'dark':'light');} catch { /* Per-window preference. */ }
       return;
     }
-    if (['inspect','info','wallet','companion','checkMode'].includes(action)) return drawer.open(button);
+    if(action==='companion'||action==='companionAdd'||action==='companionEdit'){
+      const id=sheet.id,row=Number(button.dataset.row??-1),before=sheet.details?.companions?.[row];
+      return loadCreatures(id).then(view=>{
+        if(!current()||model?.sheet.id!==id)return;
+        const now=model.sheet.details?.companions?.[row];
+        if(row!==-1&&(!now||(before?.ref?before.ref!==now.ref:before?.name!==now.name)))throw Error('The creature list changed. Reopen this card.');
+        if(action==='companion')return drawer.open(button,view);
+        view.edit(model,send,row,button.dataset.value);
+      });
+    }
+    if(action==='companionPlay'){
+      const row=Number(button.dataset.row);
+      const n=button.closest('.hd-body')?.querySelector('[data-creature-amount]');
+      const amount=['damage','heal'].includes(value)?Number(n?.value):undefined;
+      return send({action:'companion',op:value,row,value:amount},model,true);
+    }
+    if (['inspect','info','wallet','checkMode'].includes(action)) return drawer.open(button);
     if (action==='changeMax') return changeMax(model,send);
-    if (action==='builder') {
-      const before=model,available=()=>current()&&model?.sheet?.id===sheet.id;
-      return import('./creator/ui.mjs').then(({openBuilder})=>{
-        if (!available()) return;
-        return openBuilder({sheet,actor:before.actor,campaignId,player,request:adapter.request,current:available,spells:value==='spells',section:value,
-          after:async()=>{
+    if (action==='exportCharacter') {
+      const available=()=>current()&&model?.sheet?.id===sheet.id;
+      return import('./character-file.mjs').then(({exportCharacterDialog})=>{
+        if(available())return exportCharacterDialog({sheet:model.sheet,current:available});
+      });
+    }
+    if (action==='builder'||action==='library') {
+      const available=()=>current()&&model?.sheet?.id===sheet.id;
+      const manage=async fromLibrary=>{
+        const {openBuilder}=await import('./creator/ui.mjs');
+        if(!available())return;
+        return openBuilder({sheet:model.sheet,actor:model.actor,campaignId,player,request:adapter.request,current:available,
+          spells:value==='spells',section:value,fromLibrary,after:async()=>{
             sheetsChanged();
             await adapter.refresh();
             if (available()) {paint(true);tell('Character updated');}
           }});
+      };
+      if(action==='builder')return manage();
+      return import('./creator/library.mjs').then(({openLibrary})=>{
+        if(!available())return;
+        return openLibrary({sheet:model.sheet,campaignId,player,request:adapter.request,current:available,
+          onUse:async(entry,slot)=>{
+            if(!available())throw Error('This character is no longer available.');
+            if(entry.gear)await send({action:'armory',catalog:entry.gear,quantity:1,buy:false},model,true);
+            else if(entry.value){
+              const {freshCopy}=await import('./creator/library-records.mjs');
+              if(!available())throw Error('This character is no longer available.');
+              await send({action:'custom',row:-1,...freshCopy(entry.value,model.sheet)},model,true);
+            }else{
+              await manage({entry,slot});
+              return true;
+            }
+            return false;
+          }});
       });
     }
-    if (action==='portrait') return editPortrait(model,send);
+    if(action==='armory')return import('./creator/loadout.mjs').then(({browseEquipment})=>{
+      if(!current()||preview||model?.sheet.id!==sheet.id)return;
+      return browseEquipment(()=>model,send);
+    });
+    if(action==='mutagen')return import('./mutagen-dialog.mjs').then(({mutagenDialog})=>{
+      if(current()&&model?.sheet.id===sheet.id)mutagenDialog(model,send);
+    });
+    if(action==='style')return import('./style-chooser.mjs').then(({chooseStyle})=>{
+      if(current()&&model?.sheet.id===sheet.id)chooseStyle(model,send);
+    });
+    if (action==='portrait') return editPortrait(model,send,()=>doAction({dataset:{hero:'style'}}));
     if (action==='manage') return manageCustom(model,send);
     if (action==='custom') return editCustom(model,send,button.dataset.list,Number(button.dataset.row),value);
+    if(action==='gearStore')return openStoreSpell(model,send,Number(button.dataset.row));
+    if(action==='gearUse'||action==='blood')return send({action,row:Number(button.dataset.row),op:value},model,true);
     if (action==='toggle') return quickChange(model,send,button.dataset.list,Number(button.dataset.row),value);
     if (action==='cast') return castSpell(model,send,Number(button.dataset.row),initial=>{
       if (current()&&model?.sheet?.id===sheet.id) adapter.dice(initial);
-    });
+    },message=>{if(current()&&model?.sheet?.id===sheet.id)tell(message);});
     if (action==='close') return adapter.close();
     if (action==='pop') return popSheet(campaignId,sheet.id);
     if (action==='edit' || action==='beyond') return adapter.edit(action);

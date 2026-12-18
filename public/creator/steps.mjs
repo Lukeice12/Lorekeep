@@ -1,3 +1,8 @@
+import {included,presetName,selectedSources,sourceGroups} from './source-groups.mjs';
+import {findBrew,brewPanels} from './brew-panels.mjs';
+import {originSource} from './source-list.mjs';
+import {rulePanel,featureKey} from './rules.mjs';
+import {earlierOrigin,heritageFor} from './heritage.mjs';
 import {catalogBrowser} from './catalog-browser.mjs';
 import {h,icon} from '../shared.mjs';
 import {backgroundForBuilder} from '../sheet-background.mjs';
@@ -16,16 +21,25 @@ export function settingsView({b,r,sheet}) {
   const s=b.settings;
   const check=(key,title,desc)=>toggle('settings.'+key,title,s[key],desc);
   const choice=(key,title,opts)=>select('settings.'+key,title,opts,s[key]);
+  const sourceMode=presetName(s.sources),active=selectedSources(s.sources);
   return block('Character preferences',
-    grid(choice('advancement','Advancement',[['milestone','Milestone'],['xp','Experience points']])+
+    grid(choice('rules','Origins and new classes',[['2024','2024 rules'],['2014','2014 rules']])+
+      choice('advancement','Advancement',[['milestone','Milestone'],['xp','Experience points']])+
       choice('hp','Hit point type',[['fixed','Fixed'],['rolled','Manual / rolled']])+
       choice('recovery','Hit Dice on a long rest',[['all','All · 2024'],['half','Up to half · 2014']])+
       choice('display','Ability score display',[['modifier','Modifiers on top'],['score','Scores on top']]))+
     (s.advancement==='xp'?row(numeric('xp','Experience points',b.xp,0,999999999)+badge('Eligible for level '+xpLevel(b.xp),'ready')+
       (xpLevel(b.xp)>r.level&&b.classes.length===1?button('applyXP','Apply level','','cb-link','ArrowUp'):'')).replace('cb-row ','cb-row cb-xp '):'')+
-    hint('Core classes follow the 2024 rules. The revised Artificer and Critical Role’s Blood Hunter use their own level tables. Choose long-rest recovery separately.'),badge('2024 rules','ready'))+
+    hint('This sets ability increases, default Hit Dice recovery and the edition for new classes. Change an existing class on the Class tab. Artificer and Blood Hunter have their own progression.'),badge((s.rules||'2024')+' rules','ready'))+
     block('Sources and choices',
+      select('settings.sources','Show in the builder',[['all','All Lorekeep sources'],['starter','Basic rules, starter adventures and free options'],
+        ['open','Open rules only · 2014 and 2024'],['selected','Choose sources…']],sourceMode)+
+      hint('Filters apply when browsing. Choices you have already made, including imports and granted spells, stay on the sheet.')+
+      (sourceMode==='selected'?group('sources','Choose sources',active.length+' of '+Object.keys(sourceGroups).length+' enabled',
+        grid(Object.entries(sourceGroups).map(([key,title])=>toggle('source:'+key,title,active.includes(key))).join('')),true):'')+
       check('homebrew','Homebrew and other sources','Enter custom options and keep material imported with a linked character.')+
+      check('customizeOrigin','Customize your origin','Reassign origin ability increases and change inherited skills, languages and training.')+
+      check('optionalFeatures','Optional class features','Choose optional abilities and replacements on 2014 classes.')+
       check('optional','Optional choices','Show suggestions for unfilled choices and starting equipment.')+
       check('multiclass','Multiclass requirements','Require the primary ability scores for every class you take.')+
       check('featRules','Feat prerequisites','Check level, ability and class requirements.'))+
@@ -60,6 +74,7 @@ function browseOrigin(ctx,type,rows,selected) {
 }
 export function backgroundView(ctx) {
   const {b,sheet}=ctx,bg=backgrounds[b.background];
+  const older=earlierOrigin(b),showFeat=!older||bg?.feat||bg?.featChoices;
   const info=sheet?.details?.backgroundInfo;
   const imported=info&&info.name===sheet.details.background&&backgroundForBuilder(sheet)===b.background?
     group('linked-background',info.name,info.source||(info.custom?'Custom background':'Imported background'),
@@ -78,20 +93,31 @@ export function backgroundView(ctx) {
       story('backstory','Backstory',5)+story('notes','Other notes',3))+
     group('holdings','Other possessions','Kept with your inventory',story('personalPossessions','Personal possessions',3)+
       story('otherHoldings','Other holdings',3));
+  const custom=bg?.custom&&b.customBackground;
+  const workshop=custom?group('write-background','Custom background',custom.name||'Choose your training and write your feature',
+    field('customBackground.name','Background name',custom.name,{max:250,placeholder:'For example, Railway cartographer'})+
+    field('customBackground.summary','Description',custom.summary,{max:4000,area:3})+
+    field('customBackground.feature','Feature name',custom.feature,{max:120})+
+    field('customBackground.benefit','What the feature does',custom.benefit,{max:4000,area:3})+
+    field('customBackground.equipment','Equipment notes',custom.equipment,{max:2000,area:2})+
+    hint('Choose gear in Equipment. The notes here describe the package without adding duplicate items.'),true):'';
   const benefit=bg?.featureChoices&&pick(b,'background.local')||bg?.feature;
-  const groups=Object.keys(backgrounds).sort((a,v)=>Number(!!backgrounds[a].older)-Number(!!backgrounds[v].older)||a.localeCompare(v));
+  const groups=Object.keys(backgrounds).filter(n=>n===b.background||n==='Custom Background'&&b.settings.homebrew||
+    included(b.settings.sources,originSource('background',n))).sort((a,v)=>(older?-1:1)*(Number(!!backgrounds[a].older)-Number(!!backgrounds[v].older))||a.localeCompare(v));
   const options=optional(groups,b.background,'Choose a background…',b.settings.homebrew);
   return block('Choose a background',select('background','Background',options,b.background)+browseOrigin(ctx,'background',groups,b.background)+
-    imported+
-    (bg?chips([...bg.skills.map(label),bg.tool,...(bg.tools||[]),(bg.feat||(bg.featChoices?'Choose a background feat':'Choose an origin feat'))+(bg.school?' · '+bg.school:''),benefit].filter(Boolean)):'')+
-    (bg?.older?hint([bg.source,benefit&&tipFor(benefit),bg.feat?'Assign your three ability increases freely.':'Choose an origin feat and freely assign the 2024 background ability increases.'].filter(Boolean).join(' · ')):bg?.source?hint(bg.source):'')+
+    brewPanels(b,'Background')+(workshop||imported)+
+    rulePanel(featureKey('Background',b.background.replace(' (2014)',''),!!bg?.older),{fold:'Background rules and starting equipment'})+
+    (bg?chips([...bg.skills.map(label),bg.tool,...(bg.tools||[]),showFeat&&(bg.feat||(bg.featChoices?'Choose a background feat':'Choose an origin feat'))+(bg.school?' · '+bg.school:''),benefit].filter(Boolean)):'')+
+    (bg?.older?hint([bg.source,benefit&&tipFor(benefit),older?'Ability increases are in the Species step.':bg.feat?'Assign your three ability increases freely.':'Choose an origin feat and freely assign the 2024 background ability increases.'].filter(Boolean).join(' · ')):bg?.source?hint(bg.source):'')+
     (bg?.spells?.length?group('origin-magic','Expanded spell list','Added to eligible class choices',chips(bg.spells)):'')+
+    (bg?.requiredLanguages?hint('Choose at least one of '+bg.requiredLanguages.join(', ')+'. The starting pack includes 1 sp.'):'')+
     (b.background?hint('If a class already trained you in a background skill, choose a replacement below.')+descriptorsView(ctx,'Background','Skills')+
-      group('origin-feat',bg?.feat||(bg?.featChoices?'Background feat':'Origin feat'),bg?.school||'Granted feat',
-        hint(tipFor(bg?.feat||pick(b,'background.feat')))+descriptorsView(ctx,'Background','Feat'),!bg?.feat||!!bg.older||!!bg.source||['Crafter','Musician','Skilled','Magic Initiate'].includes(bg.feat))+
-      group('origin-boosts','Ability scores',b.origin.map((v,i)=>v?'+'+v+' '+letters[i]:'').filter(Boolean).join(' · ')||'Assign three points',
+      (showFeat?group('origin-feat',bg?.feat||(bg?.featChoices?'Background feat':'Origin feat'),bg?.school||'Granted feat',
+        hint(tipFor(bg?.feat||pick(b,'background.feat')))+descriptorsView(ctx,'Background','Feat'),!bg?.feat||!!bg.older||!!bg.source||['Crafter','Musician','Skilled','Magic Initiate'].includes(bg.feat)):'')+
+      (older?'':group('origin-boosts','Ability scores',b.origin.map((v,i)=>v?'+'+v+' '+letters[i]:'').filter(Boolean).join(' · ')||'Assign three points',
         hint('Increase one ability by 2 and a different ability by 1, or increase three abilities by 1 each.')+
-        grid((bg?.stats||[0,1,2,3,4,5]).map(i=>select('origin.'+i,stats[i],[[0,'—'],[1,'+1'],[2,'+2']],b.origin[i])).join(''),'cb-three'),true):''))+
+        grid((b.settings.customizeOrigin?[0,1,2,3,4,5]:bg?.stats||[0,1,2,3,4,5]).map(i=>select('origin.'+i,stats[i],[[0,'—'],[1,'+1'],[2,'+2']],b.origin[i])).join(''),'cb-three'),true)) :''))+
     `<section class="cb-feature-list">${personal}</section>`;
 }
 const summaries={
@@ -107,20 +133,29 @@ const summaries={
 };
 export function speciesView(ctx) {
   const {b,r}=ctx;
-  const rule=ancestryFor(b),list=Object.keys(species).sort((a,v)=>a.localeCompare(v));
+  const rule=ancestryFor(b),list=Object.keys(species).filter(n=>n===b.species||included(b.settings.sources,originSource('species',n))).sort((a,v)=>a.localeCompare(v));
+  const race=heritageFor(b);
+  const boosts=earlierOrigin(b)&&b.species?group('heritage','Species ability scores',
+    b.origin.map((v,i)=>v?'+'+v+' '+letters[i]:'').filter(Boolean).join(' · ')||'Assign points',
+    hint(race&&b.settings.customizeOrigin?'Assign these increases to different abilities · '+[...race.scores.filter(Boolean),...Array(race.flex).fill(1)].map(n=>'+'+n).join(', '):race?(race.flex?'Add 1 to '+race.flex+' other '+(race.flex===1?'ability':'different abilities')+'.':'These increases come from your species.'):'Increase one ability by 2 and a different ability by 1, or increase three abilities by 1 each.')+
+      grid(stats.map((s,i)=>race&&!b.settings.customizeOrigin&&(race.scores[i]||!race.flex)?badge(letters[i]+' '+signed(race.scores[i])):select('origin.'+i,s,race&&!b.settings.customizeOrigin?[[0,'—'],[1,'+1']]:[[0,'—'],[1,'+1'],[2,'+2']],b.origin[i])).join(''),'cb-three'),true):'';
   const sizes=list.includes(b.species)?availableSizes(b.species):['Small','Medium','Large'];
   const traits=Object.hasOwn(species,b.species)?species[b.species]:[];
   const level=n=>rule?.at?.[n]||(['Draconic Flight','Large Form'].includes(n)?5:1);
-  const summary=rule?[rule.source,...(rule.skills||[]).map(label),...(rule.spells||[]).map(([n,l])=>n+(l>1?' (level '+l+')':''))].join(' · '):summaries[b.species];
+  const brew=findBrew(b,'Species');
+  const summary=brew?brew.description:rule?[rule.source,...(rule.skills||[]).map(label),...(rule.spells||[]).map(([n,l])=>n+(l>1?' (level '+l+')':''))].join(' · '):summaries[b.species];
   return block('Choose a species',grid(select('species','Species',optional(list,b.species,'Choose a species…',b.settings.homebrew),b.species)+
     select('size','Size',optional(sizes,b.size,'Choose…'),b.size))+browseOrigin(ctx,'species',list,b.species)+
-    (b.species?hint(summary||'Add custom traits and set your walking speed here. More custom actions can be added from the sheet.')+
+    brewPanels(b,'Species')+(b.species?hint(brew?'':summary||'Add custom traits and set your walking speed here. More custom actions can be added from the sheet.')+
     chips(traits.map(n=>level(n)>r.level?n+' · Level '+level(n):n))+
-    descriptorsView(ctx,'Species',b.species)+descriptorsView(ctx,'Species','Homebrew')+
+    descriptorsView(ctx,'Species',b.species)+descriptorsView(ctx,'Species','Homebrew')+boosts+
     row(badge('Walk '+r.speedText)+chips([...r.senses,...r.defenses]))+
-    (traits.some(n=>tipFor(n,b.species))?group('traits-'+b.species,'Species traits',traits.length+' traits',
-      traits.filter(n=>tipFor(n,b.species)).map(n=>`<div><b>${h(n)}</b>${hint(tipFor(n,b.species))}</div>`).join('')):'')+
-    (list.includes(b.species)?'':numeric('speedBonus','Adjustment to 30 ft. base speed',b.speedBonus)):''),
+    (traits.some(n=>tipFor(n,b.species)||featureKey(b.species,n,!!race))?group('traits-'+b.species,'Species traits',traits.length+' traits',
+      traits.map(n=>{
+        const rule=featureKey(b.species,n,!!race),tip=tipFor(n,b.species);
+        return (rule||tip)?`<div><b>${h(n)}</b>${rule?rulePanel(rule):hint(tip)}</div>`:'';
+      }).join('')):'')+
+    (list.includes(b.species)?'':numeric('speedBonus','Adjustment to '+(brew?.speed??30)+' ft. base speed',b.speedBonus)):''),
     b.species?badge('Level '+(r.level||1)):'')+
     block('Languages',hint('Common is included. Class and feature languages appear automatically.')+
       descriptorsView(ctx,'Species','Languages')+field('languages','Other languages',b.languages,{area:2,max:2000})+hint(r.trained.languages));
@@ -154,7 +189,7 @@ export function abilitiesView(ctx) {
     block('Score breakdown',stats.map((name,i)=>{
       const s=r.scoreRows[i];
       return group('ability-'+i,name+' · '+s.total+' ('+signed(s.mod)+')',
-        ['Base '+s.base,'Background '+signed(s.origin),'Features '+signed(s.earned),s.adjust?'Other '+signed(s.adjust):'',s.override?'Override '+s.override:''].filter(Boolean).join(' · '),
+        ['Base '+s.base,(earlierOrigin(b)?'Species ':'Background ')+signed(s.origin),'Features '+signed(s.earned),s.adjust?'Other '+signed(s.adjust):'',s.override?'Override '+s.override:''].filter(Boolean).join(' · '),
         grid(numeric('adjust.'+i,'Other modifier',s.adjust,-99,99)+numeric('override.'+i,'Override score',s.override,1,99,true))+
         hint('An override sets the final score. Clear the override to restore the calculated value.'));
     }).join(''))+
@@ -207,6 +242,8 @@ export function reviewView(ctx) {
     warn(problem)+
     (ready?row(button('commit',ctx.creating?'Create & view sheet':'Save & view sheet','','cb-primary','Check')+button('print','Print / Save PDF','','','Download')):''),
     badge('Level '+r.level))+
+    (b.libraryCopies?.length?block('Added from library',b.libraryCopies.map((r,i)=>
+      row(badge(r.name)+button('removeCopy','Remove',i,'cb-danger','X'))).join('')):'')+
     (preview&&!ctx.creating?changesView(sheet,preview):'')+
     (issues.length?block('Review choices',issues.map(issue=>button('step',issue.text,issue.section,issue.block?'cb-issue error':'cb-issue',issue.block?'BadgeInfo':'ChevronRight')).join('')):'')+
     (preview?group('review-content','On your sheet','Actions · Spells · Features · Equipment',

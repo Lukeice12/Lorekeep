@@ -167,7 +167,7 @@ export const gearTips={
 export function gearHint(row,g) {
   const name=g?.name||row.meta?.base||row.name;
   if (Object.hasOwn(gearTips,name)) return gearTips[name];
-  if (g?.mastery) return 'Make a '+(g.ranged?'ranged':'melee')+' weapon attack against Armor Class. A hit deals '+g.die+' '+g.type.toLowerCase()+' damage before modifiers. Use the sheet’s damage button for this character’s adjusted roll.';
+  if (g?.die) return 'Make a '+(g.ranged?'ranged':'melee')+' weapon attack against Armor Class. A hit deals '+g.die+' '+g.type.toLowerCase()+' damage before modifiers. Use the sheet’s damage button for this character’s adjusted roll.';
   if (g?.ac) return 'Use this armor’s base AC '+(g.group==='Heavy Armor'?'without adding Dexterity.':g.group==='Medium Armor'?'and add Dexterity up to +2.':'and add your Dexterity modifier.')+(g.stealth?' Wearing it gives disadvantage on Stealth.':'');
   if (g?.group==='Tools'||g?.group==='Gaming'||g?.group==='Instrument') return 'When this tool applies, add your proficiency bonus if trained. If a relevant skill also applies and you are proficient in both, you have advantage on the check.';
   if (g?.group==='Ammunition') return 'Use with a compatible ranged weapon. Each attack spends one piece. After a fight you can usually recover half by searching.';

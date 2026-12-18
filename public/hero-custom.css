@@ -257,3 +257,146 @@
 .hc-dialog .hc-spend button.hc-roll-cast {padding:6px 9px; color:var(--hc-action); border:1px solid var(--hc-line); justify-content:center; border-radius:4px; font-size:12px}
 .hc-dialog .hc-spend small {font-size:11px; grid-column:1/-1; color:var(--hc-label); padding:0 6px 5px}
 @media(max-width:470px){.hc-dialog .hc-spend [data-cast]{flex-wrap:wrap; gap:4px; font-size:12px}.hc-dialog .hc-spend [data-cast] span {margin:0}}
+
+/* Creature cards and responsive Extras picker share the sheet's palette. */
+.hero-sheet .hs-book > button.hs-form {
+  display:flex; flex:none; align-items:center; gap:5px 10px; flex-wrap:wrap; width:100%; min-height:32px;
+  padding:6px 9px; background:var(--hs-card); border:1px solid var(--hs-red); color:var(--hs-red);
+  border-radius:7px; font-size:12px; white-space:normal; overflow-wrap:anywhere; margin:2px 0 7px;
+}
+.hero-sheet .hs-form span { margin-left:auto; color:var(--hs-ink) }
+.hc-dialog.hc-creatures { width:min(896px,100vw) }
+.hc-creatures .hc-body { padding:0; gap:0; overflow:hidden }
+.hc-creatures .cp-tools,.hc-creatures .cp-filters {
+  display:grid; gap:10px; align-items:end; padding:14px 20px 0;
+}
+.hc-creatures .cp-tools { grid-template-columns:minmax(155px,.75fr) minmax(160px,1.35fr) auto }
+.hc-creatures .cp-filters { grid-template-columns:repeat(4,minmax(0,1fr)); padding-top:9px }
+.hc-creatures .cp-tools > button { height:38px }
+.hc-creatures .cp-toggle { display:flex; gap:5px 18px; flex-wrap:wrap; padding:10px 20px 14px; border-bottom:1px solid var(--hc-line) }
+.hc-creatures .cp-toggle label { font-size:12px; text-transform:none; letter-spacing:0 }
+.hc-creatures .cp-columns {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); min-height:0; flex:1; overflow:hidden;
+}
+.hc-creatures .cp-browse { display:flex; flex-direction:column; min-height:0; border-right:1px solid var(--hc-line) }
+.hc-creatures .cp-list,.hc-creatures .cp-preview { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--hc-line) transparent }
+.hc-creatures .cp-list { display:flex; flex:1; flex-direction:column; min-height:0; padding:0 10px 10px; gap:3px }
+.hc-creatures .cp-list > button { display:flex; flex:none; gap:10px; padding:10px; justify-content:flex-start; text-align:left;
+  min-height:50px; white-space:normal; overflow-wrap:anywhere; border:1px solid transparent; background:transparent; color:var(--hc-ink) }
+.hc-creatures .cp-list > button:hover { background:var(--hc-hover) }
+.hc-creatures .cp-list > button[aria-pressed=true] { border-color:var(--hc-action); background:var(--hc-hover) }
+.hc-creatures .cp-list :is(b,small),.cp-title small { display:block }
+.hc-creatures .cp-list > button span { flex:1; min-width:0 }
+.hc-creatures .cp-list > button svg { color:var(--hc-action); flex:none }
+.hc-creatures .cp-list .tokenpic { width:40px; height:40px; flex:none }
+.hc-creatures :is(.cp-guide,.cp-title small,.cp-list small,.cp-cite) { color:var(--hc-label); font:510 12px/1.36 DM,sans-serif; text-transform:none; letter-spacing:0 }
+.hc-creatures .cp-count,.hc-creatures .cp-count span { display:flex; justify-content:space-between; align-items:center; gap:8px }
+.hc-creatures .cp-count { padding:10px 18px; font-size:12px; color:var(--hc-label); min-height:48px }
+.hc-creatures .cp-count button { padding:4px; min-height:28px; min-width:28px }
+.hc-creatures .cp-guide { padding:10px 18px; border-top:1px solid var(--hc-line) }
+.hc-creatures .cp-preview { padding:15px 20px 24px; background:var(--hc-field) }
+.hc-creatures .cp-back { display:none }
+.hc-creatures .cp-fields { display:grid; gap:9px; margin:12px 0 }
+.hc-creatures .cp-fields textarea { min-height:65px }
+:is(.hc-dialog,.hero-drawer) .cp-title { display:flex; align-items:center; gap:12px; padding:12px 0; overflow-wrap:anywhere }
+:is(.hc-dialog,.hero-drawer) .cp-title strong { display:block; font:670 19px/1.2 Book,Georgia,serif; margin-bottom:3px }
+:is(.hc-dialog,.hero-drawer) .cp-title .tokenpic { flex:none; width:53px; height:53px; border:2px solid #bb8b55; border-radius:50% }
+:is(.hc-dialog,.hero-drawer) .cp-values { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:0 0 12px }
+:is(.hc-dialog,.hero-drawer) .cp-values div { background:var(--hc-hover,var(--hd-panel)); padding:8px 12px; border-radius:6px }
+:is(.hc-dialog,.hero-drawer) .cp-values small { display:block; font:680 10px/1.3 DM,sans-serif; color:var(--hc-label,var(--hd-quiet)); text-transform:uppercase; letter-spacing:.03em }
+:is(.hc-dialog,.hero-drawer) .cp-values b { font-size:18px }
+:is(.hc-dialog,.hero-drawer) .cp-stats { font-size:13px; overflow-wrap:anywhere }
+:is(.hc-dialog,.hero-drawer) .cp-scores { display:grid; grid-template-columns:40px repeat(6,minmax(0,1fr)); padding:10px 0; gap:2px; margin-top:10px;
+  border-block:1px solid var(--hc-line,var(--hd-rule)); font-size:12px; text-align:center }
+:is(.hc-dialog,.hero-drawer) .cp-scores > div { display:grid; grid-template-rows:16px 21px repeat(2,30px); gap:3px; align-items:center }
+:is(.hc-dialog,.hero-drawer) .cp-scores b { font-size:10px; color:var(--hc-action,var(--hd-accent)) }
+:is(.hc-dialog,.hero-drawer) .cp-scores strong { font-size:15px }
+:is(.hc-dialog,.hero-drawer) .cp-scores > div:first-child > * { font-size:11px; font-weight:540; text-align:left; color:var(--hc-label,var(--hd-quiet)) }
+:is(.hc-dialog,.hero-drawer) .cp-checks,.hero-drawer .cp-dice { display:flex; gap:5px 10px; flex-wrap:wrap; align-items:center; margin:9px 0 }
+:is(.hc-dialog,.hero-drawer) .cp-checks span { display:flex; align-items:center; gap:5px }
+:is(.hc-dialog,.hero-drawer) .cp-rules { padding:12px 0 6px; margin:10px 0; border-top:1px solid var(--hc-line,var(--hd-rule)) }
+:is(.hc-dialog,.hero-drawer) .cp-rules h3 { margin:0 0 10px; color:var(--hc-action,var(--hd-accent)); font:800 12px/1.4 DM,sans-serif; text-transform:uppercase; letter-spacing:.05em }
+:is(.hc-dialog,.hero-drawer) .cp-rules div+div { margin-top:12px }
+:is(.hc-dialog,.hero-drawer) .cp-stats p { font:470 13px/1.52 DM,sans-serif; margin:4px 0 }
+:is(.hc-dialog,.hero-drawer) .cp-callout,.hero-drawer .cp-wild { padding:11px 12px; background:var(--hc-hover,var(--hd-panel)); border-left:3px solid var(--hc-action,var(--hd-trim)) }
+.hero-drawer .cp-wild { margin-bottom:12px }
+.hero-drawer .cp-wild button { margin-top:8px }
+.hero-drawer .cp-health { display:grid; grid-template-columns:minmax(55px,.75fr) 1fr 1fr; gap:6px; margin:7px 0 12px }
+.hero-drawer .cp-health input { min-width:0; width:100% }
+.hero-drawer .cp-stats .hs-result { padding:3px; font-size:13px; min-height:28px }
+.hero-drawer .cp-dice .hs-result { padding:4px 9px; color:var(--hd-accent) }
+@media(max-width:740px) {
+  .hc-creatures .cp-columns { grid-template-columns:minmax(0,1fr) }
+  .hc-creatures .cp-back { display:inline-flex }
+  .hc-creatures:not(.cp-ready) :is(.cp-preview,.hc-foot),.hc-creatures.cp-ready :is(.cp-browse,.cp-tools,.cp-filters,.cp-toggle) { display:none }
+  .hc-creatures .cp-tools { grid-template-columns:minmax(0,1fr) auto; gap:7px; padding:9px 12px 0 }
+  .hc-creatures .cp-tools label:nth-child(2) { grid-row:2; grid-column:1/-1 }
+  .hc-creatures .cp-filters { padding:8px 12px 0; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px }
+  .hc-creatures .cp-toggle { padding:8px 12px; gap:3px 8px }
+  .hc-creatures .cp-toggle label { font-size:11px }
+  .hc-creatures :is(.cp-tools,.cp-filters) :is(select,input) { padding:5px; font-size:13px; min-height:32px }
+  .hc-creatures .cp-guide { padding:6px 12px; font-size:11px }
+  .hc-creatures .hc-head { padding:12px 15px }
+  .hc-creatures .cp-preview { padding:12px 14px 22px }
+  .hc-creatures .cp-count { padding:6px 14px; min-height:37px }
+}
+@media(max-height:570px) {
+  .hc-creatures .hc-body { overflow:auto }
+  .hc-creatures .hc-body .cp-columns { flex:auto; overflow:visible; min-height:330px }
+  .hc-creatures .hc-head,.hc-creatures .hc-foot { padding-block:8px }
+}
+
+.hero-sheet .hs-blood-actions,.hero-sheet .hs-weapon-rite {
+  display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding-block:4px;
+}
+.hero-sheet .hs-blood-actions .hs-switch,.hero-sheet .hs-weapon-rite .hs-switch {
+  height:auto; white-space:normal; line-height:1.3; font-weight:650; padding:6px 8px; max-width:100%;
+}
+.hero-sheet .hs-weapon-rite .hs-switch { font-size:11px; padding:3px 4px }
+.hero-sheet .hs-blood-actions .hs-switch:disabled { opacity:.57; cursor:default }
+
+.hc-dialog .hc-spend [data-no-slot],.hc-dialog .hc-spend [data-arcana] {
+  flex-wrap:wrap; gap:4px 8px; white-space:normal; text-align:left
+}
+.hc-dialog .hc-spend [data-no-slot] span,.hc-dialog .hc-spend [data-arcana] span {margin:0}
+.hc-dialog .hc-spend small {overflow-wrap:anywhere}
+
+/* Mutagencraft keeps each formula's benefit and drawback together. */
+.hero-sheet .hs-mutagen {display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0;font:600 11px/1.35 DM,sans-serif;color:var(--hs-muted)}
+.hero-sheet .hs-mutagen button {font-size:12px;min-height:30px}
+.hero-sheet .hs-mutagen b {color:var(--hs-red)}
+.hc-dialog .mt-row {display:flex;align-items:flex-end;gap:9px}
+.hc-dialog .mt-row label {flex:1}
+.hc-dialog .mt-row button {min-height:38px;flex:none}
+.hc-dialog .mt-current,.hc-dialog .mt-prepared,.hc-dialog .mt-dose,.hc-dialog .mt-rule {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.hc-dialog .mt-current {border-left:3px solid var(--hc-action)}
+.hc-dialog .mt-dose+.mt-dose {padding-top:12px;border-top:1px solid var(--hc-line)}
+.hc-dialog .mt-side {color:var(--hc-label)}
+.hc-dialog .mt-side b {color:var(--hc-action)}
+.hc-dialog .mt-rule:empty {display:none}
+
+.hero-sheet .hs-form-options { margin:8px 0 12px; padding:8px 10px 4px; border:1px solid var(--hs-red); border-radius:7px; color:var(--hs-ink); }
+.hero-sheet .hs-form-options .hs-manage { max-width:100%; overflow-wrap:anywhere; white-space:normal; }
+.hero-sheet .hs-form-action { display:flex; flex-wrap:wrap; gap:5px 10px; align-items:start; padding:6px 0; }
+.hero-sheet .hs-form-action details { flex:1 1 124px; min-width:0; overflow-wrap:anywhere; }
+.hero-sheet .hs-form-action summary { cursor:pointer; padding:5px 0; font-weight:650; }
+.hero-sheet .hs-form-action p { margin:3px 0 6px; font-size:13px; line-height:1.55; }
+.hero-sheet .hs-form-action details[open] { flex-basis:100%; }
+.hero-sheet .hs-form-action > div { display:flex; flex-wrap:wrap; gap:5px; }
+
+/* Shared by the equipment editor and the private library. */
+:is(.lk-brew, .hc-dialog) details.enchant-fields {
+  margin:12px 0; min-width:0; border:1px solid var(--cb-line, var(--hc-line, #85756066));
+  border-radius:8px; overflow:hidden; padding:0 12px;
+}
+:is(.lk-brew, .hc-dialog) .enchant-fields summary {
+  padding:12px 0; cursor:pointer; font-size:13px; font-weight:680; overflow-wrap:anywhere; color:inherit;
+}
+:is(.lk-brew,.hc-dialog) .enchant-fields > p { font-size:12px; line-height:1.55; margin:0 0 10px; }
+:is(.lk-brew, .hc-dialog) .enchant-fields fieldset { display:block; min-width:0; margin:0 0 11px; padding:8px 0; border:0; }
+:is(.lk-brew, .hc-dialog) .enchant-fields legend { color:inherit; font-size:12px; font-weight:700; padding:0; }
+:is(.lk-brew, .hc-dialog) .enchant-grid {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr)); gap:10px;
+}
+:is(.lk-brew, .hc-dialog) .enchant-grid label { display:grid; align-content:end; min-width:0; gap:4px; font-size:12px; margin:0; }
+:is(.lk-brew, .hc-dialog) .enchant-grid :is(input,select) { width:100%; min-width:0; margin:0; }

@@ -618,7 +618,7 @@ export function mountBuilder(host, v) {
           )
           .join('');
     }
-    el.insertAdjacentHTML('afterbegin',workshopShelf(host.campaign(),v,button));
+    el.insertAdjacentHTML('afterbegin',workshopShelf(host.campaign(),v,button,level));
     // Loading=lazy does not defer inline SVG data URLs. Only build the
     // furniture illustrations beside the visible part of the shelf.
     if (v.tab === 'props') {
@@ -675,10 +675,10 @@ export function mountBuilder(host, v) {
         ground = level.objects.find(isGround),
         cover = mode === 'ground' ? outdoorCover() : null,
         visible = cover || ground;
-      const match = mode === 'ground' ? visible?.style : v[mode + 'Style'];
+      const match = mode === 'ground' ? !visible?.artId && visible?.style : v[mode + 'Style'];
       const status = $('#ground-status', root),
         clear = $('[data-w=clearGround]', root);
-      if (status) status.textContent = visible ? textures[visible.style] || 'Custom' : 'Empty grid';
+      if (status) status.textContent = visible ? art.get(visible.artId)?.name || textures[visible.style] || 'Custom' : 'Empty grid';
       if (clear) clear.disabled = !!cover || !ground;
       const option = $('.ground-conversion', root);
       if (option) {
@@ -759,6 +759,7 @@ export function mountBuilder(host, v) {
 
   function update(next, sel = []) {
     clearLocator();
+    const before=level;
     plan = next;
     level = getFloor();
     v.fid = level.id;
@@ -771,7 +772,8 @@ export function mountBuilder(host, v) {
     v.hover = null;
     top();
     refresh();
-    if (v.tab === 'people') results();
+    const overlays=f=>f.objects.filter(o=>o.artId && o.kind==='prop').length;
+    if (v.tab === 'people' || (art.size && overlays(before)!==overlays(level))) results();
   }
   async function write(next, more = [], sel = [], after = () => {}, accountMovement = null) {
     if (busy || player) return;
@@ -1241,7 +1243,7 @@ export function mountBuilder(host, v) {
   }
   function setGround(style, cover = null) {
     const current = level.objects.find(isGround);
-    if (!cover && ((!style && !current) || current?.style === style)) return;
+    if (!cover && ((!style && !current) || (!current?.artId && current?.style === style))) return;
     const items = level.objects.filter((o) => !isGround(o) && o !== cover);
     if (style)
       items.unshift({
@@ -1601,6 +1603,8 @@ export function mountBuilder(host, v) {
    <p>Browse Map library for premade maps. Filter by size, shop, blacksmith, house, wizard tower, guildhouse or inn. For large towns, select Buildings to search, or double-click any roof to enter. Town streets returns to your last street view. Choose Furnish → Town buildings on the first floor to place a roof and attach a full interior. In Dungeons, filter by theme and depth. Follow passages in the preview and open DM notes on the map to find clues and visit connected levels. In Encounters, choose a setting and roll for a matching scene. Open the book with a key on the map toolbar to read the private prompt. Place on current map adds the previewed floor in one click. R turns it, Esc cancels and Ctrl Z undoes the placement. Create map preserves all levels and their links. The folder opens saved maps.</p>
    <p>Choose a material and drag a room or floor. Use Fill to click inside an existing surface or an enclosed wall loop. Oval and Freehand draw shaped terrain. Fill map background adds a locked layer under the current floor.</p>
    <p>Terrain covers this level under buildings. Pick Ground to fill it, Brush to paint patches or Path (P) to draw roads. Drag for curves or hold Shift for a straight path. Press Esc and select a stroke to change its width or material.</p>
+   <p>Import battle map creates a new grid with your image underneath. To reuse an image on this floor, open My artwork and choose Set ground. Use Layers to change the order or opacity of your overlays.</p>
+   <p>Import reveal art places a hidden sticker. Choose Reveal or hide art to show it or hide it again. Players see a revealed sticker once its whole area is in sight.</p>
    <p>Draw rooms and walls by dragging. Click to set a door or window. Select objects to edit size, add private notes, hide, lock or duplicate them.</p>
    <p>Click a room, then Select room &amp; contents to move, copy or hide the group. Ctrl C copies a layout without people. Paste it with Ctrl V or Build, even on another floor in this campaign. Edit doors or stairs to link them to another floor.</p>
    <p>R rotates, Ctrl D duplicates, Delete removes a selection, and Ctrl Z / Ctrl Y undo or redo edits. Removing a token leaves the person in the codex.</p>

@@ -3,6 +3,8 @@ import { beyondLink } from './characters.mjs';
 import { titleBar } from './records.mjs';
 import { startTurn, reserveReady, undoEvent } from './battle.mjs';
 import { walkAllowance } from './interiors/march.mjs';
+import {displayHealth} from './form-health.mjs';
+import { combatBriefs } from './encounter-brief.mjs';
 
 export const statsForm = (
   a = {},
@@ -112,6 +114,7 @@ export function combat(c) {
   const party = c.entries.filter((e) => ['character', 'npc'].includes(e.type));
   return `<article class="wide combat-page">${titleBar('Combat tracker', btn('encounterPlan','Scale','Build encounter') + btn('nav', 'Ghost', 'Bestiary', 'bestiary') + btn('dice', 'Dices', 'Roll dice') + add)}
  ${battleHeader(c)}
+ ${combatBriefs(c)}
  ${
    list.length
      ? `<div class="battle-top panel"><div><small class="caps">${c.combat.title?h(c.combat.title)+' · ':''}Round ${round} · Turn ${turn + 1} of ${list.length}</small><h2>${h(list[turn].name)}’s turn</h2></div>
@@ -119,12 +122,15 @@ export function combat(c) {
  <div class="fighters">
  ${list
    .map(
-     (a, i) => `<section class="battle-entry" data-npc-fighter="${h(a.id)}"><div class="fighter ${i === turn ? 'current' : ''} ${a.hp <= 0 ? 'down' : ''}">
- <button class="fighter-id" data-do="setTurn" data-id="${a.id}" title="Set current turn"><b>${a.initiative}</b><div><h3>${h(a.name)} ${a.concealed ? icon('EyeOff',14) : ''}</h3><small>${h([a.conditions.join(' · '), a.temporary && '+' + a.temporary + ' temp HP',a.focus && 'Concentrating · ' + a.focus,a.exhaustion && 'Exhaustion ' + a.exhaustion, a.hp === 0 && 'Saves ' + (a.success || 0) + ' / ' + (a.failure || 0)].filter(Boolean).join(' · ') || 'No conditions')}</small></div></button>
- <div class="ac row">${icon('Shield', 15)} ${a.ac}</div>
- <div class="hp"><div class="row">${icon('Heart', 14)} ${a.hp} / ${a.maxHp}</div><div><i style="width:${clamp((a.hp / a.maxHp) * 100, 0, 100)}%"></i></div></div>
+     (a, i) => {
+       const shown=displayHealth(c,a);
+       return `<section class="battle-entry" data-npc-fighter="${h(a.id)}"><div class="fighter ${i === turn ? 'current' : ''} ${a.hp <= 0 ? 'down' : ''}">
+ <button class="fighter-id" data-do="setTurn" data-id="${a.id}" title="Set current turn"><b>${a.initiative}</b><div><h3>${h(a.name)} ${a.concealed ? icon('EyeOff',14) : ''}</h3><small>${h([shown.form&&'Wild Shape · '+shown.form,shown.beast&&'Druid '+a.hp+'/'+a.maxHp, a.conditions.join(' · '), a.temporary && '+' + a.temporary + ' temp HP',a.focus && 'Concentrating · ' + a.focus,a.exhaustion && 'Exhaustion ' + a.exhaustion, a.hp === 0 && 'Saves ' + (a.success || 0) + ' / ' + (a.failure || 0)].filter(Boolean).join(' · ') || 'No conditions')}</small></div></button>
+ <div class="ac row">${icon('Shield', 15)} ${shown.ac}</div>
+ <div class="hp"><div class="row">${icon('Heart', 14)} ${shown.hp} / ${shown.maxHp}</div><div><i style="width:${clamp((shown.hp / shown.maxHp) * 100, 0, 100)}%"></i></div></div>
  <div class="row adjust">${a.entryId && c.entries.some((e) => e.id === a.entryId && e.type === 'npc') ? btn('detail', 'BookOpen', '', a.entryId, 'subtle', 'Stats for ' + a.name) : ''}${beyondLink(c.entries.find((e) => e.id === a.entryId) || {})}${btn('hurt', 'Minus', '', a.id, 'danger', 'Damage ' + a.name)}${btn('heal', 'Plus', '', a.id, '', 'Heal ' + a.name)}${btn('fighter', 'Pencil', '', a.id, 'subtle', 'Edit ' + a.name)}${btn('dismiss', 'X', '', a.id, 'subtle', 'Remove ' + a.name)}</div>
- </div>${fighterPanel(c,a,i===turn)}</section>`,
+ </div>${fighterPanel(c,a,i===turn)}</section>`;
+     },
    )
    .join('')}</div>`
      : empty(

@@ -9,6 +9,7 @@ const lookup=name=>Object.hasOwn(backgrounds,name)?backgrounds[name]:undefined;
 export function backgroundForBuilder(sheet) {
   const name=profileValue(sheet,'background')||'',info=sheet.details?.backgroundInfo;
   if (!name||info?.name!==name) return name;
+  if (info.custom&&sheet.build?.background==='Custom Background') return 'Custom Background';
   if (info.custom) return lookup(name)?name+' (custom)':name;
   const legacy=name+' (2014)',older=lookup(legacy);
   if (older&&(info.source?.startsWith('PHB-2014')||info.feature&&older.feature===info.feature)) return legacy;
@@ -32,7 +33,7 @@ export function sheetBackground(sheet) {
   const local=linked?d.origins:undefined;
   const scores=build?.origin||local?.increases;
   const gains=scores?.reduce((a,v)=>a+v,0)===3?scores.flatMap((v,i)=>v?[abilities[i]+' +'+v]:[]):[];
-  const options=info.abilities||bg?.stats?.map(i=>abilities[i]).join(', ');
+  const options=info.abilities||(build?.settings?.rules!=='2014'&&bg?.stats?.map(i=>abilities[i]).join(', '));
   const skills=join(picked('skills').map(label))||info.skills||join((local?.background||[]).map(label))||join((bg?.skills||[]).map(label));
   const extra=picked('extra');
   const tools=join([...picked('tool'),...extra.filter(v=>!languages.includes(v)),...bg?.tools||[]]);

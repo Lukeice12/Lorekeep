@@ -2,6 +2,7 @@
 // or presets is projected to a player. Roll decisions are separate from effects.
 import { id } from './shared.mjs';
 import { validateResources } from './adventure.mjs';
+import {activeActor,formOf} from './form-health.mjs';
 import { isLightSource } from './interiors/light-sources.mjs';
 import { validTemplate } from './interiors/areas.mjs';
 import { walkAllowance } from './interiors/march.mjs';
@@ -155,7 +156,7 @@ export function loadPreset(c,presetId) {
 // Persist only changed battle fields. Restoring an old turn must never
 // overwrite unrelated map edits, character details or newer Discord results.
 const allowed = {
-  campaign:['combat','night'], floor:['areas','template'], rules:['nightSight'],
+  form:['hp','active'], campaign:['combat','night'], floor:['areas','template'], rules:['nightSight'],
   object:['x','y','unlit','lightRadius','darkvision','request'], entry:['resources','visible'], roll:['applied','effect'],
   mechanism:['status','last','progress','detected','pendingFor','reason','remaining'],
   device:['doorState','hidden','unlit','durability'], quest:['objectives','status'], account:['open'],
@@ -164,6 +165,13 @@ const allowed = {
 function target(c,patch) {
   if (patch.kind==='campaign' || patch.kind==='environment') return c;
   if (patch.kind==='entry' || patch.kind==='quest') return byId(c.entries,patch.id);
+  if (patch.kind==='form'){
+    const pc=byId(c.entries,patch.id);
+    // A later rename is harmless. Never undo HP onto another transformation.
+    if(pc?.type!=='character'||pc.details?.companions?.some(x=>x.active&&x.ref!==patch.ref))return;
+    return pc.details?.companions?.find(x=>x.ref===patch.ref&&x.kind==='Wild Shape'&&
+      x.profileKey===patch.profile&&x.formMode===patch.mode&&x.maxHp===patch.cap);
+  }
   if (patch.kind==='roll') return byId(c.rolls,patch.id);
   if (patch.kind==='mechanism') return byId(c.mechanisms,patch.id);
   if (patch.kind==='account') return byId(c.economy?.accounts,patch.id);
@@ -182,6 +190,24 @@ function addPatch(out,kind,ref,before,after) {
 function compareRows(out,kind,ref,before,after) {
   const old = new Map((before||[]).map(r=>[r.id,r]));
   for (const r of after||[]) addPatch(out,kind,{...ref,id:r.id},old.get(r.id),r);
+}
+// Damage entirely absorbed by the earlier Wild Shape pool does not
+// change any combatant fields. Record that hit without copying a sheet.
+function formDiffs(before,c){
+  const patches=[];
+  if(!before.combat?.combatants?.length||!c.combat?.combatants?.length)return patches;
+  for(const entry of before.entries){
+    if(entry.type!=='character')continue;
+    const old=formOf(entry);
+    if(!old?.ref||!old.profileKey||!old.maxHp||!old.formMode||!activeActor(before.combat,entry.id))continue;
+    const actor=activeActor(c.combat,entry.id);
+    if(!actor)continue;
+    const key={id:entry.id,ref:old.ref,profile:old.profileKey,cap:old.maxHp,mode:old.formMode};
+    const next=target(c,{kind:'form',...key});
+    if(!next||(!next.active&&+next.hp!==0&&actor.hp!==0))continue;
+    if(old.hp!==next.hp||old.active!==next.active)addPatch(patches,'form',key,old,next);
+  }
+  return patches;
 }
 function sceneDiffs(before,c,patches,changed,triggered) {
   const plans=new Map((before.interiors||[]).map(p=>[p.id,p]));
@@ -227,6 +253,10 @@ function summary(before,c,patches) {
   }
   for(const oldActor of a.combatants) if (!byId(b.combatants,oldActor.id)) delta.push('Removed '+oldActor.name);
   if (a.turn!==b.turn || a.round!==b.round) delta.unshift('Turn · '+(b.combatants[b.turn]?.name||'End'));
+  for(const p of patches)if(p.kind==='form'){
+    const name=byId(c.entries,p.id)?.name||'Druid';
+    delta.push(name+' · '+(p.field==='active'?'Wild Shape ended':'Wild Shape HP '+p.prev+' → '+p.next));
+  }
   if (patches.some(p=>p.kind==='floor')) delta.push('Spell areas changed');
   return delta.join(' · ') || 'Encounter updated';
 }
@@ -245,11 +275,11 @@ export function recordBattle(before,c,{event:existing,triggered=false}={}) {
     if (!actor.focus || (old && old.focus!==actor.focus)) delete actor.focusChecks;
     if (actor.timed) actor.timed=actor.timed.filter(t=>actor.conditions.includes(t.name));
   }
-  const changed=!same(battle,prior);
+  const patches=formDiffs(before,c);
+  const changed=patches.length>0||!same(battle,prior);
   // A timed area belongs to that encounter. Permanent marks survive a clear.
   if (changed) for(const p of c.interiors||[]) for (const f of p.floors) if (f.areas?.length)
     f.areas=f.areas.filter(a=>!a.until || (a.until>battle.round && (!a.encounterId || a.encounterId===battle.encounterId)));
-  const patches=[];
   sceneDiffs(before,c,patches,changed,triggered);
   if (changed || message) compareRows(patches,'roll',{},before.rolls,c.rolls);
   if (!changed && !patches.length) return;
@@ -293,7 +323,7 @@ export function finalizeBattle(before,c,processMechanisms) {
   const custom=event && event.label!==summary(before,c,event.patches||[]).slice(0,800);
   processMechanisms(before,c);
   const triggered=c.mechanismLog?.[0]?.id!==before.mechanismLog?.[0]?.id;
-  if ((event && !triggered) || same(before.combat,c.combat)) return;
+  if ((event && !triggered) || (same(before.combat,c.combat)&&!formDiffs(before,c).length)) return;
   if (custom) noteBattle(c,event.label);
   recordBattle(before,c,{event,triggered});
 }
@@ -357,6 +387,10 @@ function validScene(s) {
 function validPatch(p) {
   if (!p || !Object.hasOwn(allowed,p.kind) || !allowed[p.kind].includes(p.field) ||
     !Object.hasOwn(p,'prev') || !Object.hasOwn(p,'next')) return false;
+  if(p.kind==='form')return key(p.id)&&key(p.ref)&&key(p.profile)&&['beast','temporary'].includes(p.mode)&&
+    typeof p.cap==='string'&&/^[1-9]\d{0,5}$/.test(p.cap)&&
+    (p.field==='active'?p.prev==='form'&&p.next===null:
+      [p.prev,p.next].every(n=>typeof n==='string'&&/^\d{1,6}$/.test(n)&&+n<=+p.cap));
   if (['floor','rules','object','device'].includes(p.kind) && !(key(p.bid) && key(p.fid))) return false;
   if (['object','roll','entry','mechanism','device','quest','account'].includes(p.kind) && !key(p.id)) return false;
   return [p.prev,p.next].every(v=>p.field==='combat'?validCombat(v):v===null ||

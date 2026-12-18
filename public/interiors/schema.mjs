@@ -4,6 +4,7 @@ import { sceneMood } from '../ambience-state.mjs';
 import { knownIdentity } from '../table-share.mjs';
 import { floorRules, floorSight, rememberedTiles, usesNightSight, visibleArchitecture } from './explore.mjs';
 import { isBroken, isRoofPiece, layerLocked, layerOfObject, layerRanks, layersOf, underRoof } from './construction.mjs';
+import { artworkSight, projectMapArt } from './map-visibility.mjs';
 const key = (v) => typeof v === 'string' && /^[a-zA-Z0-9_][a-zA-Z0-9_.:-]{0,127}$/.test(v);
 const sized = (n, lo, hi) => Number.isFinite(n) && n >= lo && n <= hi;
 const text = (s, n) => typeof s === 'string' && s.length <= n;
@@ -57,15 +58,21 @@ export function checkInteriors(c) {
     }
   }
   const people = new Map(c.entries.map((e) => [e.id, e.type]));
-  const artIds = new Set();
+  const artIds = new Set(), mapIds = new Set();
   if (c.builderAssets !== undefined) {
     rows(c.builderAssets,'artwork');
     for (const art of c.builderAssets) {
-      require(validTitle(art.name) && ['furniture','decor','terrain','token'].includes(art.kind) &&
+      require(validTitle(art.name) && ['furniture','decor','terrain','token','battlemap','reveal'].includes(art.kind) &&
         sized(art.w,.05,512) && sized(art.h,.05,512) && text(art.image,17_000_000) &&
         (/^\/api\/assets\/[0-9a-f]{64}\.(?:png|webp)$/.test(art.image) ||
         /^data:image\/(?:png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(art.image)), 'artwork');
       artIds.add(art.id);
+      if (art.kind==='battlemap') {
+        require([art.w,art.h].every(n=>Number.isInteger(n) && n>=10) &&
+          (/^\/api\/assets\/[0-9a-f]{64}\.png$/.test(art.image) || art.image.startsWith('data:image/png;base64,')),
+          'battle map artwork');
+        mapIds.add(art.id);
+      }
     }
   }
   if (c.prefabs !== undefined) {
@@ -136,6 +143,9 @@ export function checkInteriors(c) {
         if (o.kind === 'prop') require(key(o.asset), 'prop');
         if (o.artId !== undefined) require(artIds.has(o.artId) &&
           ['prop','token','floor'].includes(o.kind), 'artwork reference');
+        if (mapIds.has(o.artId)) require(o.kind==='floor' && o.layer==='ground' &&
+          !o.angle && !o.flip && !o.outline && !o.route && o.x===plan.width/2 && o.y===plan.height/2 &&
+          o.w===plan.width && o.h===plan.height, 'battle map background');
         if (o.layerId !== undefined) require(layersOf(f).some(l => l.id === o.layerId),'layer reference');
         if (o.destination !== undefined) {
           const d = o.destination;
@@ -211,6 +221,9 @@ export function projectInterior(c, bid, fid, member) {
   const inside = level.objects.filter(o => o.kind === 'token' && roster.get(o.entryId)?.type === 'character' &&
     !sight.hidden(o) && sight.sees(o) && (rules.mode !== 'individual' || o.entryId === member?.characterId));
   const visibleArt = new Set(), rank = layerRanks(level);
+  const artwork=new Map((c.builderAssets||[]).map(a=>[a.id,a]));
+  const maps=new Set([...artwork.values()].filter(a=>a.kind==='battlemap').map(a=>a.image));
+  let allowed;
   const layerStyle = (o) => level.layers || o.layerId ? {
     renderRank:rank(o), alpha:(layerOfObject(level,o)?.opacity ?? 100)/100
   } : {};
@@ -220,6 +233,21 @@ export function projectInterior(c, bid, fid, member) {
   for (const o of level.objects) {
     if (sight.hidden(o)) continue;
     if (isRoofPiece(o) && inside.some(token => underRoof(o,token))) continue;
+    const art=o.artId && artwork.get(o.artId);
+    if (art) {
+      if (art.kind!=='battlemap' && maps.has(art.image)) continue;
+      if (o.kind!=='token') allowed??=artworkSight(plan,level,sight);
+      if (art.kind==='battlemap') {
+        if (o.kind!=='floor' || o.layer!=='ground' || o.angle || o.flip || o.outline || o.route ||
+          o.x!==plan.width/2 || o.y!==plan.height/2 || o.w!==plan.width || o.h!==plan.height ||
+          allowed.runs?.length===0) continue;
+        objects.push({id:o.id,kind:'floor',layer:'ground',artId:art.id,angle:0,
+          x:o.x,y:o.y,w:o.w,h:o.h,...layerStyle(o)});
+        visibleArt.add(art.id);
+        continue;
+      }
+      if (o.kind!=='token' && !allowed.contains(o)) continue;
+    }
     if (clip && ['room','floor','wall'].includes(o.kind)) {
       const first = objects.length;
       if (!clip(o,objects)) {
@@ -306,7 +334,7 @@ export function projectInterior(c, bid, fid, member) {
     links: [],
     interiors: [clean],
     ...(visibleArt.size ? {builderAssets:(c.builderAssets || []).filter(a => visibleArt.has(a.id))
-      .map(({id,image}) => ({id,image}))} : {}),
+      .map(a=>a.kind==='battlemap' ? projectMapArt(a,plan,level,allowed.runs,member?.id) : {id:a.id,image:a.image})} : {}),
     display: 'interior',
   };
 }

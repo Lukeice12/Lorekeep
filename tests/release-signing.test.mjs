@@ -112,11 +112,11 @@ test('publishing resumes a verified draft and refuses conflicting GitHub metadat
   assert.equal(writes.length, 7);
 });
 
-test('public releases pin the README, upload only the four download files and recover from an interruption', async () => {
+test('private download releases pin the README, upload only the four download files and recover from an interruption', async () => {
   const me = { login: 'Lukeice12', id: 1 };
-  const repo = { id: 1501297009, full_name: 'Lukeice12/Lorekeep-Downloads', owner: me, private: false,
-    visibility: 'public', default_branch: 'main', permissions: {push: true} };
-  const head = '8ed302582e265cfb48b931068452adfee58ff175';
+  const repo = { id: 1501297009, full_name: 'Lukeice12/Lorekeep-Downloads', owner: me, private: true,
+    visibility: 'private', default_branch: 'main', permissions: {push: true} };
+  const head = 'f6c4f1e97825285ee6d3ba7a933ee0f854c2b094';
   const main = { object: {type: 'commit', sha: head} };
   const base = '/repos/' + repo.full_name, path = base + '/releases';
   const assets = ['-win-x64.msi', '-win-x64.msi.sig', '-win-x64.zip', '-SHA256.txt'].map((suffix, index) => {
@@ -172,13 +172,13 @@ test('public releases pin the README, upload only the four download files and re
     assert.fail('Unexpected GitHub request ' + method + ' ' + endpoint);
   }
   const publish = (resume = false) => publishDownloads(local, github, resume);
-  assert.throws(() => publishDownloads({...local, assets: [...assets, {name: 'notes.txt'}]}, github), /Unexpected public/);
-  assert.throws(() => publishDownloads({...local, assets: [{...assets[0], bytes: Buffer.from('tampered')}, ...assets.slice(1)]}, github), /Invalid public/);
-  assert.throws(() => publishDownloads({...local, assets: [...assets.slice(0, 3), {name: 'notes.txt'}]}, github), /Unexpected public/);
-  for (const [key, bad] of Object.entries({id: 42, visibility: 'private', private: true, owner: {id: 5}, full_name: 'Lukeice12/Lorekeep'})) {
+  assert.throws(() => publishDownloads({...local, assets: [...assets, {name: 'notes.txt'}]}, github), /Unexpected download/);
+  assert.throws(() => publishDownloads({...local, assets: [{...assets[0], bytes: Buffer.from('tampered')}, ...assets.slice(1)]}, github), /Invalid download/);
+  assert.throws(() => publishDownloads({...local, assets: [...assets.slice(0, 3), {name: 'notes.txt'}]}, github), /Unexpected download/);
+  for (const [key, bad] of Object.entries({id: 42, visibility: 'public', private: false, owner: {id: 5}, full_name: 'Lukeice12/Lorekeep'})) {
     const good = repo[key];
     repo[key] = bad;
-    await assert.rejects(publish(), /Expected the public/);
+    await assert.rejects(publish(), /Expected the private/);
     repo[key] = good;
   }
   main.object.sha = local.commit;

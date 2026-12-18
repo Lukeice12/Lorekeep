@@ -1,3 +1,5 @@
+import {validMutations} from './mutagen-state.mjs';
+import {validStyle} from './sheet-style.mjs';
 import {coinIcon} from './coin-view.mjs';
 import { field, h, icon, input, opt, select } from './shared.mjs';
 import { abilities } from './table-share.mjs';
@@ -18,7 +20,7 @@ const skills = {
 };
 const checks = { saves, skills };
 export const modeKeys=[...Object.keys(skills),...Object.keys(saves),'initiative'];
-const playKeys=['rollSources','rollChoices','hitRecovery','pact','restMax','origins','backgroundInfo','wallet','companions','conditions'];
+const playKeys=['mutagens','cosmetics','gearScores','rollSources','rollChoices','hitRecovery','pact','restMax','origins','backgroundInfo','wallet','companions','conditions'];
 const ranks = new Map([[0, 'None'], [0.5, 'Half'], [1, 'Proficient'], [2, 'Expertise']]);
 export { checks, ranks, modifier };
 const levels = Array.from({ length: 9 }, (_, i) => String(i + 1));
@@ -54,7 +56,10 @@ const withinMax = (used, max) => used == null || max == null || used <= max;
 // nested row. Missing fields are intentional for incomplete or imported sheets.
 export function detailError(d) {
   if (!allowed(d, keys)) return 'Use only character detail fields.';
+  if ('mutagens' in d&&!validMutations(d.mutagens))return 'Check the prepared and active mutagens.';
+  if ('cosmetics' in d&&!validStyle(d.cosmetics))return 'Select a character style from the available designs.';
   if (!validModes(d,modeKeys)) return 'Check the advantage and disadvantage settings.';
+  if ('gearScores' in d&&(!Array.isArray(d.gearScores)||d.gearScores.length!==6||!d.gearScores.every(v=>integer(v,[0,99])))) return 'Check the base ability scores.';
   if ('origins' in d && !validOrigins(d.origins)) return 'Check the imported class and background choices.';
   if ('backgroundInfo' in d) {
     const b=d.backgroundInfo;
@@ -89,8 +94,18 @@ export function detailError(d) {
   if ('coins' in d && (!allowed(d.coins, Object.keys(coins)) ||
       !Object.values(d.coins).every(n => integer(n, numbers.coin)))) return 'Use whole, non-negative coin amounts.';
   if ('companions' in d && (!Array.isArray(d.companions)||d.companions.length>rowLimits.companions||d.companions.some(c=>
-    !allowed(c,Object.keys(companionFields))||!c.name||Object.entries(c).some(([k,v])=>!plain(v,companionFields[k],k==='notes')))))
+    !allowed(c,Object.keys(companionFields))||typeof c.name!=='string'||!c.name.trim()||
+    Object.entries(c).some(([k,v])=>!plain(v,companionFields[k],k==='notes'))||
+    ('ref' in c&&!/^(?:local|beyond)-[a-z0-9-]{1,39}$/.test(c.ref))||
+    ('profileKey' in c&&!/^[a-z0-9-]{1,90}$/.test(c.profileKey))||
+    ('edition' in c&&!['2014','2024'].includes(c.edition))||
+    ('active' in c&&(c.active!=='form'||c.kind!=='Wild Shape'))||
+    ('formMode' in c&&!['temporary','beast'].includes(c.formMode))||
+    ('maxHp' in c&&!/^[1-9]\d{0,5}$/.test(c.maxHp)))))
     return 'Check the names and details of companion creatures.';
+  const refs=d.companions?.map(c=>c.ref).filter(Boolean)||[];
+  if(new Set(refs).size!==refs.length)return 'Check the links between companion creatures.';
+  if(d.companions?.filter(c=>c.active).length>1)return 'Use one Wild Shape at a time.';
   if ('conditions' in d && (!Array.isArray(d.conditions)||d.conditions.length>conditionNames.length||
       !d.conditions.every(c=>conditionNames.includes(c)))) return 'Check the character conditions.';
   if ('slots' in d) {

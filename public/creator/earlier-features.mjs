@@ -1,3 +1,4 @@
+import {classicStep,subclassAt} from './classic.mjs';
 import {earlierPaths} from './legacy-paths.mjs';
 import {signed} from '../dice-model.mjs';
 
@@ -6,7 +7,7 @@ const short=n=>uses(n,'short');
 const bonus={activation:'bonus'},reaction={activation:'reaction'},action={activation:'action'};
 const roll=(damage,damageType)=>({damage,damageType});
 const mod=(dice,amount)=>dice+(amount?signed(amount):'');
-const supported=c=>c.level>=3&&Object.hasOwn(earlierPaths[c.name]||{},c.subclass);
+const supported=c=>c.level>=subclassAt(c)&&Object.hasOwn(earlierPaths[c.name]||{},c.subclass);
 
 // Keep conditional boosts separate. Spending a common pool (e.g. Channel
 // Divinity) belongs to its parent feature, even if several powers use it.
@@ -15,6 +16,7 @@ export function earlierPower(c,name,r) {
   const n=c.level,[str,dex,con,int,wis,cha]=r.mods,pb=r.pb;
   const dc=8+pb+({Wizard:int,Cleric:wis,Druid:wis,Monk:wis,Barbarian:con,Warlock:cha,Paladin:cha,Sorcerer:cha,Bard:cha,Fighter:int}[c.name]??wis);
   const channel={note:'Uses Channel Divinity.'};
+  const martial=c.edition===2014?classicStep(c,'martial'):n>=17?12:n>=11?10:n>=5?8:6;
   switch (name) {
     case 'Wizardly Quill':return bonus;
     case 'Awakened Spellbook':return {...uses(),note:'Track the quick ritual here.'};
@@ -117,9 +119,9 @@ export function earlierPower(c,name,r) {
     case 'Halo of Spores':return {...reaction,...roll('1d'+(n>=14?10:n>=10?8:n>=6?6:4),'Necrotic'),range:'10 ft.',dc,save:'constitution'};
     case 'Symbiotic Entity':return {...action,...roll(String(4*n),'Temporary HP'),note:'Spend one Wild Shape.'};
     case 'Fungal Infestation':return {...uses(wis),...reaction,range:'10 ft.'};
-    case 'Arms of the Astral Self':return {...bonus,...roll('2d'+(n>=17?12:n>=11?10:n>=5?8:6),'Force'),dc,save:'dexterity',range:'10 ft.'};
+    case 'Arms of the Astral Self':return {...bonus,...roll('2d'+martial,'Force'),dc,save:'dexterity',range:'10 ft.'};
     case 'Touch of the Long Death':return {...action,...roll('2d10','Necrotic'),dc,save:'constitution',note:'Per Focus Point, up to 10 points.'};
-    case 'Radiant Sun Bolt':return {...action,...roll(mod('1d'+(n>=17?12:n>=11?10:n>=5?8:6),dex),'Radiant'),mode:'ranged',stat:2,hit:pb+dex,proficient:true,range:'30 ft.'};
+    case 'Radiant Sun Bolt':return {...action,...roll(mod('1d'+martial,dex),'Radiant'),mode:'ranged',stat:2,hit:pb+dex,proficient:true,range:'30 ft.'};
     case 'Searing Sunburst':return {...action,...roll('2d6','Radiant'),dc,save:'constitution',range:'150 ft.'};
     case 'Sun Shield':return {...reaction,...roll(String(Math.max(0,5+wis)),'Radiant')};
     case 'Champion Challenge':case 'Emissary of Peace':return {...channel,...bonus};

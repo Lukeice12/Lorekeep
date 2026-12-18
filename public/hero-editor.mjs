@@ -1,9 +1,12 @@
+import {enchantmentFields,readEnchantment} from './enchantment-fields.mjs';
 import {h,icon} from './shared.mjs';
 import {coinBags} from './coin-model.mjs';
 import {bagLabel} from './coin-view.mjs';
 import {actionTimes,asAttack,collections,relatedRow,hasRoll,calculatedHit} from './sheet-links.mjs';
 import {attackDamage} from './sheet-attacks.mjs';
 import {portrait} from './interiors/people.mjs';
+import {storable,storageLimit,storedLevels} from './item-powers.mjs';
+import {castingOptions,spellCastEffect} from './spell-casts.mjs';
 import {slotPools} from './rest-rules.mjs';
 import {castEffect,canScale} from './creator/scaling.mjs';
 
@@ -119,7 +122,9 @@ export function editCustom(model,save,source,index,newKind) {
         `<label>Unit cost (gp)<input type="number" step=".01" min="0" max="9999999.99" name="costGp" value="${m.costCp==null?'':m.costCp/100}" placeholder="Use base cost"></label>`)+
       pair(choice('container','Location',m.container,{'':'Equipment',...Object.fromEntries(coinBags(sheet.details).filter(b=>b.meta.ref!==m.ref).map(b=>[b.meta.ref,bagLabel(sheet.details,b.meta.ref)]))}),
         check('isContainer','Use as container',m.isContainer))+
-      pair(num('chargeMax','Maximum charges',m.chargeMax,0,999,'No charges'),num('chargesUsed','Charges spent',m.chargesUsed,0,999,'0')) : ''}
+      (storageLimit(item)?'<p>Store or cast spells in the item details to change its occupied levels.</p>':
+      pair(num('chargeMax','Maximum charges',m.chargeMax,0,999,'No charges'),num('chargesUsed','Charges spent',m.chargesUsed,0,999,'0'))) : ''}
+    ${gear&&!m.catalog?check('bond','Requires attunement',m.canAttune)+enchantmentFields(m):''}
     ${spell ? line(num('level','Spell level',item.level,0,9,'0 for cantrip'),check('prepared','Prepared',item.prepared),check('concentration','Concentration',m.concentration),check('ritual','Ritual',m.ritual)) : ''}
     ${spell ? pair(text('school','School',m.school,60),text('components','Components',m.components,100,'V, S, M'))+text('duration','Duration',m.duration,100,'Instantaneous') : ''}
     ${pair(choice('activation',spell?'Casting time':'Activation',m.activation||(kind==='item'?'other':'action'),actionTimes),
@@ -176,14 +181,20 @@ export function editCustom(model,save,source,index,newKind) {
       const meta={...m,customized:true};
       if (!loose) meta.kind=kind;
       if (gear) {
+        if(!m.catalog){
+          if(v.bond)meta.canAttune=true;else delete meta.canAttune;
+          readEnchantment(form,meta);
+        }
         if (v.isContainer) meta.isContainer=true;else delete meta.isContainer;
         if (v.container) meta.container=v.container;else delete meta.container;
         if (v.weight) meta.weight=Number(v.weight);else delete meta.weight;
         if (v.costGp) meta.costCp=Math.round(Number(v.costGp)*100);else delete meta.costCp;
         const max=Number(v.chargeMax),spent=Number(v.chargesUsed);
         if (spent>max) throw Error('Charges spent cannot exceed maximum charges.');
+        if(meta.powers?.actions?.some(p=>p.cost>max))
+          throw Error('Set maximum charges high enough to pay for each of this item’s powers.');
         if (max) {meta.chargeMax=max;meta.chargesUsed=spent;}
-        else {delete meta.chargeMax;delete meta.chargesUsed;}
+        else if (!storageLimit(item)) {delete meta.chargeMax;delete meta.chargesUsed;}
       }
       for (const k of ['mode','activation','damageType','base','description','duration','components','school','save','recovery']) {
         if (v[k]?.trim()) meta[k]=v[k].trim();
@@ -234,11 +245,12 @@ export async function pictureFile(file) {
     return canvas.toDataURL('image/webp',.92);
   } finally {bitmap.close();}
 }
-export function editPortrait(model,save) {
+export function editPortrait(model,save,style) {
   const {sheet}=model;
   const original={...sheet,sheetPortrait:null};
   const win=panel('Character portrait',`<div class="hc-portrait">${portrait(sheet)}</div>
     <div class="hc-photo-caption">${h(sheet.name)}</div>
+    ${style?`<button type="button" data-style>${icon('Sparkles',17)}Customize frame, sheet and dice</button>`:''}
     <label class="hc-upload">${icon('FileUp',18)}Choose a picture from this PC
       <input type="file" name="picture" accept="image/png,image/jpeg,image/webp"></label>
     <p>PNG, JPEG or WebP, up to 16 MB. Lorekeep stores a smaller copy for your sheet. It stays in place when Beyond syncs.</p>
@@ -248,9 +260,12 @@ export function editPortrait(model,save) {
   let value,seq=0;
   submit.disabled=true;
   const picker=form.elements.picture;
+  const chooser=form.querySelector('[data-style]');
+  if(chooser)chooser.onclick=()=>{win.dialog.close();style();};
   picker.onchange=async()=>{
     const file=picker.files[0];
     if (!file) return;
+    if(chooser)chooser.disabled=true;
     const token=++seq;
     submit.disabled=true;
     win.report('');
@@ -260,7 +275,7 @@ export function editPortrait(model,save) {
       value=result;
       box.innerHTML=portrait({sheetPortrait:value});
       submit.disabled=false;
-    } catch (error) {win.report(error.message);}
+    } catch (error) {win.report(error.message);if(chooser)chooser.disabled=false;}
   };
   form.querySelector('[data-revert]').onclick=()=>{
     ++seq; value=null; picker.value=''; win.report('');
@@ -272,31 +287,121 @@ export function editPortrait(model,save) {
     if (!submit.disabled) win.submit(()=>save({action:'portrait',value},model));
   };
 }
-export function castSpell(model,save,row,roll) {
+export function openStoreSpell(model,save,row){
+  const {sheet}=model,item=sheet.details?.inventory?.[row];
+  const free=storageLimit(item)-storedLevels(item);
+  if(!item||free<1)throw Error('No space remains for a spell.');
+  const pools=slotPools(sheet).filter(s=>s.level<=free&&s.max>(s.used||0));
+  const options=[];
+  for(const [index,spell] of (sheet.details.spellbook||[]).entries()){
+    if(!storable(spell,free))continue;
+    for(const pool of pools.filter(p=>p.level>=spell.level)){
+      const {level,pact=false,max,used}=pool,{formula,note}=castEffect(spell,level);
+      options.push({name:spell.name,label:[spell.name,'Level '+level+(pact?' Pact':''),formula].filter(Boolean).join(' · '),
+        value:{index,level,pact},hint:[(max-(used||0))+' slots available',note].filter(Boolean).join(' · ')});
+    }
+  }
+  options.sort((a,b)=>a.name.localeCompare(b.name)||a.value.level-b.value.level);
+  const choices=Object.fromEntries(options.map(({label},i)=>['spell-'+i,label]));
+  choices.other='Another caster or a spell already in the item';
+  const win=panel('Store a spell',`<p><b>${h(item.name)}</b> · ${free} ${free===1?'level':'levels'} available</p>
+    ${choice('source','Spell & slot',options.length?'spell-0':'other',choices)}
+    <div data-store-details></div>`,'Store spell');
+  const {form}=win,src=form.elements.source;
+  function show(){
+    const option=src.value==='other'?null:options[Number(src.value.slice(6))];
+    form.querySelector('[data-store-details]').innerHTML=option?
+      `<p>${h(option.hint)}. Storing this spell spends one slot now.</p>`:
+      `<p>${options.length?'':'No prepared spell fits your available slots. '}Record the original caster’s effect here. This leaves your own slots unchanged.</p>
+       ${pair(text('name','Spell name'),num('level','Spell level',1,1,free))}
+       ${pair(text('damage','Effect dice', '',16,'e.g. 8d6'),text('damageType','Effect type','',60,'e.g. Fire'))}
+       ${pair(num('hit','Spell attack','',-999,999),num('dc','Save DC','',1,999))}
+       ${choice('save','Saving throw','',{'':'None',...Object.fromEntries(stats.map(s=>[s.toLowerCase(),s]))})}`;
+  }
+  show();src.onchange=show;
+  form.onsubmit=e=>{
+    e.preventDefault();
+    win.submit(async()=>{
+      const v=Object.fromEntries(new FormData(form));
+      let value;
+      if(v.source==='other'){
+        value={name:v.name.trim(),level:Number(v.level)};
+        if(v.damage.trim()){
+          value.damage=attackDamage(v.damage.trim());
+          if(!value.damage)throw Error('Use dice such as 8d6 or a fixed amount.');
+        }
+        for(const k of ['damageType','save'])if(v[k]?.trim())value[k]=v[k].trim();
+        for(const k of ['hit','dc'])if(v[k])value[k]=Number(v[k]);
+      }else value=options[Number(v.source.slice(6))].value;
+      await save({action:'gearStore',row,value},model);
+    });
+  };
+}
+export function castSpell(model,save,row,roll,notify=()=>{}) {
   const {sheet}=model,spell=sheet.details?.spellbook?.[row];
   if (!spell?.level) return;
-  const features=sheet.details.features||[],m=spell.meta||{};
-  const index=m.freeRef?features.findIndex(f=>f.meta?.ref===m.freeRef):-1;
-  const free=features[index],left=free?.max-(free?.uses||0);
-  const scaling=(sheet.build?.settings||sheet.details?.origins?.settings)?.scaling!==false;
-  const pools=slotPools(sheet).filter(s=>s.level>=spell.level&&s.max&&(s.level===spell.level||scaling||s.pact));
-  const win=panel('Cast '+spell.name,`<p>Choose how to cast this spell.${m.damage&&roll?' Select the dice button to spend the slot and roll the effect.':''}</p>
-    ${free?`<div class="hc-cast"><button type="button" data-free-cast ${left>0?'':'disabled'}>Cast without a slot<span>${h(free.notes||free.name)} · ${left} / ${free.max} available</span></button></div>`:''}
-    ${m.atWill?'<p>At will at its base level. No slot or use to spend.</p>':''}
+  const m=spell.meta||{};
+  const {pools,variants,scaling,grant}=castingOptions(sheet,row);
+  if(grant){
+    const lvl=grant.slot?.level||spell.level;
+    const {formula,note}=spellCastEffect(sheet,spell,lvl,!!grant.slot);
+    const spent=grant.pact?'one Pact Magic slot and the daily use':'only the daily use';
+    const reason=!grant.available?'Daily use unavailable. Finish a Long Rest to recover it.':
+      !grant.enabled?'No suitable Pact Magic slot. Finish a Short or Long Rest to recover your slots.':'';
+    const label='Cast at level '+lvl;
+    const win=panel('Cast '+spell.name,`<p><b>${h(m.source)}</b> · This casting spends ${spent}.</p>
+      ${reason?`<p>${h(reason)}</p>`:`<div class="hc-cast"><div class="hc-spend">
+        <button type="button" data-arcana>${label}<span>${grant.slot?grant.slot.max-grant.slot.used+' / '+grant.slot.max+' Pact slots':'No slot required'}</span></button>
+        ${roll&&formula.includes('d')?`<button type="button" data-arcana data-arcana-roll class="hc-roll-cast" aria-label="Cast and roll ${h(formula)}">${icon('Dices',15)}${h(formula)}</button>`:''}
+        ${note?`<small>${h(note)}</small>`:''}</div></div>`}`,'');
+    win.form.onclick=e=>{
+      const button=e.target.closest('[data-arcana]');
+      if(!button||!grant.enabled)return;
+      win.submit(async()=>{
+        await save({action:'arcana',row},model);
+        if(button.hasAttribute('data-arcana-roll')&&win.dialog.open){
+          win.dialog.close();
+          roll({formula,person:sheet.name,title:spell.name+' · Level '+lvl,mode:'normal'});
+        }
+      });
+    };
+    return;
+  }
+  const effects=new Map(pools.map(p=>[p.level,spellCastEffect(sheet,spell,p.level)]));
+  const hasDice=[...effects.values(),...variants].some(v=>v.formula.includes('d'));
+  const win=panel('Cast '+spell.name,`<p>Choose how to cast this spell.${hasDice&&roll?' The dice button casts and rolls the effect.':''}</p>
+    ${variants.length?`<div class="hc-cast">${variants.map(v=>`<div class="hc-spend">
+      <button type="button" data-no-slot="${v.id}" ${v.id==='free'?'data-free-cast':''} ${v.enabled?'':'disabled'}>${h(v.label)}
+        <span>Level ${v.level}</span></button>
+      ${roll&&v.formula.includes('d')?`<button type="button" data-variant-roll="${v.id}" class="hc-roll-cast" ${v.enabled?'':'disabled'}
+        aria-label="${h(v.label)} and roll ${h(v.formula)}">${icon('Dices',15)}${h(v.formula)}</button>`:''}
+      <small>${h([v.detail,v.formula&&!v.formula.includes('d')?v.formula:'',v.note].filter(Boolean).join(' · '))}</small>
+      </div>`).join('')}</div>`:''}
     <div class="hc-cast">${pools.map(s=>{
       const left=s.max-(s.used??0);
-      const {formula,note}=castEffect(spell,s.level);
+      const {formula,note}=effects.get(s.level);
       const attrs=(s.pact?'data-pact ':'')+(!left?'disabled':'');
       const which=(s.pact?'Pact · ':'')+'Level '+s.level;
       return `<div class="hc-spend"><button type="button" data-cast="${s.level}" ${attrs}>${which}<span>${left} / ${s.max} available</span></button>
         ${roll&&formula.includes('d')?`<button type="button" class="hc-roll-cast" data-cast-roll="${s.level}" ${attrs}
          aria-label="Cast with ${which} and roll ${h(formula)}">${icon('Dices',15)}${h(formula)}</button>`:''}
         ${note||formula&&!formula.includes('d')?`<small>${h([formula&&!formula.includes('d')?formula+' '+(m.damageType||''):'',note].filter(Boolean).join(' · '))}</small>`:''}</div>`;
-    }).join('') || (free||m.atWill?'':scaling?'<p>No suitable slots. Set spell slot maximums under Edit sheet → Spells.</p>':'<p>Enable higher-level casting in Manage → Settings to see higher-level slots.</p>')}</div>
+    }).join('') || (variants.length?'':scaling?'<p>No suitable slots. Set spell slot maximums under Edit sheet → Spells.</p>':'<p>Enable higher-level casting in Manage → Settings to see higher-level slots.</p>')}</div>
     ${m.damage?`<p>Base effect · ${h(m.damage)} ${h(m.damageType||'')}. ${!canScale(spell)?'Adjust higher-level dice manually for this spell.':''}</p>`:''}`,'');
   win.form.onclick=e=>{
-    if (e.target.closest('[data-free-cast]')&&left>0)
-      return win.submit(()=>save({action:'feature',row:index,name:free.name,value:(free.uses||0)+1},model));
+    const noSlot=e.target.closest('[data-no-slot],[data-variant-roll]');
+    if(noSlot){
+      const v=variants.find(o=>o.id===(noSlot.dataset.noSlot||noSlot.dataset.variantRoll));
+      if(!v?.enabled)return;
+      return win.submit(async()=>{
+        if(v.spend)await save(v.spend,model);
+        if(!win.dialog.open)return;
+        win.dialog.close();
+        const title=spell.name+' · '+v.label+' · Level '+v.level;
+        if(noSlot.dataset.variantRoll)roll({formula:v.formula,person:sheet.name,title,mode:'normal'});
+        else notify(title);
+      });
+    }
     const button=e.target.closest('[data-cast],[data-cast-roll]');
     if (!button) return;
     const level=Number(button.dataset.cast??button.dataset.castRoll);
@@ -306,7 +411,7 @@ export function castSpell(model,save,row,roll) {
       await save({action:pact?'pact':'slot',level,value:(slot.used??0)+1},model);
       if (button.dataset.castRoll&&win.dialog.open) {
         win.dialog.close();
-        roll({formula:castEffect(spell,level).formula,person:sheet.name,title:spell.name+' · Level '+level,mode:'normal'});
+        roll({formula:effects.get(level).formula,person:sheet.name,title:spell.name+' · Level '+level,mode:'normal'});
       }
     });
   };
@@ -316,7 +421,7 @@ export function quickChange(model,save,list,row,flag) {
   const value={...item,meta:{kind:collections[list],...item.meta}};
   if (list==='inventory'&&['spendCharge','restoreCharge'].includes(flag)) {
     const spent=(item.meta?.chargesUsed||0)+(flag==='spendCharge'?1:-1);
-    if (!item.meta?.chargeMax||spent<0||spent>item.meta.chargeMax) throw Error('These charges have changed. Reopen this item.');
+    if (storageLimit(item)||!item.meta?.chargeMax||spent<0||spent>item.meta.chargeMax) throw Error('These charges have changed. Reopen this item.');
     value.meta.chargesUsed=spent;
   } else value[flag]=!item[flag];
   let pin=!!attack;

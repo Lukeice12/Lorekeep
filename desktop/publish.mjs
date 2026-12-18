@@ -8,9 +8,9 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const owner = 'Lukeice12', slug = owner + '/Lorekeep', repoPath = '/repos/' + slug;
 const downloadSlug = owner + '/Lorekeep-Downloads', downloadPath = '/repos/' + downloadSlug;
-// The pinned public commit contains only the download README. No private Git refs are copied.
+// The pinned download commit contains only the download README. No private Git refs are copied.
 const downloadRepoId = 1501297009;
-const downloadCommit = '8ed302582e265cfb48b931068452adfee58ff175';
+const downloadCommit = 'f6c4f1e97825285ee6d3ba7a933ee0f854c2b094';
 const gitHome = 'C:\\Program Files\\Git';
 
 function check(ok, message) {
@@ -101,14 +101,14 @@ async function verifyRepository(request, me, downloads) {
   check(me.login === owner && Number.isSafeInteger(me.id), 'Unexpected GitHub account.');
   const repo = await request(downloads ? downloadPath : repoPath);
   const target = downloads ? downloadSlug : slug;
-  const visibility = downloads ? 'public' : 'private';
-  check(repo.full_name === target && repo.owner.id === me.id && repo.private === !downloads &&
+  const visibility = 'private';
+  check(repo.full_name === target && repo.owner.id === me.id && repo.private === true &&
     repo.visibility === visibility && repo.default_branch === 'main' && repo.permissions?.push &&
     (!downloads || repo.id === downloadRepoId), 'Expected the ' + visibility + ' ' + target + ' repository with push permission.');
   if (downloads) {
     const main = await request(downloadPath + '/git/ref/heads/main');
     check(main.object.type === 'commit' && main.object.sha === downloadCommit,
-      'The public download page changed. Review the public tree before updating its pinned commit.');
+      'The download page changed. Review the download tree before updating its pinned commit.');
   }
 }
 
@@ -120,19 +120,19 @@ export async function assertPrivateOrigin() {
   await verifyRepository(request, me, true);
 }
 
-function publicRelease({version, assets}) {
-  check(/^\d+\.\d+\.\d+$/.test(version) && assets.length === 4, 'Unexpected public release input.');
+function downloadRelease({version, assets}) {
+  check(/^\d+\.\d+\.\d+$/.test(version) && assets.length === 4, 'Unexpected download release input.');
   const prefix = 'Lorekeep-' + version;
   const rename = (suffix, name) => {
     const original = assets.find(a => a.name === prefix + suffix);
     check(original && Buffer.isBuffer(original.bytes) && original.bytes.length &&
-      createHash('sha256').update(original.bytes).digest('hex') === original.sha, 'Invalid public asset ' + name + '.');
+      createHash('sha256').update(original.bytes).digest('hex') === original.sha, 'Invalid download asset ' + name + '.');
     return { name, bytes: original.bytes, sha: original.sha };
   };
   const msi = rename('-win-x64.msi', 'Lorekeep-Setup-x64.msi');
   const sig = rename('-win-x64.msi.sig', msi.name + '.sig');
   const zip = rename('-win-x64.zip', 'Lorekeep-win-x64.zip');
-  check(assets.some(a => a.name === prefix + '-SHA256.txt'), 'Unexpected public release input.');
+  check(assets.some(a => a.name === prefix + '-SHA256.txt'), 'Unexpected download release input.');
   const bytes = Buffer.from([msi, zip].map(a => a.sha + '  ' + a.name + '\n').join(''));
   const sums = { name: 'Lorekeep-SHA256.txt', bytes, sha: createHash('sha256').update(bytes).digest('hex') };
   return {version, assets: [msi, sig, zip, sums]};
@@ -151,12 +151,16 @@ export function publishDraft(release, commit, notes, request, resume = false) {
 
 // This entry point accepts no target, commit, file path or release text from the private checkout.
 export function publishDownloads(release, request, resume = false) {
-  const files = publicRelease(release);
+  const files = downloadRelease(release);
   const link = 'https://github.com/' + downloadSlug + '/releases/download/v' + files.version + '/';
   const notes = [
     '## Lorekeep for Windows 10 and 11 (x64)',
     '[**Download the Windows installer**](' + link + files.assets[0].name + ') · [Portable ZIP](' + link + files.assets[2].name + ')',
-    'Close Lorekeep before upgrading. The installed app checks for signed updates with no GitHub login. To update a portable copy, download and extract the ZIP.',
+    'Close Lorekeep before upgrading. Updates require GitHub access to Lorekeep-Downloads. For versions 0.1.10 and 0.1.11, install this update once to reconnect. To update a portable copy, download and extract the ZIP.',
+    ...(files.version === '0.1.12' ? ['### Rules library and shared character tools',
+      'Open **Rules library** in the sidebar to search by edition, create homebrew and review a character link. Players can offer one saved option to a DM. **Shared at table** lists the rules a DM has approved.',
+      'Explore **Inventory → Browse equipment** for magic items and charges, **Extras** for companions and Wild Shape, and **Manage** for earlier classes, revised classes and Blood Hunter. Choose a sheet and dice style beside Manage.',
+      'DMs can build encounters from 48 scenes, create custom monsters and import their own battle maps, stickers and tokens. New maps start under fog by default.'] : []),
     ...(files.version === '0.1.10' ? ['### In this release',
       'Share the installer from **Settings → App updates → Copy download link**. Open a linked character’s **Background** tab to see their origin, training, traits and backstory. Choose **Sync now** to refresh an older import.'] : []),
     ...(files.version === '0.1.11' ? ['### Join a campaign in the app',
@@ -241,7 +245,7 @@ async function main(args) {
   check(!args.length || (args.length === 1 && ['--verify-only', '--resume'].includes(args[0])),
     'Usage: node desktop/publish.mjs [--verify-only | --resume]');
   const release = verifyLocalRelease();
-  publicRelease(release);
+  downloadRelease(release);
   console.log('Verified MSI signature and package checksums for Lorekeep ' + release.version + '.');
   if (args[0] === '--verify-only') return;
   const resume = args[0] === '--resume';

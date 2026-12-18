@@ -132,7 +132,7 @@ try {
   }
   const readBestiary = async (p, path = 'bestiary-data') =>
     (await p.request.get(new URL('/' + path + '.mjs', p.url()).href)).status();
-  for (const name of ['bestiary', 'bestiary-data', 'bestiary-library', 'bestiary-animals', 'Bestiary-DATA'])
+  for (const name of ['bestiary', 'bestiary-data', 'bestiary-library', 'bestiary-animals', 'bestiary-revised', 'bestiary-adventures', 'Bestiary-DATA'])
     assert.equal(await readBestiary(guest, name), 403);
   await ui(guest, 'edit', 'pdf');
   await f(guest, 'file').setInputFiles(await pdf());

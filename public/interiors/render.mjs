@@ -10,6 +10,8 @@ import { usesNightSight } from './explore.mjs';
 import { isBroken, layerRanks, layerOfObject, layersOf } from './construction.mjs';
 import { sprite, characterImage } from '../faces.mjs';
 import { clamp } from '../shared.mjs';
+import { mapSource } from './map-visibility.mjs';
+import { previewMap } from './map-preview.mjs';
 
 const uriCache = new Map(),
   assets = new Map(),
@@ -769,7 +771,10 @@ const sections = new WeakMap();
 const retainedArtwork = new Set();
 function releaseDistantArt(art,visibles) {
   const visible = new Set();
-  for (const o of visibles) if (o.artId && art?.has(o.artId)) visible.add(art.get(o.artId).image);
+  for (const o of visibles) if (o.artId && art?.has(o.artId)) {
+    const record=art.get(o.artId);
+    visible.add(mapSource(record)?.image || record.image);
+  }
   for (const src of retainedArtwork) {
     if (visible.has(src)) continue;
     const cached = assets.get(src);
@@ -1040,7 +1045,7 @@ function paintMap(g, scene, view, redraw, sceneryOnly, background) {
         );
         contour(g, o);
         if (art) {
-          const img=getImage(art.image,redraw);
+          const img=previewMap(art,getImage(mapSource(art)?.image || art.image,redraw));
           if (img) {g.save();g.clip();g.drawImage(img,x,y,o.w,o.h);g.restore();}
         } else {
           if (o.blend) {

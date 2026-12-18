@@ -1,5 +1,12 @@
-import {coinBags,coinSettings,coinCount,copper,goldText,price} from './coin-model.mjs';
-import {coinIcon,wealth,bagLabel,itemWeight,rowWeight,itemRule} from './coin-view.mjs';
+import {mutationPlan} from './mutagen-state.mjs';
+import {canCast,ritualAccess,quickSpellRoll} from './spell-casts.mjs';
+import {hemocraft,weaponRites} from './hemocraft.mjs';
+import {styleAttrs,styleOf,frameArt} from './sheet-style.mjs';
+import {cardHP} from './companion-rules.mjs';
+import {beastPool,formArmor} from './form-health.mjs';
+import {passiveScore,hasFeature,attunementSlots} from './feat-effects.mjs';
+import {copper,goldText,price} from './coin-model.mjs';
+import {coinIcon,wealth,bagLabel,inventorySummary,itemRule} from './coin-view.mjs';
 import {journal,possessions,profile,profileValue,profileText} from './sheet-profile.mjs';
 import {sheetBackground} from './sheet-background.mjs';
 import {combatActions} from './hero-reference.mjs';
@@ -9,6 +16,7 @@ import { abilities } from './table-share.mjs';
 import { d20, signed, parseDice } from './dice-model.mjs';
 import { checks, ranks, modifier } from './sheet-details.mjs';
 import { rollMode, modeName, checkDetails } from './check-modes.mjs';
+import { equipmentUses,storageLimit,storedLevels } from './item-powers.mjs';
 import { slotPools } from './rest-rules.mjs';
 import { vitals } from './beyond-sync.mjs';
 import { raceReference } from './species.mjs';
@@ -43,12 +51,13 @@ function mast(e, { portrait, player, popped, preview, combatAction, locked, dark
     preview?h(v):`<span ${infoAttrs({preview},k)}>${h(v)}</span>`).join(' · ');
   const levels = e.classLevel?.split('/').map(s => /\b(\d{1,2})\s*$/.exec(s)?.[1]).map(Number);
   const level = levels?.every(n => n > 0) ? levels.reduce((total, n) => total + n, 0) : null;
+  const ornament=frameArt(styleOf(e).frame);
   return `<div class="hs-mast">
     <div class="hs-profile">
-      ${preview?`<div class="hs-face">${portrait || icon('UserRound',28)}</div>`:
-        `<button type="button" class="hs-face" data-hero="portrait" aria-label="Change portrait" title="Change portrait">${portrait||icon('UserRound',28)}<span>${icon('ImagePlus',12)}</span></button>`}
+      ${preview?`<div class="hs-face">${portrait || icon('UserRound',28)}${ornament}</div>`:
+        `<button type="button" class="hs-face" data-hero="portrait" aria-label="Change portrait" title="Change portrait">${portrait||icon('UserRound',28)}${ornament}<span>${icon('ImagePlus',12)}</span></button>`}
       <div class="hs-name">
-        <div><h2 title="${h(e.name)}">${h(e.name || 'Adventurer')}</h2>${preview?'':'<button type="button" class="hs-build" data-hero="builder" title="Manage character and level up">Manage</button>'}${level ? '<span class="hs-level" '+infoAttrs({preview},'Experience')+'>Level ' + level + '</span>' : ''}</div>
+        <div><h2 title="${h(e.name)}">${h(e.name || 'Adventurer')}</h2>${preview?'':'<button type="button" class="hs-build" data-hero="builder" title="Manage character and level up">Manage</button><button type="button" class="hs-style" data-hero="style" aria-label="Customize sheet and dice" title="Customize sheet and dice">'+icon('Sparkles',14)+'</button>'}${level ? '<span class="hs-level" '+infoAttrs({preview},'Experience')+'>Level ' + level + '</span>' : ''}</div>
         <div class="hs-subline">${sub || 'Player character'}${e.player ? ' · ' + h(e.player) : ''}${originLink}
           ${!preview && status ? `<span class="hs-sync${sync.paused || sync.issue ? ' hs-paused' : ''}">${status}</span>` : ''}</div>
       </div>
@@ -56,6 +65,8 @@ function mast(e, { portrait, player, popped, preview, combatAction, locked, dark
     <div class="hs-tools">
       ${preview ? '<span class="hs-level">Preview</span>' :
         command('edit', 'Pencil', 'Edit sheet') +
+        command('library','BookOpen','Library') +
+        command('exportCharacter','FileDown','Export character') +
         (player ? '' : combatAction || '') +
         command('beyond', sync ? 'RefreshCw' : 'Link', sync ? 'Sync now' : 'Link Beyond') +
         command('shortRest', 'FlameKindling', 'Short rest', locked) +
@@ -104,7 +115,7 @@ function abilitiesRow(ctx) {
     const score = ctx.e.scores?.[i];
     return `<div class="hs-frame hs-ability">
       <span class="hs-label" ${infoAttrs(ctx,name)} title="${name}"><span>${name}</span><b>${abbr(i)}</b></span>
-      ${roll(ctx, name + ' check', modifier(score))}
+      ${roll(ctx, name + ' check', modifier(score),undefined,undefined,ctx.e.mutation?.modes[i])}
       <strong>${show(score)}</strong></div>`;
   }).join('')}</div>`;
 }
@@ -118,7 +129,7 @@ function inspiration({ d, preview }) {
         title="${tip}" aria-label="${tip}">${body}</button>`;
 }
 
-function hitPoints({ hp, maxHp, temporary, live, locked, preview }) {
+function hitPoints({ hp, maxHp, temporary, live, locked, preview, beast }) {
   const numeric = (key, name, value, max) => {
     if (preview) return `<strong>${show(value)}</strong>`;
     return `<input type="number" inputmode="numeric" min="${key === 'amount' ? 1 : 0}" max="${h(max)}" step="1"
@@ -126,7 +137,7 @@ function hitPoints({ hp, maxHp, temporary, live, locked, preview }) {
       ${locked ? 'disabled' : ''} class="${String(value ?? '').length >= 5 ? 'hs-big-number' : ''}">`;
   };
   const hasMax = maxHp > 0;
-  const description = locked ? 'DM controls HP' : live ? 'Live hit points' : 'Hit points';
+  const description = locked ? 'DM controls HP' : beast ? 'Wild Shape HP' : live ? 'Live hit points' : 'Hit points';
   return `<div class="hs-frame hs-health">
     ${preview ? '' : `<div class="hs-adjust">
       <button type="button" data-hero="heal" ${locked ? 'disabled' : ''}>${icon('Plus', 12)}Heal</button>
@@ -136,7 +147,7 @@ function hitPoints({ hp, maxHp, temporary, live, locked, preview }) {
     <div class="hs-pool">
       <div><span class="hs-label">Current</span>${numeric('hp', 'Current HP', hp, hasMax ? maxHp : vitals.hp)}</div>
       <span class="hs-divider">/</span>
-      <div><span class="hs-label">Max</span>${preview||locked||!hasMax?`<strong>${show(maxHp)}</strong>`:`<button type="button" class="hs-max" data-hero="changeMax" title="Temporary change to maximum HP"><strong>${show(maxHp)}</strong></button>`}</div>
+      <div><span class="hs-label">Max</span>${preview||locked||beast||!hasMax?`<strong>${show(maxHp)}</strong>`:`<button type="button" class="hs-max" data-hero="changeMax" title="Temporary change to maximum HP"><strong>${show(maxHp)}</strong></button>`}</div>
       <div><span class="hs-label">Temp</span>${numeric('temporary', 'Temporary HP', temporary ?? 0, vitals.temporary)}</div>
       <div class="hs-hp-label" ${infoAttrs({preview},'Hit points')}>${locked ? icon('Lock', 11) : icon('Heart', 12)}${description}</div>
     </div>
@@ -196,7 +207,7 @@ function senses(ctx) {
   const {e,d}=ctx;
   const scores = ['perception', 'investigation', 'insight'].map(key => {
     const mod = modifier(e.scores?.[d.skills?.[key]?.stat??checks.skills[key]], e.proficiency, d.skills?.[key]);
-    const score = (key === 'perception' ? e.passive : null) ?? (mod == null ? null : 10 + mod);
+    const score = passiveScore(e,key,mod);
     const mode=rollMode(d,key).mode;
     const change=mode==='advantage'?5:mode==='disadvantage'?-5:0;
     return `<div class="hs-sense" ${infoAttrs(ctx,'Passive '+label(key))}><strong>${show(score==null?null:score+change)}</strong>Passive ${label(key)}</div>`;
@@ -295,6 +306,37 @@ function effectRolls(ctx,row,dice=row.meta,hints=[]) {
     ${dice?.damage?roll(ctx,row.name+' · Effect',dice.damage):''}
     <span>${h(description)}</span></div>`;
 }
+function mutagenStrip(ctx){
+  if(ctx.preview)return '';
+  const plan=mutationPlan(ctx.e);
+  if(!plan)return '';
+  const {active,prepared,spent,suppressed}=plan.state,fx=plan.effects;
+  const text=[fx.critical===19?'Weapon critical on 19–20':'',fx.bonusAttack?'Extra weapon attack as a bonus action':'',
+    fx.sunlight?'Direct sunlight · Alt for disadvantage on attacks and sight checks':'',
+    fx.deathDisadvantage?'Death saves at disadvantage':'',suppressed?'Suppressed · '+suppressed:''].filter(Boolean).join(' · ');
+  return `<div class="hs-mutagen">
+    <button class="hs-switch" type="button" data-hero="mutagen">Mutagencraft · ${prepared.filter((n,i)=>n&&!spent.includes(i)).length} ready</button>
+    <b>${h(active.join(' + '))}</b>${text?'<span>'+h(text)+'</span>':''}</div>`;
+}
+export function bloodControls(ctx,row,drawer=false) {
+  const f=ctx.d?.features?.[row];
+  if(!ctx.preview&&drawer&&f&&(f.meta?.source==='Mutagencraft'||['Mutagencraft','Strange Metabolism','Exalted Mutation'].includes(f.name))&&mutationPlan(ctx.e))
+    return '<div class="hd-actions"><button type="button" data-hero="mutagen" class="hd-primary">Manage mutagens</button></div>';
+  const info=!ctx.preview&&hemocraft(ctx.e,row);
+  if(!info)return '';
+  const wrap=drawer?'hd-actions':'hs-blood-actions';
+  if(info.active)return `<div class="${wrap}"><span>Rite active · until next rest</span></div>`;
+  return `<div class="${wrap}">${info.options.map(({op,label,enabled})=>
+    `<button type="button" class="${drawer?'hd-primary':'hs-switch'}" data-hero="blood" data-row="${row}" data-value="${op}"
+      ${enabled?'':'disabled'}>${h(label)}</button>`).join('')}</div>`;
+}
+export function weaponRiteControls(ctx,item,drawer=false){
+  if(ctx.preview)return '';
+  return weaponRites(ctx.e,item).map(({row,active,effect,label})=>`<div class="${drawer?'hd-links':'hs-weapon-rite'}">
+    <button type="button" class="${drawer?'':'hs-switch'}" data-hero="inspect" data-list="features" data-row="${row}"
+      title="${h(label)}">${h(effect.name)} · ${active?'Active':'Activate'}</button>
+    ${active?roll(ctx,label+' · '+effect.name+' · '+effect.meta.damageType,effect.meta.damage)+`<small>${h(effect.meta.damageType)}</small>`:''}</div>`).join('');
+}
 function features(ctx, section='all') {
   const pins=new Set(ctx.e.attacks?.map(a=>a.meta?.ref).filter(Boolean));
   return (ctx.d.features || []).map((row, i) => {
@@ -305,7 +347,7 @@ function features(ctx, section='all') {
         (ctx.filter!=='all' && ctx.filter!==(m.activation||'other')))) return '';
     return `<div class="hs-item"><div>${editName(ctx,'features',i,row.name)}
       ${m.activation?`<span>${actionTimes[m.activation]}</span>`:''}${track}</div>
-      ${effectRolls(ctx,row,m,[m.range])}${rollText(ctx,row.name,row.notes)}${rollText(ctx,row.name,m.description)}
+      ${bloodControls(ctx,i)}${effectRolls(ctx,row,m,[m.range])}${rollText(ctx,row.name,row.notes)}${rollText(ctx,row.name,m.description)}
       ${m.recovery&&track?`<small class="hs-recovery">${m.recovery==='short'?'Short or long rest':m.recovery==='long'?'Long rest':'Manual recovery'}</small>`:''}</div>`;
   }).join('');
 }
@@ -333,12 +375,30 @@ function attacks(ctx) {
       <div>${Number.isInteger(row.hit)?roll(ctx,row.name+' · To hit',row.hit,row.damage,row.name):row.dc==null?'—':''}
         ${row.dc==null?'':'<span>DC '+h(row.dc)+'</span>'}</div>
       <div>${row.damage?roll(ctx,row.name+' · Damage',row.damage):'—'}
-        ${row.damage&&m.damageType?`<small>${h(m.damageType)}</small>`:''}</div><div class="hs-attack-notes">${notes}</div>
+        ${row.damage&&m.damageType?`<small>${h(m.damageType)}</small>`:''}</div><div class="hs-attack-notes">${notes}${kind==='weapon'||kind==='unarmed'?weaponRiteControls(ctx,source.item):''}</div>
     </div>`;
   }).join('');
   return content ? `<div class="hs-attack-list">
     <div class="hs-attack hs-label"><span>Attack</span><span>Range</span><span>Hit / DC</span><span>Damage</span><span>Notes</span></div>
     ${content}</div>`:'';
+}
+function formActions(ctx){
+  const form=ctx.e.wildShape;
+  if(!form)return '';
+  const rows=form.lines.filter(a=>{
+    if(ctx.filter==='all')return true;
+    if(ctx.filter==='attack')return a.hit!=null;
+    return a.section.toLowerCase().replace(/s$/,'').split(' ')[0]===ctx.filter;
+  });
+  if(!rows.length)return '';
+  return `<section class="hs-form-options">
+    <button type="button" class="hs-manage" data-hero="companion" data-row="${form.row}">${icon('BookOpen',14)}${h(form.name)} · Wild Shape</button>
+    ${rows.map(({name,hit,dice=[],desc})=>{
+      const title=form.name+' · '+name;
+      return `<div class="hs-form-action"><details><summary>${h(name)}</summary><p>${h(desc)}</p></details>
+        <div>${hit==null?'':roll(ctx,title+' to hit',hit,dice[0],name)}${dice.map((v,i)=>roll(ctx,title+(i?' · '+(i+1):''),v)).join('')}</div></div>`;
+    }).join('')}
+  </section>`;
 }
 function actions(ctx) {
   ctx.filter??='all';
@@ -354,7 +414,9 @@ function actions(ctx) {
     <div class="hs-filters" role="group" aria-label="Show actions">
       ${filters.map(([key, name]) => `<label><input type="radio" name="${group}" value="${key}" ${key === ctx.filter ? 'checked' : ''}><span>${name}</span></label>`).join('')}
     </div>
-    <div class="hs-action-line"><div><strong>Attacks</strong><span>Attacks per action · <b>${h(ctx.d.attacksPerAction??1)}</b></span></div>${manage}</div>
+    ${formActions(ctx)}
+    <div class="hs-action-line"><div><strong>${ctx.e.wildShape?'Character attacks':'Attacks'}</strong><span>Attacks per action · <b>${h(ctx.d.attacksPerAction??1)}</b></span></div>${manage}</div>
+    ${mutagenStrip(ctx)}
     ${table?`<section class="hs-attacks">${table}</section>`:all||onlyAttacks?empty('No attacks recorded.'):''}
     ${casting}
     ${other?`<section class="hs-limited">${heading(limited?'Limited use':all?'Actions & limited use':actionTimes[ctx.filter],'Sparkles')}${other}</section>`:''}
@@ -367,13 +429,29 @@ function actions(ctx) {
   </div>`;
 }
 
+function itemSpells(ctx) {
+  const entries=(ctx.d.inventory||[]).map((r,i)=>{
+    if(r.quantity===0)return '';
+    const actions=equipmentUses(r,ctx.e).filter(o=>/^(power|release|restore)-/.test(o.op));
+    const capacity=storageLimit(r);
+    if(!capacity&&!actions.length)return '';
+    const summary=[...new Set(actions.map(x=>x.label))].join(' · ');
+    const m=r.meta||{};
+    const state=[m.canAttune&&!r.attuned?'Attune first':'',
+      capacity?storedLevels(r)+' / '+capacity+' levels stored':m.chargeMax?(m.chargeMax-(m.chargesUsed||0))+' / '+m.chargeMax+' charges':''].filter(Boolean).join(' · ');
+    return `<div class="hs-item hs-spell"><div>${editName(ctx,'inventory',i,r.name)}<span>${h(state)}</span></div>
+      <div>${h(summary||'Store a spell')}</div></div>`;
+  }).join('');
+  return entries?heading('Item powers','Sparkles')+entries:'';
+}
+
 function spells(ctx) {
   const { d, e } = ctx;
   const base = modifier(e.scores?.[checks.saves[d.spellAbility]], e.proficiency, { rank: 1 });
   const dc = d.spellDc ?? (base == null ? null : 8 + base);
   const casting = slots(ctx);
   const book = (d.spellbook||[]).map((s,i)=>[s,i])
-    .filter(([s])=>e.build?.settings?.showUnprepared!==false||s.prepared!==false||s.level===0||s.meta?.granted)
+    .filter(([s])=>e.build?.settings?.showUnprepared!==false||s.prepared!==false||s.level===0||s.meta?.granted||ritualAccess(e,s).ritual)
     .sort(([a],[b]) => (a.level ?? 10) - (b.level ?? 10));
   return `<div class="hs-spell-stats">
       ${detailFact(ctx,d.spellAbility ? label(d.spellAbility) : '—','Spellcasting','Ability')}
@@ -381,19 +459,21 @@ function spells(ctx) {
       <div class="hs-fact"><span class="hs-label">Spell attack</span>${roll(ctx, 'Spell attack', d.spellAttack ?? base)}</div>
     </div>
     ${casting || heading('Spell slots', 'WandSparkles') + empty(ctx.preview ? 'No spell slots recorded.' : 'Set maximum spell slots in Edit sheet → Spellcasting & spellbook.')}
+    ${itemSpells(ctx)}
     <div class="hs-section-tools">${heading('Spellbook', 'BookOpen')}
       ${ctx.preview?'':'<button type="button" class="hs-switch" data-hero="builder" data-value="spells">Manage spells</button>'}
       ${addEntry(ctx,'spellbook','spell','Add spell')}</div>
     ${book.map(([row,i])=>{
       const m=row.meta||{}, linked=relatedRow(e,'spellbook',i).attack;
-      const dice=linked||m;
-      const hints=[m.activation&&actionTimes[m.activation],m.range,m.duration,m.components,m.concentration&&'Concentration',m.ritual&&'Ritual'].filter(Boolean);
+      const dice=quickSpellRoll(e,row,linked||m);
+      const ritualOnly=ritualAccess(e,row).only;
+      const hints=[dice.castHint,m.activation&&actionTimes[m.activation],m.range,m.duration,m.components,m.concentration&&'Concentration',m.ritual&&'Ritual'].filter(Boolean);
       return `<div class="hs-item hs-spell"><div>${editName(ctx,'spellbook',i,row.name)}
         <span>${row.level==null?m.customized?'Custom':'':row.level?'Level '+row.level:'Cantrip'}</span>
-        ${m.granted||m.alwaysPrepared?'<span>Always prepared</span>':m.managed&&row.level===0?'<span>Learned</span>':flagButton(ctx,'spellbook',i,'prepared',row.prepared,['Prepare','Prepared'])}
-        ${!ctx.preview&&row.level&&(!m.managed||row.prepared||m.granted)?`<button type="button" class="hs-cast" data-hero="cast" data-row="${i}">Cast</button>`:''}</div>
+        ${ritualOnly&&m.granted?'<span>Ritual only</span>':m.granted||m.alwaysPrepared?'<span>Always prepared</span>':m.managed&&row.level===0?'<span>Learned</span>':flagButton(ctx,'spellbook',i,'prepared',row.prepared,['Prepare','Prepared'])}
+        ${!ctx.preview&&canCast(e,row)?`<button type="button" class="hs-cast" data-hero="cast" data-row="${i}">Cast</button>`:''}</div>
         ${effectRolls(ctx,row,dice,hints)}
-          ${rollText(ctx,row.name,row.notes?.split(' · ').filter(t=>!hints.includes(t)).join(' · '))}${rollText(ctx,row.name,m.description||(m.managed&&!m.customized?spellGuide.get(row.name):''))}</div>`;
+          ${rollText(ctx,row.name,row.notes?.split(' · ').filter(t=>!hints.includes(t)).join(' · '))}${rollText(ctx,row.name,m.description||(m.managed&&!m.customized&&!m.legacy?spellGuide.get(row.name):''))}</div>`;
     }).join('')}
     ${prose(e.playbook?.spells) || (!book.length ? empty('No spells recorded.') : '')}
     ${fact('Resources', e.playbook?.supplies)}`;
@@ -401,45 +481,51 @@ function spells(ctx) {
 
 function inventory(ctx) {
   const {d}=ctx;
-  const items=d.inventory||[],visited=new Set();
-  const containers=coinBags(d),groups=new Map(containers.map(r=>[r.meta.ref,[]]));
-  const roots=[];
-  for (const [i,row] of items.entries()) (groups.get(row.meta?.container)||roots).push(i);
-  const stack=(i,depth=0)=>{
-    if (visited.has(i)) return '';
-    visited.add(i);
-    const row=items[i],m=row.meta||{},weight=itemWeight(row),count=row.quantity??1,g=itemRule(row);
+  const items=d.inventory||[],load=inventorySummary(ctx.e);
+  const pounds=n=>Number(n.toFixed(3));
+  const stack=entry=>{
+    const {index:i,children,count,rule,capacity,contents,insideUnknown}=entry;
+    const row=items[i],m=row.meta||{},g=itemRule(row);
+    const container=m.isContainer&&m.ref;
+    const info=container&&[rule?.fixed!=null?'Fixed carried weight '+pounds(entry.weight)+' lb.':'',
+      entry.usage,rule?.limit&&(!entry.usage||rule.count==='efficient')?rule.limit:'',
+      entry.unclassified?'Check the compartment for unclassified items.':''].filter(Boolean).join(' · ');
     const cost=m.costCp??(g?.price==null?null:Math.round(g.price/(g.size||1)));
     const detail=[m.base&&m.base!==row.name?m.base+' · Customized':m.category||g?.group||'',m.magic&&m.rarity,
-      m.chargeMax?(m.chargeMax-(m.chargesUsed||0))+' / '+m.chargeMax+' charges':''].filter(Boolean).join(' · ');
-    const labels=[weight==null?'':Number(rowWeight(row).toFixed(3))+' lb.',cost==null?'':price(cost*count)].filter(Boolean);
-    const children=groups.get(m.ref)||[];
-    const content=children.map(n=>stack(n,depth+1)).join('');
+      storageLimit(row)?storedLevels(row)+' / '+storageLimit(row)+' levels stored':m.chargeMax?(m.chargeMax-(m.chargesUsed||0))+' / '+m.chargeMax+' charges':''].filter(Boolean).join(' · ');
+    const labels=[entry.unit==null?'':pounds(entry.weight)+' lb.',cost==null?'':price(cost*count)].filter(Boolean);
+    const content=children.map(stack).join('');
     const stowed=d.wallet?.bags?.[m.ref];
     const balance=m.isContainer&&d.wallet?.containers?`<button type="button" class="hs-pocket" ${ctx.preview?'disabled':'data-hero="wallet"'} data-value="${h(m.ref)}">
         ${coinIcon('gp',14)}${goldText(copper(stowed))} gp</button>`:'';
-    const capacity=children.reduce((n,k)=>n+rowWeight(items[k]),0)+(coinSettings(ctx.e).ignoreWeight?0:coinCount(stowed)/50);
-    const container=m.isContainer&&m.ref;
     const card=`<div class="hs-item hs-gear"><div>
       ${editName(ctx,'inventory',i,row.name)}
       ${row.quantity!=null?`<span>×${count}</span>`:''}
       ${m.canEquip!==false||row.equipped?flagButton(ctx,'inventory',i,'equipped',row.equipped,['Equip','Equipped']):''}
       ${m.canAttune||row.attuned||m.canEquip==null?flagButton(ctx,'inventory',i,'attuned',row.attuned,['Attune','Attuned']):''}
       ${balance}<small class="hs-weight">${h(labels.join(' · '))}</small>
-      </div>${detail?`<small>${h(detail)}</small>`:''}
+      </div>${detail?`<small>${h(detail)}</small>`:''}${info?'<small>'+h(info)+'</small>':''}
       ${effectRolls(ctx,row,relatedRow(ctx.e,'inventory',i).attack||m,[m.range])}
       ${rollText(ctx,row.name,row.notes)}${m.customized?rollText(ctx,row.name,m.description):''}</div>`;
     if (!container) return card;
+    const warning=[entry.over?'Over capacity'+(capacity!=null&&contents>capacity?' by '+pounds(contents-capacity)+' lb.':' · Check the item limit.'):'',
+      entry.oversize?'An item exceeds the central pouch limit.':'',
+      entry.nested?'Nested extradimensional storage may open a gate to the Astral Plane. Check with the DM.':'',
+      entry.cycle?'Circular storage link. Counted separately.':'',rule?.danger].filter(Boolean).join(' ');
     return `<section class="hs-container">${card}
+      ${warning?'<p class="hs-tip" role="status"><strong>'+h(warning)+'</strong></p>':''}
       <details data-storage="${h(container)}" open><summary>${icon('Backpack',15)}${h(bagLabel(d,container))} · ${children.length} ${children.length===1?'entry':'entries'}
-        <span>${Number(capacity.toFixed(3))}${m.capacity?' / '+m.capacity:''} lb.</span>${icon('ChevronDown',13)}</summary>
+        <span>${pounds(contents)}${insideUnknown?'+':''}${capacity!=null?' / '+capacity:''} lb.</span>${icon('ChevronDown',13)}</summary>
         <div>${content||empty('Move items here from Customize → Location.')}</div></details></section>`;
   };
   const names=items.filter(i=>i.attuned);
-  return `${wealth(ctx)}
-    <div class="hs-section-tools">${heading('Equipment','Backpack')}${addEntry(ctx,'inventory','weapon','Add weapon')}${addEntry(ctx,'inventory','item','Add item')}</div>
-    ${roots.map(i=>stack(i)).join('')+items.map((_,i)=>stack(i)).join('')||empty('No items recorded.')}
-    <section class="hs-attuned">${heading('Attunement · '+names.length+' / '+(ctx.e.build?.classes?.some(c=>c.name==='Artificer'&&c.level>=10)?Math.min(6,4+Math.floor((ctx.e.build.classes.find(c=>c.name==='Artificer').level-10)/4)):3),'Sparkles')}
+  const level=(ctx.e.build?.classes||ctx.d.origins?.classes||[]).find(c=>c.name==='Artificer')?.level||0;
+  const limit=attunementSlots(level,hasFeature(ctx.d,'Mystic Conflux'));
+  return `${wealth(ctx,load)}
+    <div class="hs-section-tools">${heading('Equipment','Backpack')}${ctx.preview?'':`<button type="button" data-hero="armory" class="hs-manage hs-armory">${icon('Search',14)}Browse equipment</button>`}${addEntry(ctx,'inventory','weapon','Add weapon')}${addEntry(ctx,'inventory','item','Add item')}</div>
+    ${load.roots.map(stack).join('')||empty('No items recorded.')}
+    <section class="hs-attuned">${heading('Attunement · '+names.length+' / '+limit,'Sparkles')}
+      ${names.length>limit?'<p role="status">Attunement limit exceeded. Unattune an item unless your table allows more.</p>':''}
       ${names.map(r=>editName(ctx,'inventory',items.indexOf(r),r.name)).join('')||empty('No items attuned.')}</section>
     ${heading('Other possessions','Feather')}${notesView(ctx,possessions)}
     <div class="hs-tip">Sheet coins and equipment are separate from the campaign market.</div>`;
@@ -496,10 +582,21 @@ function backgroundView(ctx) {
 
 function companions(ctx) {
   const list=ctx.d.companions||[];
-  if (!list.length) return '';
-  return heading('Creatures & companions','BookOpen')+list.map((c,i)=>
-    `<div class="hs-item" data-open-detail><div>${ctx.preview?`<b>${h(c.name)}</b>`:`<button type="button" class="hs-edit-name" data-hero="companion" data-row="${i}">${h(c.name)}</button>`}
-    <span>${h([c.kind,c.species,c.armor?'AC '+c.armor:'',c.hp?c.hp+' HP':''].filter(Boolean).join(' · '))}</span></div></div>`).join('');
+  const add=kind=>ctx.preview?'':`<button type="button" class="hs-manage" data-hero="companionAdd" data-value="${kind||''}">${icon('Plus',14)}Add ${kind||'creature'}</button>`;
+  if(!list.length&&ctx.preview)return '';
+  return `<div class="hs-section-tools">${heading('Creatures & companions','BookOpen')}${add()}${ctx.d.features?.some(f=>/^Wild Shape/.test(f.name))?add('Wild Shape'):''}</div>`+
+    (list.length?list.map((c,i)=>
+    `<div class="hs-item" data-open-detail><div>${ctx.preview?`<b>${h(c.name)}</b>`:`<button type="button" class="hs-edit-name" data-hero="companion" data-row="${i}">${h(c.name)}${c.active?' · Active':''}</button>`}
+    <span>${h([c.kind,c.species!==c.name?c.species:'',c.armor?'AC '+c.armor:'',cardHP(c)].filter(Boolean).join(' · '))}</span></div></div>`).join(''):
+    empty('Add a familiar, mount, companion or transformation to see its stats and rolls here.'));
+}
+
+function currentShape(ctx) {
+  const row=ctx.d.companions?.findIndex(c=>c.active==='form')??-1;
+  if(row<0||ctx.preview)return '';
+  const c=ctx.d.companions[row];
+  const health=ctx.beast?`Druid · ${ctx.beast.hp} / ${ctx.beast.maxHp} HP`:cardHP(c);
+  return `<button type="button" class="hs-form" data-hero="companion" data-row="${row}"><b>Wild Shape · ${h(c.name)}</b><span>AC ${h(c.armor)} · ${h(health)}</span>${icon('ChevronRight',15)}</button>`;
 }
 
 function tabContent(ctx, tab) {
@@ -509,17 +606,18 @@ function tabContent(ctx, tab) {
     case 'spells': return spells(ctx);
     case 'inventory': return inventory(ctx);
     case 'features': return '<div class="hs-section-tools">'+heading('Features & traits', 'Sparkles') + addEntry(ctx,'features','action','Add action')+'</div>' +
-      (features(ctx) + fact('Abilities', e.playbook?.features) + fact('Resources', e.playbook?.supplies) +
+      mutagenStrip(ctx) + (features(ctx) + fact('Abilities', e.playbook?.features) + fact('Resources', e.playbook?.supplies) +
         raceReference(e.species) || empty('No features recorded.'));
     case 'background': return backgroundView(ctx);
     case 'notes': return heading('Character notes','NotebookPen')+notesView(ctx,journal);
-    case 'extras': return `<div class="hs-extras">${companions(ctx)}${ctx.extra || empty('No additional tools available.')}</div>`;
+    case 'extras': return `<div class="hs-companions">${companions(ctx)}</div>${ctx.extra?`<div class="hs-extras">${ctx.extra}</div>`:''}`;
   }
 }
 
 function book(ctx) {
   const active = Object.hasOwn(tabs, ctx.tab) ? ctx.tab : 'actions';
   return `<div class="hs-frame hs-book">
+    ${currentShape(ctx)}
     <div class="hs-tabs" role="tablist" aria-label="Character sheet sections">
       ${Object.entries(tabs).map(([key, name]) => `<button type="button" role="tab" data-hero="tab" tabindex="${key === active ? 0 : -1}"
         data-value="${key}" aria-selected="${key === active}">${name}</button>`).join('')}
@@ -536,7 +634,16 @@ export function heroSheet(e, options = {}) {
     temporary: e.resources?.temporary ?? e.vitals?.temporary, ac: e.ac,
     ...options, e, d: checkDetails(e),
   };
-  return `<section class="hero-sheet" aria-label="${h(e.name)} character sheet">
+  if(!ctx.preview&&!ctx.locked){
+    ctx.ac=formArmor(e,ctx.ac);
+    const form=beastPool(e);
+    if(form){
+      ctx.beast={hp:ctx.hp,maxHp:ctx.maxHp};
+      ctx.hp=form.hp;
+      ctx.maxHp=form.maxHp;
+    }
+  }
+  return `<section class="hero-sheet" ${styleAttrs(e)} aria-label="${h(e.name)} character sheet">
     ${mast(e, ctx)}
     <div class="hs-deck">
       ${top(ctx)}

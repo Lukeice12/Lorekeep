@@ -1,3 +1,4 @@
+import {revealRules} from './creator/rules.mjs';
 import {h,icon} from './shared.mjs';
 import {walletView,bindWallet} from './coin-view.mjs';
 import {infoView,checkCommand} from './hero-info.mjs';
@@ -59,6 +60,14 @@ export function mountDrawer(root,stage,get,send,act) {
     if (focus&&anchor?.isConnected) anchor.focus({preventScroll:true});
   }
   function validRow(s,sheet) {
+    if(s?.kind==='companion'){
+      const list=sheet.details?.companions;
+      if(s.ref)s.row=list?.findIndex(c=>c.ref===s.ref);
+      const c=list?.[s.row];
+      if(!c||!s.ref&&c.name!==s.name)return false;
+      s.ref=c.ref;
+      return true;
+    }
     if (!s?.list||s.row==null) return true;
     const rows=collection(sheet,s.list);
     if (s.ref) {
@@ -73,7 +82,7 @@ export function mountDrawer(root,stage,get,send,act) {
     const m=get();
     if (state.id!==m?.sheet?.id||!validRow(state,m.sheet)) return close(false);
     const wallet=state.kind==='wallet';
-    const page=wallet?{title:'Manage Coin',body:walletView(m.sheet,state)}:infoView(m,state);
+    const page=wallet?{title:'Manage Coin',body:walletView(m.sheet,state)}:state.creatures?state.creatures.detail(m,state.row):infoView(m,state);
     if (!page) return close(false);
     // Keep an in-progress note intact through live updates from another seat.
     if (!fresh&&$('textarea[data-note]')) {review?.();return;}
@@ -91,6 +100,7 @@ export function mountDrawer(root,stage,get,send,act) {
     el.hidden=false;el.dataset.kind=state.kind;
     for (const n of body.querySelectorAll('details[data-fold]')) if (n.dataset.fold in folds) n.open=folds[n.dataset.fold];
     directions();
+    revealRules(body);
     if (wallet) {
       for (const n of body.querySelectorAll('input')) if (n.name in amounts) {
         if (n.type==='checkbox') n.checked=amounts[n.name];
@@ -122,12 +132,16 @@ export function mountDrawer(root,stage,get,send,act) {
     scroll.scrollTop=fresh?0:top;
     if (fresh) {report('');heading.focus({preventScroll:true});}
   }
-  function open(button) {
+  function open(button,creatures) {
     const data=button.dataset,sheet=get().sheet;
     if (state) previous=[...previous.slice(-23),state];
     next=[];
     state={kind:data.hero,list:data.list,row:data.row!=null?Number(data.row):null,value:data.value||'',id:sheet.id};
     if (state.kind==='wallet') state.from=state.value;
+    if(creatures){
+      const c=sheet.details?.companions?.[state.row];
+      state.creatures=creatures;state.ref=c?.ref;state.name=c?.name;
+    }
     if (state.list) {
       const row=collection(sheet,state.list)?.[state.row];
       state.ref=row?.meta?.ref;state.name=row?.name;
@@ -209,6 +223,7 @@ export function mountDrawer(root,stage,get,send,act) {
     if (!pinned&&!interactive&&!$('textarea[data-note]')) close(false);
     if (!pinned&&interactive?.dataset.hero==='tab') close(false);
   };
+  body.addEventListener('toggle',event=>{if(event.target.open)revealRules(event.target);},{capture:true,signal:controller.signal});
   root.addEventListener('pointerdown',outside,{signal:controller.signal});
   root.addEventListener('keydown',e=>{
     if (el.hidden||e.key!=='Escape'||!el.isConnected||document.querySelector('.hc-dialog[open]')) return;

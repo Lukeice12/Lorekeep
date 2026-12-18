@@ -1,3 +1,4 @@
+import {finishOf} from './sheet-style.mjs';
 // The roller owns the numbers. A die has a fixed, numbered mesh, and its
 // destination orientation is the starting point for computing its tumble.
 const TAU = 2 * Math.PI;
@@ -107,7 +108,9 @@ const gems = [
 ];
 const palette = { 4: 2, 6: 1, 8: 3, 10: 2, 12: 4, 20: 0, 100: 3 };
 
-function prepare(dice) {
+function prepare(dice,finish) {
+  const style=finishOf(finish);
+  const surface=style.length>1?style.slice(1):null;
   const items = dice.slice(0, 20);
   const split = items.length + items.filter((d) => d.sides === 100).length <= 20;
   const used = new Map();
@@ -128,7 +131,7 @@ function prepare(dice) {
     const pose = die.sides === 4
       ? faceAxes([0, 0, 0], shape.points[die.value - 1], shape.points[die.value % 4])
       : shape.faces.find((f) => f.number === (die.sides ? die.value : 1)).axes;
-    return { ...die, shape, pose, gem: gems[die.color], i };
+    return { ...die, shape, pose, gem: surface||gems[die.color], i };
   });
 }
 
@@ -234,12 +237,48 @@ function polygon(ctx, points) {
 
 // A small, reusable translucent pattern of mineral veins and suspended flecks.
 // Map it in the local plane of a face so it moves with the solid as it turns.
-let mineral;
-function inclusions() {
-  if (mineral) return mineral;
+// Engravings are drawn only when the corresponding finish is actually used.
+// Each stamp has a pitch in texture pixels, a line and optional enamel inlay.
+const engravings={
+  rivet:[32,28,'M0 0H32V28H0ZM8 7A3 3 0 1 1 7.99 7M24 7A3 3 0 1 1 23.99 7M5 22H27','M2 2H30V5H2Z'],
+  silk:[46,18,'M0 8Q11 -2 23 8T46 8M0 13Q11 3 23 13T46 13','M0 8Q11 -2 23 8T46 8V13Q34 23 23 13T0 13Z'],
+  prism:[32,36,'M0 18 16 0 32 18 16 36ZM16 0V36M0 18H32','M16 0V18H0ZM16 36V18H32Z'],
+  snow:[30,30,'M15 4V26M6 9 24 21M6 21 24 9M12 7 15 10 18 7M12 23 15 20 18 23','M15 9 20 12 20 18 15 21 10 18 10 12Z'],
+  scale:[34,17,'M0 0Q17 33 34 0M5 1Q17 23 29 1','M0 0Q17 33 34 0L29 1Q17 23 5 1Z'],
+  bolt:[36,42,'M25 0 9 17 21 16 6 36 27 12 16 14Z','M25 0 9 17 21 16 6 36 27 12 16 14Z'],
+  honey:[30,26,'M0 0H15L22.5 13 15 26H0L-7.5 13ZM22.5 13H30','M1 3H13L18 12H-4Z'],
+  wisp:[28,32,'M5 21Q3 11 22 3Q13 11 20 17Q23 31 11 29Q3 27 9 18','M11 27Q16 27 16 20L14 17Q8 23 11 27Z'],
+  strata:[62,29,'M0 12Q12 -1 28 7T62 12M0 21Q12 8 28 16T62 21M0 25Q12 12 28 20T62 25','M0 12Q12 -1 28 7T62 12V21Q45 24 28 16T0 21Z'],
+  quill:[30,44,'M0 42 29 1M9 29 8 18M13 24 14 12M17 18 19 7M12 26 24 22M8 32 19 29M16 20 27 14','M3 38Q0 21 29 1L12 26Z']
+};
+function engrave(ctx,[dx,dy,path,inlay]) {
+  const line=new Path2D(path),body=new Path2D(inlay);
+  ctx.lineWidth=1.5;
+  ctx.lineJoin='round';
+  ctx.strokeStyle='#ffefc980';
+  ctx.fillStyle='#fffae039';
+  for(let row=0;row*dy<192;row++) {
+    for(let x=(row%2?-dx/2:0);x<192+dx;x+=dx) {
+      ctx.setTransform(1,0,0,1,x,row*dy);
+      ctx.fill(body);
+      ctx.stroke(line);
+    }
+  }
+  ctx.resetTransform();
+}
+let mineral,pattern;
+function inclusions(texture='mineral') {
+  if (mineral&&pattern===texture) return mineral;
+  pattern=texture;
   const tile = document.createElement('canvas');
   tile.width = tile.height = 192;
   const ctx = tile.getContext('2d');
+  const stamp=engravings[texture];
+  if(stamp) {
+    engrave(ctx,stamp);
+    mineral=tile;
+    return tile;
+  }
   const image = ctx.createImageData(192, 192);
   let seed = 937;
   const noise = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -248,7 +287,12 @@ function inclusions() {
     const a = x * .088 + y * .11 + 1.41 * Math.sin(.083 * y - .046 * x);
     const b = y * .12 - x * .047 + Math.cos(.57 * a) + .36 * Math.sin(x * .21);
     const v = Math.sin(a + 1.55 * Math.cos(b) + .31 * Math.sin(2.4 * b + a)) + .61 * Math.sin(b);
-    const vein = Math.max(0, .185 - Math.abs(v - .66)) * 245;
+    let vein = Math.max(0, .185 - Math.abs(v - .66)) * 245;
+    if(texture==='star')vein*=.32;
+    if(texture==='wave')vein=Math.max(0,.27-Math.abs(Math.sin(.3*y+.9*Math.cos(x*.089))))*225;
+    if(texture==='metal')vein=(.5+.5*Math.sin(.124*x+.073*y))**5*45+noise()*12;
+    if(texture==='frost')vein=Math.max(0,.09-Math.abs(Math.sin(.14*x+.072*y)*Math.sin(.19*y-.048*x)))*630;
+    if(texture==='rift')vein=Math.max(0,.23-Math.abs(v+.1*Math.sin(y*.67)))*740;
     const white = v > 0;
     image.data[i] = white ? 255 : 4;
     image.data[i + 1] = white ? 238 : 6;
@@ -261,11 +305,19 @@ function inclusions() {
     const width = noise() * 1.1 + .35;
     ctx.fillRect(noise() * 192, noise() * 192, width, width);
   }
+  if(texture==='star'){
+    ctx.fillStyle='#ffefd5dd';
+    for(let i=0;i<38;i++){
+      const x=noise()*192,y=noise()*192,r=noise()*4+.9;
+      ctx.beginPath();ctx.moveTo(x,y-r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.quadraticCurveTo(x,y,x,y+r);
+      ctx.quadraticCurveTo(x,y,x-r,y);ctx.quadraticCurveTo(x,y,x,y-r);ctx.fill();
+    }
+  }
   mineral = tile;
   return tile;
 }
 
-function grain(ctx, camera, face, center, strength) {
+function grain(ctx, camera, face, center, strength, texture) {
   const x = project(camera, face.axes[0]), y = project(camera, face.axes[1]);
   ctx.save();
   ctx.clip();
@@ -273,11 +325,11 @@ function grain(ctx, camera, face, center, strength) {
   ctx.globalAlpha = strength;
   const w = face.radius * 4.8;
   const shift = (face.number % 5) * .03;
-  ctx.drawImage(inclusions(), -(shift + .43) * w, -(shift + .45) * w, w, w);
+  ctx.drawImage(inclusions(texture), -(shift + .43) * w, -(shift + .45) * w, w, w);
   ctx.restore();
 }
 
-function letter(ctx, camera, axes, center, radius, label, brightness) {
+function letter(ctx, camera, axes, center, radius, label, brightness, ink) {
   const right = project(camera, axes[0]), up = project(camera, axes[1]);
   const size = radius * Math.min(1.69, 2.67 / label.length) / 100;
   ctx.save();
@@ -287,7 +339,7 @@ function letter(ctx, camera, axes, center, radius, label, brightness) {
   ctx.strokeText(label, 0, 34);
   ctx.fillStyle = '#6e411d';
   ctx.fillText(label, 0, 37);
-  ctx.fillStyle = brightness > .9 ? '#fff7df' : '#f5d69f';
+  ctx.fillStyle = ink||(brightness > .9 ? '#fff7df' : '#f5d69f');
   ctx.globalAlpha = .38 + .62 * brightness;
   ctx.fillText(label, 0, 34);
   if (label === '6' || label === '9') ctx.fillRect(-16, 42, 32, 4);
@@ -332,14 +384,14 @@ function drawDie(ctx, { d, camera, up, r, x, y, offset }) {
     ctx.fillStyle = 'rgba(7, 3, 17, ' + (.7 * (1 - Math.max(top ** 3, .88 * light))) + ')';
     ctx.fill();
     if (face.number && normal[2] > .2 && r * radius > 11)
-      grain(ctx, camera, face, center, .3 + .55 * light);
+      grain(ctx, camera, face, center, .3 + .55 * light, gem[5]);
     // Burnish each narrow bevel separately. Adjacent faces share the outer
     // edge but catch the light at quite different angles.
     for (let j = 0; j < corners.length; j++) {
       const next = (j + 1) % corners.length, a = corners[j], b = corners[next];
       const glint = clamp(.43 + .48 * light + (.52 * (a[1] - b[1]) + .72 * (b[0] - a[0])) / (4 * radius));
       polygon(ctx, [a, b, edge[next], edge[j]]);
-      ctx.fillStyle = glint > .7 ? '#ffebbc' : gem[0];
+      ctx.fillStyle = glint > .7 ? gem[4]||'#ffebbc' : gem[0];
       ctx.globalAlpha = glint > .7 ? .05 + .44 * (glint - .7) / .3 : .7 - glint * .78;
       ctx.fill();
       ctx.globalAlpha = 1;
@@ -350,7 +402,7 @@ function drawDie(ctx, { d, camera, up, r, x, y, offset }) {
     ctx.stroke();
     polygon(ctx, corners);
     ctx.lineWidth = .008 + .45 / r;
-    ctx.strokeStyle = light > .69 ? '#ffe4a8cc' : '#dba06385';
+    ctx.strokeStyle = gem[4]?gem[4]+(light>.69?'cf':'80'):light > .69 ? '#ffe4a8cc' : '#dba06385';
     ctx.stroke();
     if (!face.number || normal[2] < .12) continue;
     if (d.sides === 4) {
@@ -358,24 +410,40 @@ function drawDie(ctx, { d, camera, up, r, x, y, offset }) {
         const v = d.shape.points[id];
         const pos = center.map((c, i) => c + (vertices[id][i] - c) * .46);
         const axes = faceAxes(face.center, face.axes[2], v);
-        letter(ctx, camera, axes, pos, radius * .47, String(id + 1), clamp(dot(up, v)));
+        letter(ctx, camera, axes, pos, radius * .47, String(id + 1), clamp(dot(up, v)),gem[4]);
       }
     } else {
       const value = d.sides ? face.number : d.value;
       const label = d.digit ? String((value - 1) * d.digit).padStart(d.digit === 10 ? 2 : 1, '0') : String(value);
-      letter(ctx, camera, face.axes, center, radius * (d.sides === 6 ? .84 : .94), label, top ** 3);
+      letter(ctx, camera, face.axes, center, radius * (d.sides === 6 ? .84 : .94), label, top ** 3,gem[4]);
     }
   }
   ctx.restore();
+}
+
+// One still of the actual numbered die, with the same engraving and facet
+// lighting as the tray. Thumbnails need neither a throw nor a resize observer.
+const finishSwatches=new Map();
+export function finishSwatch(finish) {
+  const key=finishOf(finish);
+  if(!finishSwatches.has(key)) {
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=96;
+    const [d]=prepare([{sides:20,value:20}],finish);
+    Object.assign(d,{x:48,y:48,r:46,run:1,rise:1,yaw:-.14,spin:0,kick:0});
+    drawDie(canvas.getContext('2d'),frame(d,1));
+    finishSwatches.set(key,canvas.toDataURL());
+  }
+  return finishSwatches.get(key);
 }
 
 /**
  * Draw up to twenty resolved dice in a CSS-sized transparent canvas.
  * The returned disposer cancels the throw, including any pending notification.
  */
-export function throwDice(canvas, dice, { reducedMotion = false, onSettle = () => {} } = {}) {
+export function throwDice(canvas, dice, { reducedMotion = false, onSettle = () => {}, finish=0 } = {}) {
   const ctx = canvas.getContext('2d');
-  const batch = prepare(dice);
+  const batch = prepare(dice,finish);
   let width, height, observer, raf, disposed = false, settled = false;
   const instant = reducedMotion || !batch.length;
   const start = performance.now();

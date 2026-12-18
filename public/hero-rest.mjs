@@ -1,7 +1,8 @@
+import {beastPool} from './form-health.mjs';
 import {h,icon} from './shared.mjs';
 import {panel} from './hero-editor.mjs';
 import {castDice, signed} from './dice-model.mjs';
-import {conMod,hitPools,restSummary,useDice,recoveryOptions,recoveryPlan,resourceful,tireless} from './rest-rules.mjs';
+import {conMod,minimumHealing,hitPools,restSummary,useDice,recoveryOptions,recoveryPlan,resourceful,tireless} from './rest-rules.mjs';
 
 const options=(items,value)=>items.map(([v,label])=>`<option value="${v}"${v===value?' selected':''}>${h(label)}</option>`).join('');
 const toggle=(key,name,on)=>`<button type="button" class="hr-toggle" data-toggle="${key}" role="checkbox" aria-checked="${on}"><i>${icon('Check',14)}</i>${name}</button>`;
@@ -26,9 +27,10 @@ function benefitMenu(sheet) {
 }
 export function reviewRest(model,long,apply) {
   const {sheet,actor}=model;
-  const pool=actor||sheet.resources||sheet.vitals||{}, max=actor?.maxHp??sheet.maxHp, hp=pool.hp??max;
+  const beast=!long&&beastPool(sheet);
+  const pool=actor||sheet.resources||sheet.vitals||{}, max=beast?.maxHp??actor?.maxHp??sheet.maxHp, hp=beast?.hp??pool.hp??max;
   if (!max) throw Error('Set maximum HP before resting.');
-  const base=(actor?sheet.maxHp:sheet.details?.restMax)??max;
+  const base=beast?max:(actor?sheet.maxHp:sheet.details?.restMax)??max;
   const groups=hitPools(sheet), con=conMod(sheet);
   const state={autoHeal:true,resetMax:long&&base!==max};
   const rolls=[];
@@ -36,6 +38,7 @@ export function reviewRest(model,long,apply) {
   const rest=long?'Long rest':'Short rest';
   const p=panel(rest,`<div class="hr-title"><b>${h(sheet.name)}</b><span>${long?'8 hours':'1 hour'}</span></div>
     <div class="hr-total" aria-live="polite"></div>
+    ${beast?`<p>Healing will go to ${h(beast.card.name)}. Leave Wild Shape before resting to heal your Druid instead.</p>`:''}
     ${long?`<label>Hit Dice recovery<select name="recovery">${options([['all','All Hit Dice · 2024'],['half','Up to half · 2014']],recovery)}</select></label>`:
     `<div class="hr-pools">${groups.map((g,i)=>`<fieldset><legend>${h(g.name||'Hit Dice')} · 1d${g.sides}${con?signed(con):''}</legend>
       <div class="hr-dice" data-count="${i}"></div>
@@ -43,6 +46,7 @@ export function reviewRest(model,long,apply) {
       <select aria-label="Enter d${g.sides} from Discord" data-face="${i}"><option value="">Enter die face…</option>
       ${Array.from({length:g.sides},(_,j)=>`<option>${j+1}</option>`).join('')}</select></div></fieldset>`).join('')||
       '<p>No Hit Dice found. Enter Hit Dice in Edit sheet or set a class in Manage.</p>'}
+      ${minimumHealing(sheet)>1?`<p>Durable · each Hit Die restores at least ${minimumHealing(sheet)} HP.</p>`:''}
       <div class="hr-results"></div></div>
       ${groups.length?toggle('autoHeal','Apply healing from Hit Dice',true):''}
       <label>Other HP recovered<input name="heal" type="number" value="0" min="0" max="9999999" required></label>${benefitMenu(sheet)}`}

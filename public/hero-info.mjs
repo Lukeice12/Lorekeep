@@ -1,14 +1,20 @@
+import {beastPool,formArmor} from './form-health.mjs';
+import {passiveScore} from './feat-effects.mjs';
+import {featureKey,spellKey,rulePanel} from './creator/rules.mjs';
+import {classicSpellIndex} from './creator/classic.mjs';
 import {h,icon} from './shared.mjs';
+import {equipmentUses,storageLimit,storedLevels} from './item-powers.mjs';
+import {enchantmentSummary} from './enchantment.mjs';
+import {refreshLabel} from './authored-powers.mjs';
 import {actionTimes,relatedRow} from './sheet-links.mjs';
-import {roll,rollText} from './hero-sheet.mjs';
+import {roll,rollText,bloodControls,weaponRiteControls} from './hero-sheet.mjs';
 import {abilities} from './table-share.mjs';
 import {checks,modifier,ranks} from './sheet-details.mjs';
 import {signed} from './dice-model.mjs';
-import {slotPools} from './rest-rules.mjs';
+import {canCast,castingOptions,quickSpellRoll,spellCastEffect} from './spell-casts.mjs';
 import {rollMode,checkDetails,modeName} from './check-modes.mjs';
 import {findSpell} from './creator/spells.mjs';
 import {spellGuide} from './creator/spell-guide.mjs';
-import {castEffect} from './creator/scaling.mjs';
 import {tipFor} from './creator/guide.mjs';
 import {optionGroup,optionCost} from './creator/option-guide.mjs';
 import {core,species,xpLevels} from './creator/catalog.mjs';
@@ -60,6 +66,30 @@ function combatInfo(ctx,name,m,dice,isUnarmed) {
     (dice.damage?roll(ctx,name+(healing?' · Healing':' · Damage'),dice.damage):'');
   return (buttons?`<div class="hd-rolls">${icon('Dices',16)}${buttons}</div>`:'')+section('',facts);
 }
+function useItemControls(ctx,row,link){
+  if(ctx.preview)return '';
+  const ops=equipmentUses(row,ctx.e),m=row.meta||{},capacity=storageLimit(row),filled=storedLevels(row);
+  const store=capacity&&capacity>filled&&row.quantity!==0&&(!filled||m.storedSpells?.length)
+    ?`<div class="hd-power"><button type="button" data-hero="gearStore" data-row="${link.row}"><span>Store a spell<small>${capacity-filled} levels free · Your slots or another caster</small></span><b>Add</b></button></div>`:'';
+  if(!ops.length&&!store)return m.emptyMagic?section('Magic',text('No charges remain in this item.')):'';
+  const actions=ops.map(({op,label,formula,cost,note,disabled,needsEquip},i)=>{
+    const release=op.startsWith('release-'),spell=op.startsWith('power-')||release;
+    const charge=release?'Cast':cost?cost+' charge'+(cost===1?'':'s'):spell?m.powers&&m.consumable?'Use one':'At will':'';
+    const reason=disabled?(row.quantity===0?'None left':op!=='renew'&&m.canAttune&&!row.attuned?'Attune first':
+      needsEquip&&!row.equipped?'Equip first':cost>m.chargeMax-(m.chargesUsed||0)?'Not enough charges':''):'';
+    const extra=join(formula,note,reason);
+    const ref=!m.powers&&spell&&ops[i+1]?.label!==label&&spellGuide.get(label);
+    return `<div class="hd-power">
+      <button type="button" data-hero="gearUse" data-row="${link.row}" data-value="${h(op)}" ${disabled?'disabled':''}>
+        <span>${h(label)}${extra?`<small>${h(extra)}</small>`:''}</span><b>${h(charge||'Use')}</b></button>
+      ${ref?`<details data-fold="rule-${h(op)}"><summary>${h(label)} details</summary>${text(ref)}</details>`:''}
+      </div>`;
+  }).join('');
+  return section(capacity?'Stored spells · '+filled+' / '+capacity+' levels':m.chargeMax?'Use item · '+(m.chargeMax-(m.chargesUsed||0))+' / '+m.chargeMax:'Use item',`<div class="hd-powers">${store}${actions}</div>`+
+    (capacity?'<small>Casting removes the spell from the item. The wearer spends no slot.</small>':m.powers?
+      '<small>Roll the effect here and apply it at the table.'+(m.chargeMax?' '+h(refreshLabel(m.powers.refresh))+'. The table controls the timing.':'')+'</small>':
+      ops.some(x=>x.op.startsWith('power-'))?'<small>These powers use the item’s charges. Your spell slots stay available.</small>':''));
+}
 function gearInfo(ctx,row,link) {
   const m=row.meta||{},g=itemRule(row),unit=itemWeight(row),count=row.quantity??1;
   const armor=m.armor??g?.ac,cost=m.costCp??(g?.price!=null?g.price/(g.size||1):null);
@@ -71,17 +101,19 @@ function gearInfo(ctx,row,link) {
   const parent=m.container?bagLabel(ctx.d,m.container):'Equipment';
   const attrs=attr('list','inventory')+' '+attr('row',link.row);
   const used=m.chargesUsed??0;
-  const controls=m.chargeMax?`<div class="hd-actions">
+  const capacity=storageLimit(row);
+  const controls=m.chargeMax&&!capacity?`<div class="hd-actions">
     ${used<m.chargeMax?cmd('toggle','Spend charge',attrs+' data-value="spendCharge"','hd-primary'):''}
     ${used?cmd('toggle','Restore charge',attrs+' data-value="restoreCharge"'):''}</div>`:'';
-  const equipment=section('Equipment',list(line('In',parent),line('Base item',m.base&&m.base!==row.name?m.base:''),
+  const equipment=section('Equipment',list(line('In',parent),line('Created with',m.craft),line('Base item',m.base&&m.base!==row.name?m.base:''),
     line('Quantity',count),line('Proficient',m.kind==='weapon'?'':yes(trained)),
     line('Armor Class',armor!=null?(g?.group==='Shield'?'+':'')+armor:''),
     line('Strength',m.strength||g?.required),line('Stealth',g?.stealth?'Disadvantage':''),
     line('Weight',unit==null?'':join(weight(unit),count!==1?weight(rowWeight(row))+' total':'')),
-    line('Cost',cost==null?'':price(Math.round(cost))),line('Capacity',weight(m.capacity)),
+    line(m.bundleSize>1?'Cost per '+m.bundleSize:'Cost',cost==null?'':price(Math.round(cost))),line('Capacity',weight(m.capacity)),
     line('Attunement',m.canAttune||row.attuned?(row.attuned?'Attuned':m.attunement||'Required'):''),
-    line('Charges',m.chargeMax?(m.chargeMax-(m.chargesUsed||0))+' / '+m.chargeMax:''),
+    line('Equipped benefits',enchantmentSummary(m.enchant)),
+    line(capacity?'Stored levels':'Charges',capacity?storedLevels(row)+' / '+capacity:m.chargeMax?(m.chargeMax-(m.chargesUsed||0))+' / '+m.chargeMax:''),
     line('Properties',m.properties||g?.traits),line('Source',m.book||m.source||(g?'Basic rules':'')),line('Tags',m.tags)));
   const brief=gearHint(row,g);
   const help=Object.entries(propertyTips).filter(([k])=>traits.includes(k)).map(([k,v])=>sub(k+'.',v)).join('');
@@ -97,9 +129,11 @@ function gearInfo(ctx,row,link) {
       ${m.isContainer&&ctx.d.wallet?.containers?cmd('wallet','Manage coin',attr('value',m.ref)):''}</div>`;
 }
 function spellInfo(ctx,row,link) {
-  const m=row.meta||{},known=findSpell(row.name),lvl=row.level??known?.level;
-  const available=slotPools(ctx.e).filter(s=>s.level>=lvl&&s.max);
-  const spell=m.description?'':spellGuide.get(known?.name||row.name);
+  const m=row.meta||{},standard=findSpell(row.name);
+  const known=m.legacy?classicSpellIndex.get(standard?.name)||standard:standard,lvl=row.level??known?.level;
+  const rules=!m.customized&&spellKey(known?.name||row.name,m.legacy);
+  const {pools:available,variants,grant,only}=castingOptions(ctx.e,link.row);
+  const spell=m.description||rules&&m.legacy?'':known?.note||spellGuide.get(known?.name||row.name);
   const attrs=attr('row',link.row);
   const prepared=m.granted||m.alwaysPrepared;
   const desc=list(line('Level',lvl==null?'Custom':!lvl?'Cantrip':lvl),line('School',m.school||known?.school),
@@ -107,16 +141,18 @@ function spellInfo(ctx,row,link) {
     line('Materials',m.material),line('Duration',m.duration||known?.duration),
     line('Concentration',yes(m.concentration??known?.concentration)),line('Ritual',yes(m.ritual??known?.ritual)),
     line('Source',m.source||m.book||known?.classes.join(', ')),line('Reference',known?.source||(known?.page?'SRD 5.2.1 · p. '+known.page:'')),
-    line('Also called',known?.alias&&(row.name===known.name?known.alias:known.name)),line('Prepared',prepared?'Always':yes(row.prepared)));
+    line('Also called',known?.alias&&(row.name===known.name?known.alias:known.name)),line('Prepared',only?'Ritual only':prepared?'Always':yes(row.prepared)));
   const scaling=available.filter(s=>(ctx.e.build?.settings||ctx.d.origins?.settings)?.scaling!==false||s.level===lvl||s.pact).map(p=>{
-    const effect=castEffect(row,p.level);
+    const effect=spellCastEffect(ctx.e,row,p.level);
     const value=join(effect.formula,effect.note,(p.max-(p.used||0))+' / '+p.max+' slots');
     return line((p.pact?'Pact ':'Level ')+p.level,value);
   }).join('');
-  const actions=(lvl&&(!m.managed||row.prepared||prepared)?cmd('cast','Cast spell',attrs,'hd-primary'):'')+
+  const alternatives=variants.map(v=>line(v.label,join('Level '+v.level,v.formula,v.detail,v.note))).join('')+
+    (grant?line(m.source,join(grant.pact?'Pact slot + daily use':'Daily use',grant.enabled?'Available':'Unavailable')):'');
+  const actions=(lvl&&canCast(ctx.e,row)?cmd('cast','Cast spell',attrs,'hd-primary'):'')+
     (prepared||lvl===0?'':cmd('toggle',row.prepared?'Unprepare':'Prepare',attrs+' data-list="spellbook" data-value="prepared"'));
-  return (actions?`<div class="hd-actions">${actions}</div>`:'')+section('Effect',spell?rollText(ctx,row.name,spell):'')+
-    section('Spell details',desc)+section('Slot levels',lvl&&scaling?list(scaling):'');
+  return (actions?`<div class="hd-actions">${actions}</div>`:'')+section('Effect',(spell?rollText(ctx,row.name,spell):'')+rulePanel(rules,{fold:m.description?'Full reference rules':null}))+
+    section('Spell details',desc)+section('Casting options',list(alternatives))+section('Slot levels',lvl&&scaling?list(scaling):'');
 }
 function featureOptions(ctx,item,link) {
   const choices=optionGroup(item.name);
@@ -144,7 +180,8 @@ function featureInfo(ctx,item,link) {
   const m=item.meta||{},used=item.uses??0;
   const rest=m.restValue!=null?'Reset to '+m.restValue+' on a Long Rest':
     ({short:'Short or Long Rest',long:'Long Rest',manual:'Manual'})[m.recovery];
-  let help=tipFor(item.name,m.source)||read(combatActions,item.name);
+  const rule=!m.customized&&featureKey(m.source,item.name,m.legacy,true);
+  let help=m.legacy&&rule?'':tipFor(item.name,m.source)||read(combatActions,item.name);
   if (item.name.endsWith(' Subclass')) {
     const cls=item.name.slice(0,-9);
     const selected=(ctx.e.build?.classes||ctx.d.origins?.classes||[]).find(c=>c.name===cls)?.subclass;
@@ -159,7 +196,7 @@ function featureInfo(ctx,item,link) {
     (help&&help!==item.notes&&help!==m.description?rollText(ctx,item.name,help):''))+
     (item.max?`<div class="hd-actions">${used<item.max?cmd('feature','Spend use',`data-row="${link.row}" data-index="${used}"`,'hd-primary'):''}
       ${used?cmd('feature','Restore use',`data-row="${link.row}" data-index="${used-1}"`):''}</div>`:'')+
-    featureOptions(ctx,item,link);
+    bloodControls(ctx,link.row,true)+featureOptions(ctx,item,link)+rulePanel(rule,{fold:m.description&&(!m.managed||m.description.length>330)?'Full reference rules':null});
 }
 function entryInfo(ctx,state) {
   const {list:group,row}=state;
@@ -175,8 +212,10 @@ function entryInfo(ctx,state) {
   const reference=isUnarmed?unarmed(ctx,m,dice):isGear?gearInfo(ctx,item,link):isSpell?spellInfo(ctx,item,link):
     feature?featureInfo(ctx,item,link):'';
   const notes=[...new Set([item.notes,attack?.notes!==item.notes&&!item.notes?.startsWith(attack?.notes)?attack?.notes:''].filter(Boolean))];
+  const instant=isSpell?quickSpellRoll(ctx.e,item,dice):dice;
   const body=`<div class="hd-intro"><span>${h(category)}${m.legacy?' · Legacy':''}</span>${customize}</div>`+
-    combatInfo(ctx,item.name,m,dice,isUnarmed)+
+    combatInfo(ctx,item.name,m,instant,isUnarmed)+(isSpell&&instant.castHint?text(instant.castHint):'')+(isGear?useItemControls(ctx,item,link):'')+
+    (m.kind==='weapon'||isUnarmed?weaponRiteControls(ctx,item,true):'')+
     section('Description',rollText(ctx,item.name,m.description))+
     section('Notes',notes.filter(note=>!isSpell||note!==join(m.school,m.concentration&&'Concentration',m.ritual&&'Ritual',m.range))
       .map(note=>rollText(ctx,item.name,note)).join(''))+reference;
@@ -303,7 +342,7 @@ function topicInfo(ctx,key) {
   } else if (key.startsWith('Passive ')) {
     const name=key.slice(8).toLowerCase(),row=d.skills?.[name],stat=row?.stat??checks.skills[name];
     const bonus=modifier(e.scores?.[stat],e.proficiency,row),mode=rollMode(d,name).mode;
-    const base=(name==='perception'?e.passive:null)??(bonus!=null?10+bonus:null);
+    const base=passiveScore(e,name,bonus);
     const extra=mode==='advantage'?5:mode==='disadvantage'?-5:0;
     body=list(line(key,base==null?'':base+extra),line('Ability',abilities[stat]),line('Modifier',bonus==null?'':signed(bonus)),
       line('Roll mode',modeName[mode]))+text(skillTips[name])+
@@ -316,7 +355,10 @@ function topicInfo(ctx,key) {
     case 'Campaign languages':body=text(e.knownLanguages);break;
     case 'Hit points': {
       const pool=ctx.actor||e.resources||e.vitals||{},max=pool.maxHp??e.maxHp;
-      body=list(line('Current',pool.hp??max),line('Maximum',max),line('Temporary',pool.temporary??0),line('Hit Dice',d.hitDice),
+      const beast=beastPool(e);
+      body=(beast?section('Wild Shape',list(line(beast.card.name,beast.hp+' / '+beast.maxHp+' HP'))+
+        text('Damage goes through temporary HP and this form first. Any excess carries over. Your Druid retains the following hit points.')):'')+
+        list(line('Current',pool.hp??max),line('Maximum',max),line('Temporary',pool.temporary??0),line('Hit Dice',d.hitDice),
         line('Death saves',(pool.success||0)+' successes · '+(pool.failure||0)+' failures'))+
         text('Damage consumes temporary HP first. Temporary HP do not stack, and healing cannot restore them.')+
         section('At 0 HP',text('At the start of your turn, roll a d20. A 10 or higher is a success. Three successes stabilize you. Three failures mean death. A natural 1 counts as two failures and a natural 20 restores 1 HP.'))+
@@ -329,7 +371,7 @@ function topicInfo(ctx,key) {
     case 'Speed':
       body=list(line('Speed',e.speed))+text('Divide movement before, between and after attacks. Each foot of difficult terrain costs one extra foot. Standing from Prone costs half your Speed.')+cmd('info','Dash','data-value="Dash"');break;
     case 'Armor Class':
-      body=list(line('Current AC',ctx.actor?.ac??e.ac),line('Dexterity',modifier(e.scores?.[1])!=null?signed(modifier(e.scores[1])):''))+
+      body=list(line('Current AC',formArmor(e,ctx.actor?.ac??e.ac)),line('Dexterity',modifier(e.scores?.[1])!=null?signed(modifier(e.scores[1])):''))+
       text('An attack total meeting or beating your AC hits. Start with one armor calculation, then apply shields, cover and other compatible bonuses.')+
       section('Equipped',`<div class="hd-links">${(d.inventory||[]).map((r,i)=>r.equipped?cmd('inspect',r.name,`data-list="inventory" data-row="${i}"`):'').join('')}</div>`);break;
     case 'Defenses':
@@ -385,7 +427,8 @@ function topicInfo(ctx,key) {
   return {title:label,body:`<div class="hd-intro"><span>${h(subtitle)}</span>${control}</div>`+section('',body||ref)};
 }
 export function infoView(model,state) {
-  const ctx={e:model.sheet,d:checkDetails(model.sheet),actor:model.actor};
+  const e=model.shown||model.sheet;
+  const ctx={e,d:checkDetails(e),actor:model.actor};
   if (state.kind==='inspect') return entryInfo(ctx,state);
   if (state.kind==='checkMode') return checkInfo(ctx,state.value);
   if (state.kind==='companion') {

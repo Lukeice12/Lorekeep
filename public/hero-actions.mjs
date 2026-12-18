@@ -1,5 +1,7 @@
+import {beastPool,formMark,setBeastHp} from './form-health.mjs';
+import {normalizeMutations} from './mutagen-state.mjs';
 import { activeActor, adjustHealth, keepResources, restParty } from './adventure.mjs';
-import { diceText, useDice, slotPools, spendSlot, hitPools, conMod, recoverOptional, recoveryOptions, resourceful, tireless } from './rest-rules.mjs';
+import { diceText, useDice, slotPools, spendSlot, hitPools, conMod, minimumHealing, recoverOptional, recoveryOptions, resourceful, tireless } from './rest-rules.mjs';
 import { checks, modifier } from './sheet-details.mjs';
 import { mark } from './beyond-sync.mjs';
 import { adjustWallet, coinBags, coinSettings } from './coin-model.mjs';
@@ -8,7 +10,35 @@ import { profileValue } from './sheet-profile.mjs';
 
 // Compare only the values this control depends on. An unrelated sheet edit
 // or another character's turn should not invalidate the player's click.
-export function sheetExpected(sheet, { action, level, row, list, name }, actor) {
+export function sheetExpected(sheet, { action, level, row, list, name, op }, actor) {
+  if(action==='mutagen'){
+    const d=sheet.details,pool=actor||sheet.resources||sheet.vitals||{},max=actor?.maxHp??sheet.maxHp;
+    return mark([op,row,d?.mutagens,sheet.build?.classes,sheet.build?.picks,sheet.proficiency,
+      d?.features?.filter(f=>['Mutagencraft','Strange Metabolism','Exalted Mutation'].includes(f.name)),
+      op==='heal'?[!!actor,max,pool.hp??max,formMark(sheet,true)]:null]);
+  }
+  if(action==='cosmetics')return mark(sheet.details?.cosmetics);
+  if(action==='blood'||action==='arcana'){
+    const pool=actor||sheet.resources||sheet.vitals||{},max=actor?.maxHp??sheet.maxHp;
+    return mark([row,op,sheet.build?.classes?.find(c=>c.name==='Blood Hunter'),slotPools(sheet),
+      sheet.details?.features?.filter(x=>action==='arcana'?x.name===sheet.details?.spellbook?.[row]?.meta?.source:
+        ['Blood Maledict','Vermillion · Extra Maledict','Amplify Blood Curse','Amplify · Souleater'].includes(x.name)),
+      sheet.details?.mutagens,
+      action==='blood'?[sheet.details?.features?.[row],!!actor,max,pool.hp??max,pool.temporary??0,formMark(sheet,true)]:sheet.details?.spellbook?.[row]]);
+  }
+  if(action==='companion'){
+    const d=sheet.details,rows=d?.companions;
+    const live=op==='assume'||['heal','damage'].includes(op)&&rows?.[row]?.active;
+    return mark([row,op,rows,sheet.classLevel,sheet.scores,sheet.proficiency,d?.spellAttack,d?.spellDc,
+      sheet.build?.classes,sheet.build?.picks?.['Druid.forms'],
+      live?[!!actor,actor?.maxHp??sheet.maxHp,(actor||sheet.resources||sheet.vitals)?.hp??actor?.maxHp??sheet.maxHp,
+        (actor||sheet.resources||sheet.vitals)?.temporary??0,
+        d?.features?.filter(f=>/^Wild Shape/i.test(f.name))]:null]);
+  }
+  if(action==='gearStore')return mark([row,sheet.details?.inventory?.[row],sheet.details?.spellbook,sheet.details?.spellDc,slotPools(sheet)]);
+  if(action==='gearUse')return mark([row,op,sheet.details?.inventory?.[row],
+    op==='heal'?[!!actor,actor?.maxHp??sheet.maxHp,formMark(sheet)]:op?.startsWith('restore-')?slotPools(sheet):null]);
+  if (action==='armory') return mark([sheet.details?.coins,sheet.details?.inventory,sheet.classLevel,sheet.scores,sheet.proficiency]);
   if (action==='journal') return mark([name,profileValue(sheet,name)]);
   if (action==='wallet') return mark([sheet.details?.coins,sheet.details?.wallet,coinSettings(sheet),sheet.details?.lifestyle??sheet.build?.lifestyle,
     coinBags(sheet.details).map(i=>[i.meta.ref,i.name])]);
@@ -30,10 +60,12 @@ export function sheetExpected(sheet, { action, level, row, list, name }, actor) 
   // distinguishes live combat from the sheet's out-of-combat resource pool.
   const max = actor?.maxHp ?? sheet.maxHp;
   const fields = [actor ? actor.id ?? true : false, max];
+  if (['setHp','damage','heal','shortRest'].includes(action) && formMark(sheet))
+    fields.push(formMark(sheet,action==='setHp'||action==='shortRest'));
   if (action==='changeMax'||action==='shortRest'||action==='longRest') fields.push(sheet.maxHp,details?.restMax);
   if (action==='shortRest'||action==='longRest')
-    fields.push(mark([hitPools(sheet),details?.hitRecovery,conMod(sheet),slotPools(sheet),
-      action==='shortRest'?[recoveryOptions(sheet),tireless(sheet)?pool.exhaustion:null]:[resourceful(sheet),details?.inspiration],
+    fields.push(mark([details?.mutagens,hitPools(sheet),details?.hitRecovery,conMod(sheet),minimumHealing(sheet),slotPools(sheet),
+      action==='shortRest'?[recoveryOptions(sheet),tireless(sheet)?pool.exhaustion:null]:[resourceful(sheet),details?.inspiration,details?.companions?.find(c=>c.active)],
       (details?.features||[]).filter(f=>f.meta?.recovery==='short' || f.meta?.recovery==='long')]));
   if (action === 'setTemp') fields.push(pool.temporary ?? 0);
   // Damage and healing are relative. Apply both against the latest HP.
@@ -47,6 +79,10 @@ export function sheetExpected(sheet, { action, level, row, list, name }, actor) 
 // Apply a validated action to a working copy. A direct HP correction leaves
 // temporary HP intact and does not count as a hit for concentration purposes.
 export function applySheetAction(campaign, entry, { action, amount, value, level, row, name, rolls, adjust, recovery, autoHeal, resetMax, benefits }) {
+  if (action==='cosmetics'){
+    (entry.details??={}).cosmetics={...value};
+    return;
+  }
   if (action==='journal') {
     (entry.details??={})[name]=value;
     if (entry.build&&['organizations','enemies'].includes(name)) entry.build[name]=value;
@@ -79,11 +115,16 @@ export function applySheetAction(campaign, entry, { action, amount, value, level
   }
   if (action === 'feature') {
     entry.details.features[row].uses = value;
+    if(name==='Mutagencraft')normalizeMutations(entry);
     return;
   }
 
   const actor = activeActor(campaign.combat, entry.id);
   const pool = actor || (entry.resources ??= {});
+  if (action==='setHp'&&beastPool(entry)){
+    setBeastHp(beastPool(entry),value);
+    return;
+  }
   if (action==='changeMax' || resetMax) {
     // A combatant's own maximum is a temporary combat effect. Never rewrite
     // the underlying base maximum as part of a live encounter.
@@ -117,7 +158,7 @@ export function applySheetAction(campaign, entry, { action, amount, value, level
   else {
     const target = actor || { ...pool, hp: pool.hp ?? entry.maxHp, maxHp: entry.maxHp };
     if (action === 'setHp') target.hp = value;
-    adjustHealth(target, action === 'setHp' ? 0 : action === 'damage' ? -amount : amount);
+    adjustHealth(target, action === 'setHp' ? 0 : action === 'damage' ? -amount : amount, entry);
     if (!actor) {
       delete target.maxHp;
       entry.resources = target;

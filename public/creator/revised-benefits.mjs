@@ -1,3 +1,4 @@
+import {fixedSchool} from './feats.mjs';
 import {stats,skills,languages,instruments,backgrounds} from './catalog.mjs';
 import {revisedFeat} from './revised-feats.mjs';
 
@@ -6,7 +7,7 @@ const pick=(b,k)=>read(b,k)[0];
 const mental=stats.slice(3);
 const schools=['Abjuration','Conjuration','Divination','Enchantment','Evocation','Illusion','Necromancy','Transmutation'];
 const siberys=['Animal Shapes','Control Weather','Demiplane','Heroes’ Feast','Maze','Mind Blank','Plane Shift','Project Image','Regenerate','Symbol','Teleport','True Seeing'];
-const schoolOf=(b,k)=>k==='background'&&backgrounds[b.background]?.school||pick(b,k+'.school');
+const schoolOf=(b,k)=>fixedSchool(k)||k==='background'&&backgrounds[b.background]?.school||pick(b,k+'.school');
 const teaching=(b,origin)=>origin.filter(([,name])=>name==='Magic Initiate').map(([key])=>[key,schoolOf(b,key)]).filter(([,school])=>school);
 const abilityOf=(b,key,rule)=>rule?.stat??Math.max(0,stats.indexOf(pick(b,key+'.stat')||pick(b,key+'.first')||'Intelligence'));
 const markOf=entries=>entries.find(entry=>entry.rule.type==='Dragonmark');

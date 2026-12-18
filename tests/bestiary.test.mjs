@@ -24,7 +24,7 @@ test('Every profile fits a campaign and its saved face belongs to an installed t
   });
   const next = store.read(),
     c = next.campaigns[0];
-  assert.equal(index.size, 502);
+  assert.equal(index.size, 874);
   assert.equal(profiles.length, index.size);
   const art = new Set();
   for (const p of profiles) {
@@ -45,8 +45,8 @@ test('Every profile fits a campaign and its saved face belongs to an installed t
 
 test('Bestiary filters combine name, stat block, favorites, size, movement and challenge range', () => {
   assert.equal(matching({ group: 'Races' }).length, 76);
-  assert.equal(matching({ group: 'Monsters' }).length, 267);
-  assert.equal(matching({ group: 'Animals' }).length, 159);
+  assert.equal(matching({ group: 'Monsters' }).length, 546);
+  assert.equal(matching({ group: 'Animals' }).length, 252);
   for (const variant of ['Age','Mount','Companion','Regional','Corrupted']) {
     const records=matching({variant});
     assert.equal(records.length,12);
@@ -64,7 +64,7 @@ test('Bestiary filters combine name, stat block, favorites, size, movement and c
     'adult-red-dragon',
   );
   assert.equal(matching({ starred: true, query: 'pack tactics' }, new Set(['wolf', 'cow']))[0].key, 'wolf');
-  assert.equal(matching({ challenge: '', size: '', move: '' }).length, 502);
+  assert.equal(matching({ challenge: '', size: '', move: '' }).length, 874);
   assert(matching({ challenge: '0:0' }).every((x) => x.cr === 0));
   assert.equal(matching({ sort: 'desc' })[0].cr, 30);
   assert.equal(matching({ query: 'gnome' })[0].name, 'Gnome');

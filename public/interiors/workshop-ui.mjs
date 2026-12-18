@@ -1,20 +1,25 @@
-import { $, h, id, icon, input, check, opt, select, field, asFile } from '../shared.mjs';
+import { $, h, id, icon, input, check, opt, select } from '../shared.mjs';
 import { layerOfObject, layersOf, landing, isRoofPiece } from './construction.mjs';
 import { canLink, fitsStamp, itemName } from './model.mjs';
 import { openPassage, travelMaps, floorRules } from './explore.mjs';
 import { constructionTools, conditions, scatterSets, makePrefab, stampVariant, floorVariant, connectMaps } from './workshop.mjs';
+import { artwork, artworkField, importBattleMap, mapBackground } from './artwork-import.mjs';
+import { isGround } from './outdoors.mjs';
 
 const options=(items,chosen) => Object.entries(items).map(([v,n])=>opt(v,n,chosen)).join('');
-const kinds={furniture:'Furniture',decor:'Decor',terrain:'Terrain',token:'Token'};
+const kinds={furniture:'Furniture',decor:'Sticker / decor',reveal:'Reveal art · place hidden',terrain:'Terrain',token:'Token'};
 const num=(name,label,value,min,max,step='1')=>input(name,label,value,
   'type="number" step="'+step+'" min="'+min+'" max="'+max+'" required');
 const smallButton = (button,action,glyph,title,id='') => button(action,glyph,title,id,'create-person');
 
-export function workshopShelf(c,v,button) {
+export function workshopShelf(c,v,button,level) {
   const action=(key,glyph,label,id)=>smallButton(button,key,glyph,label,id);
+  const map=action('mapImport','Map','Import battle map');
+  const count=level?.objects.filter(o=>o.artId && o.kind==='prop').length;
+  const reveals=count?action('reveals','Eye','Reveal or hide art · '+count):'';
   if(v.tab==='build') {
     const saved=c.prefabs || [];
-    return '<div class="workshop-kit">'+
+    return '<div class="workshop-kit">'+map+reveals+
       '<div class="shelf-label">My layouts</div>'+
       '<div class="workshop-split">'+action('prefabs','Blocks','Prefabs · '+saved.length)+action('layers','Layers3','Layers')+'</div>'+
       '<div class="workshop-split"><select aria-label="Layout condition" id="stamp-variant">'+options(conditions,v.variant)+'</select>'+
@@ -25,12 +30,15 @@ export function workshopShelf(c,v,button) {
       '</div></div>';
   }
   const art=(c.builderAssets||[]).filter(a => (v.tab==='terrain'?a.kind==='terrain':v.tab==='people'?
-    a.kind==='token':['decor','furniture'].includes(a.kind)) && a.name.toLowerCase().includes(v.q.toLowerCase()));
-  return '<div class="workshop-kit"><div class="workshop-split">'+
+    a.kind==='token':['decor','reveal','furniture'].includes(a.kind)) && a.name.toLowerCase().includes(v.q.toLowerCase()));
+  return '<div class="workshop-kit">'+(v.tab==='people'?'':map)+
+    (v.tab==='props'?'<div class="workshop-split">'+action('stickerImport','Plus','Import sticker')+
+      action('revealImport','EyeOff','Import reveal art')+'</div>'+reveals:'')+
+    '<div class="workshop-split">'+
     action('artLibrary','FolderOpen','My artwork')+
     (v.tab==='people'?action('artImport','Plus','Import token','token'):action('scatter','Trees','Scatter'))+'</div>'+
     (art.length?'<div class="asset-cards">'+art.slice(0,12).map(a =>
-      '<button class="asset-card" type="button" data-w="placeArt" data-id="'+h(a.id)+'"><img loading="lazy" src="'+h(a.image)+'" alt=""><span>'+h(a.name)+'</span></button>').join('')+'</div>':'')+
+      '<button class="asset-card" type="button" data-w="placeArt" data-id="'+h(a.id)+'"><img loading="lazy" src="'+h(a.image)+'" alt=""><span>'+(a.kind==='reveal'?'Hidden · ':'')+h(a.name)+'</span></button>').join('')+'</div>':'')+
     '</div>';
 }
 
@@ -45,6 +53,8 @@ export function workshopInspector(c,level,selection,button) {
     action('damage','Hammer',o.durability.hp+' / '+o.durability.max+' HP')+action('repair','CircleCheck','Repair')+'</div>';
   if(one && o.bundleId) html+=action('bundle','Blocks','Select whole structure');
   if(maker) html+=action('savePrefab','Save','Save as prefab');
+  if(one && o.kind==='prop' && o.artId)
+    html+=action('hide',o.hidden?'Eye':'EyeOff',o.hidden?'Reveal artwork':'Hide artwork');
   if(one && o.kind==='token') html+=action('tokenArt','UserRound','Token artwork');
   if(one && (canLink(o) || o.destination || o.structure || ['floor','room','prop'].includes(o.kind))) {
     html+=action('linkMaps','Route',target?'Edit map passage':'Link to another map');
@@ -54,22 +64,6 @@ export function workshopInspector(c,level,selection,button) {
     }
   }
   return html+'</div>';
-}
-
-// Re-encode uploads once. This bounds decoded texture memory and discards
-// metadata or unrelated bytes before the image can be published to guests.
-async function artwork(file) {
-  if(!file?.size || file.size>12*1024*1024 || !['image/png','image/webp'].includes(file.type))
-    throw Error('Choose a PNG or WebP under 12 MB.');
-  const bitmap=await createImageBitmap(file).catch(()=>{throw Error('This image could not be opened.');});
-  const canvas=document.createElement('canvas'), scale=Math.min(1,1536/Math.max(bitmap.width,bitmap.height));
-  canvas.width=Math.max(1,Math.round(bitmap.width*scale));
-  canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-  canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
-  bitmap.close();
-  const blob=await new Promise(ok=>canvas.toBlob(ok,file.type,.94));
-  if(!blob) throw Error('Unable to prepare artwork. Choose a smaller image.');
-  return {image:await asFile(blob),aspect:canvas.height/canvas.width};
 }
 
 export function chooseTravellers(level,entries) {
@@ -227,25 +221,27 @@ export function workshopCommands(api) {
       },'Move party');
   }
   const artLibrary=()=>host.dialog('My artwork',
-    button('artImport','Plus','Import PNG or WebP')+
+    '<div class="workshop-split">'+button('artImport','Plus','Import artwork')+button('mapImport','Map','Import battle map')+'</div>'+
     '<small>Artwork is stored once per campaign. Placed objects stay editable. Only artwork used by a visible object is shared.</small>'+
     (campaign().builderAssets||[]).map(a=>'<div class="workshop-asset"><img src="'+h(a.image)+'" loading="lazy" alt=""><div><b>'+
-      h(a.name)+'</b><small>'+kinds[a.kind]+' · '+a.w+' × '+a.h+'</small></div>'+
-      button('placeArt','Plus',a.kind==='token'?'Assign':'Place',a.id)+button('removeArt','Trash2','',a.id,'danger','Remove artwork')+'</div>').join(''));
+      h(a.name)+'</b><small>'+(a.kind==='battlemap'?'Battle map':kinds[a.kind])+' · '+a.w+' × '+a.h+'</small></div>'+
+      button('placeArt','Plus',a.kind==='battlemap'?'Set ground':a.kind==='token'?'Assign':'Place',a.id)+button('removeArt','Trash2','',a.id,'danger','Remove artwork')+'</div>').join(''));
   function artImport(kind) {
-    host.dialog('Import artwork',
-      field('PNG or WebP · up to 12 MB','<input type="file" name="image" required accept="image/png,image/webp">')+
+    host.dialog(kind==='reveal'?'Import reveal art':kind==='decor'?'Import sticker':kind==='token'?'Import token':'Import artwork',
+      artworkField()+
       input('name','Artwork name','','maxlength="160" required')+
       select('kind','Library',options(kinds,kind||(v.tab==='terrain'?'terrain':v.tab==='people'?'token':'furniture')))+
       num('width','Width in squares',2,.25,128,'.25')+
-      '<small>Transparent edges and proportions are preserved. The longest side is limited to 1,536 pixels. Tokens use their character’s size.</small>',
+      '<small>Choose the saved thumbnail to place it. Reveal art starts hidden. Show it from the inspector or the artwork list. A revealed sticker is shared only when fully visible. Players can keep images they’ve already seen.</small>'+
+      '<small>Transparent edges and proportions are preserved up to 1,536 pixels. Tokens use their character’s size.</small>',
       async values=>{
         const {image,aspect}=await artwork(values.image);
-        const record={id:id(),kind:values.kind,name:values.name,w:+values.width,h:Math.max(.05,Math.round(+values.width*aspect*100)/100),image};
+        const record={id:id(),kind:values.kind,name:values.name.trim(),w:+values.width,h:Math.max(.05,Math.round(+values.width*aspect*100)/100),image};
+        if(!record.name) throw Error('Give the artwork a name.');
         if(record.h>512) throw Error('Choose a smaller width for this tall image.');
         v.tab=record.kind==='terrain'?'terrain':record.kind==='token'?'people':'props';
         v.q='';v.scroll=0;
-        await host.commit(c=>(c.builderAssets??=[]).push(record),'Artwork added');
+        await host.commit(c=>(c.builderAssets??=[]).unshift(record),'Select '+record.name+' in the library to '+(record.kind==='token'?'assign it':record.kind==='reveal'?'place it hidden':'place it'));
       },'Add to library');
     $('dialog [name=image]').onchange=e=>{
       const field=$('dialog [name=name]');
@@ -255,6 +251,12 @@ export function workshopCommands(api) {
   function placeArt(key) {
     const art=findArt(key);
     if(!art)return;
+    if(art.kind==='battlemap') {
+      const {plan,level}=scene();
+      return host.confirm('Set this floor’s background?',art.name+' will fit the '+plan.width+' × '+plan.height+
+        ' grid on '+level.name+'. This replaces the existing ground and keeps rooms, objects and fog.',
+        ()=>saveObjects([mapBackground(art,plan),...level.objects.filter(o=>!isGround(o))]),'Set background');
+    }
     if(art.kind==='token') {
       const {people,level}=scene();
       if(!people.size)return host.notify('Create a person before assigning token artwork.');
@@ -268,6 +270,19 @@ export function workshopCommands(api) {
         },'Assign artwork');
     } else {host.dismiss();setTool('artwork',key);}
   }
+  function reveals() {
+    const {level}=scene();
+    const items=level.objects.filter(o=>o.kind==='prop' && o.artId);
+    host.dialog('Reveal or hide artwork',
+      '<small>Changes affect this copy only. Fog, hidden rooms and hidden layers still apply. Players can keep images they have already seen.</small>'+
+      items.map(o=>{
+        const art=findArt(o.artId),layer=layerOfObject(level,o);
+        return '<div class="workshop-asset"><img src="'+h(art.image)+'" alt=""><div><b>'+h(o.name||art.name)+'</b><small>'+
+          h(layer?.name||'')+' · '+o.x.toFixed(1)+', '+o.y.toFixed(1)+' · '+(o.hidden?'Hidden':'Revealed')+'</small></div>'+
+          (layer?.hidden || layer?.locked ? button('layers','Layers3','Edit layer') :
+            button('revealPiece',o.hidden?'Eye':'EyeOff',o.hidden?'Reveal':'Hide again',o.id))+'</div>';
+      }).join(''));
+  }
   function prefabs() {
     host.dialog('My prefabs',
       '<small>Save a room and its contents, a wing or a selection from the inspector. People and passages stay on the original map.</small>'+
@@ -278,6 +293,11 @@ export function workshopCommands(api) {
   }
   return {
     layers:layerForm, physics:rulesDialog, artLibrary, artImport, placeArt, prefabs,
+    mapImport:()=>importBattleMap(host), stickerImport:()=>artImport('decor'), revealImport:()=>artImport('reveal'), reveals,
+    revealPiece:key=>{
+      const {level}=scene(), piece=level.objects.find(o=>o.kind==='prop' && o.artId && o.id===key);
+      if(piece) return saveObjects(level.objects.map(o=>o===piece?{...o,hidden:!o.hidden}:o),[key]);
+    },
     tokenArt:()=>{
       const o=chosen()[0];
       host.dialog('Token artwork',select('artId','Portrait on this floor',opt('','Use character portrait',o.artId)+

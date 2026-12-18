@@ -38,8 +38,8 @@ export function listHeader(c, u) {
       ? `<div class="tabs">${[['all', 'All entries'], ...Object.entries(types).map(([k, t]) => [k, t[1]])].map(([key, title]) => btn('filter', '', title, key, type === key ? 'on' : '')).join('')}</div>`
       : '';
   return `<article class="wide">${titleBar({ library: 'World codex', quest: 'Quest log', session: 'Session journal', character: 'Characters' }[u.page], (u.page === 'character' ? btn('browseRaces', 'BookUser', 'Races') + btn('nav', 'Network', 'Play together', 'players') : '') + newBtn(type))}
- ${u.page==='character' ? `<section class="character-import"><div><b>Create or import a character</b><small>Build a hero here or bring a D&amp;D Beyond sheet.</small></div>
-    ${btn('createHero','UserRoundPlus','Create character','','gold')}${btn('beyond','Link','Paste Beyond link')}${btn('pdf','FileUp','Import Beyond PDF')}</section>`:''}
+ ${u.page==='character' ? `<section class="character-import"><div><b>Create or import a character</b><small>Start fresh or bring a sheet to this table.</small></div>
+    ${btn('createHero','UserRoundPlus','Create character','','gold')}${btn('importCharacter','FileUp','Import Lorekeep file')}${btn('beyond','Link','Paste Beyond link')}${btn('pdf','FileUp','Import Beyond PDF')}</section>`:''}
  <div class="toolbar"><div class="filter-input">${icon('Search')}<input id="filter" type="search" value="${h(u.filter)}" placeholder="Filter by name, tag, or text…" aria-label="Filter entries"></div>
  ${statuses[type] ? `<select id="status-filter" aria-label="Status filter">${opt('', 'All statuses', u.status)}${statuses[type].map((s) => opt(s, s, u.status)).join('')}</select>` : ''}</div>${choices}
  <div id="results">${listResults(c, u)}</div></article>`;

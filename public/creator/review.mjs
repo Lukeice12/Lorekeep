@@ -1,3 +1,9 @@
+import {matchesEnchantment} from '../enchantment.mjs';
+import {attunementSlots} from '../feat-effects.mjs';
+import {fixedSchool} from './feats.mjs';
+import {classic,subclassAt,classicKnown} from './classic.mjs';
+import {earlierOrigin,originProblem} from './heritage.mjs';
+import {customizeHeritage} from './custom-origin.mjs';
 import {stats,letters,label,core,classes,species,backgrounds,standardArray,xpLevel,xpLevels} from './catalog.mjs';
 import {descriptors,skillLimit,expertiseLimit,masteryLimit,expertiseOptions,masteryOptions,magicLimits,
   activeSubclass,featLevels,pick,many,savantProgress} from './choices.mjs';
@@ -6,7 +12,11 @@ import {featsOf,featOptions,originChoices,knownSubclass,savantSchool} from './ch
 import {ruleForFeat,repeatable} from './feats.mjs';
 import {styles,originFeats} from './catalog.mjs';
 import {spellProblems} from './draft.mjs';
+import {catalogItem} from './armory.mjs';
 import {configError} from './schema.mjs';
+import {selectedBrews} from './brew-rules.mjs';
+import {brewProblem} from './brew-guide.mjs';
+import {exchangeError} from './original-paths.mjs';
 
 export const meetsRequirements=(name,scores)=>core[name].requirements.split('|').some(group=>[...group].every(i=>scores[+i]>=13));
 export const requirements=name=>core[name].requirements.split('|').map(set=>[...set].map(i=>letters[+i]+' 13').join(' and ')).join(' or ');
@@ -48,7 +58,9 @@ export function featRequirement(b,result,name,key='') {
     if (![...rule.min].some(n=>scores[n]>=13)) return [...rule.min].map(n=>letters[n]+' 13').join(' or ');
   }
   const req=rule?.requires;
-  if (req==='magic'||req==='Rune Carver') {
+  if(req==='spell'){
+    if(!b.classes.some(c=>magicLimits(b,c).stat!=null)&&!result.grants.some(g=>g.source!==name))return 'the ability to cast a spell';
+  } else if (req==='magic'||req==='Rune Carver') {
     if (!b.classes.some(c=>magicLimits(b,c).stat!=null)&&!(req==='Rune Carver'&&b.background==='Rune Carver'))
       return req==='magic'?'Spellcasting or Pact Magic':'Spellcasting or the Rune Carver background';
   } else if (req==='High Sorcery') {
@@ -73,7 +85,28 @@ export function inspectDraft(b,source={},result=derive(b,source)) {
   if (!b.classes.length) issue('Class','Choose a starting class.');
   if (!b.background) issue('Background','Choose a background.',!b.legacy);
   if (!b.species) issue('Species','Choose a species.',!b.legacy);
+  for(const v of selectedBrews(b)){
+    const section=['Background','Species'].includes(v.brew)?v.brew:'Class';
+    if(!b.settings.homebrew)issue(section,'Enable homebrew in Settings or remove '+v.name+'.');
+    const invalid=brewProblem(v);
+    if(invalid)issue(section,invalid);
+    if(v.brew==='Feat'&&v.min>result.level)issue(section,v.name+' unlocks at character level '+v.min+'. Its effects are inactive.',false);
+  }
   const knownBg=Object.hasOwn(backgrounds,b.background);
+  const requiredLanguages=knownBg&&backgrounds[b.background].requiredLanguages;
+  const languages=many(b,'background.languages');
+  if(requiredLanguages&&languages.length>=2&&!languages.some(lang=>requiredLanguages.includes(lang))){
+    const saved=source.build?.background===b.background&&source.build.picks?.['background.languages'];
+    const unchanged=saved?.length===languages.length&&languages.every(n=>saved.includes(n));
+    issue('Background',b.background+' needs at least one of these languages · '+requiredLanguages.join(', ')+'.',!b.legacy&&!unchanged);
+  }
+  const knownLanguages=new Set(['Common',...customizeHeritage(b).languages]);
+  for(const key of ['languages','species.language','background.languages']){
+    for(const lang of many(b,key)){
+      if(knownLanguages.has(lang))issue(key==='background.languages'?'Background':'Species','Already fluent in '+lang+'. Choose another language.',false);
+      knownLanguages.add(lang);
+    }
+  }
   if (!b.settings.homebrew) {
     if (b.background&&!knownBg) issue('Background','Enable homebrew in Settings to use this background.');
     if (b.species&&!Object.hasOwn(species,b.species)) issue('Species','Enable homebrew in Settings to use this species.');
@@ -89,11 +122,9 @@ export function inspectDraft(b,source={},result=derive(b,source)) {
   if (result.pb<-99||result.pb>99||result.speed>999||result.ac<0||result.ac>999||result.health.max>99999||
     Math.abs(result.initiative)>999||result.passive<0||result.passive>999||Math.abs(result.spellAttack)>999||result.spellDc>999||result.spellDc<0)
     issue('Abilities','Check the manual adjustments. One or more totals are out of range.');
-  const origin=b.origin.reduce((n,x)=>n+x,0);
-  if (b.background&&origin!==3) issue('Background','Assign +2 and +1, or three +1s, to background abilities.',!b.legacy);
-  if (origin>3||knownBg&&b.origin.some((n,i)=>n&&!backgrounds[b.background].stats.includes(i)))
-    issue('Background','Use only the ability increases offered by your background.');
-  if (!b.legacy&&b.origin.some((n,i)=>n&&n+b.base[i]>20)) issue('Background','An origin bonus cannot raise an ability above 20.');
+  const origin=originProblem(b,knownBg?backgrounds[b.background]:null);
+  if (origin&&(earlierOrigin(b)?b.species:b.background))
+    issue(earlierOrigin(b)?'Species':'Background',origin,!b.legacy);
   for (const [i,row] of result.scoreRows.entries()) for (const award of row.capped) {
     issue('Class',award.source+' level '+award.level+' · '+stats[i]+' has reached the cap of '+award.cap+'. Choose another ability.',!b.legacy);
   }
@@ -105,7 +136,7 @@ export function inspectDraft(b,source={},result=derive(b,source)) {
       break;
     }
   }
-  const pickedSkills=[],pickedMasteries=[],pickedExpert=[];
+  const pickedSkills=[...customizeHeritage(b).skills],pickedMasteries=[],pickedExpert=[];
   const count=(arr,max,what,allowed)=>{
     const invalid=arr.filter(x=>!allowed.includes(x));
     if (invalid.length) issue('Class',what+' no longer available · '+invalid.map(label).join(', ')+'.');
@@ -118,17 +149,21 @@ export function inspectDraft(b,source={},result=derive(b,source)) {
     if (!classes.includes(n)) {issue('Class','Choose a supported class.');continue;}
     if (b.classes.length>1&&b.settings.multiclass&&!meetsRequirements(n,result.scores))
       issue('Class',n+' multiclass requires '+requirements(n)+'.');
-    if (c.level>=3&&!c.subclass) issue('Class','Choose a '+n+' subclass.',!b.legacy);
-    if (c.subclass&&c.level>=3&&!knownSubclass(c)&&!b.settings.homebrew) issue('Class','Enable homebrew for '+c.subclass+'.');
+    if (c.level>=subclassAt(c)&&!c.subclass) issue('Class','Choose a '+n+' subclass.',!b.legacy);
+    if (c.subclass&&c.level>=subclassAt(c)&&!knownSubclass(c)&&!b.settings.homebrew) issue('Class','Enable homebrew for '+c.subclass+'.');
     count(c.skills,skillLimit(b,c),n+' skills',core[n].skills);
     count(c.expertise,expertiseLimit(c),n+' expertise',expertiseOptions(b,c));
     count(c.masteries,masteryLimit(c),n+' masteries',masteryOptions(b));
+    if(n==='Blood Hunter'&&many(b,'Blood Hunter.rites').filter(x=>/^Rite of the (Dead|Oracle|Roar)$/.test(x)).length>1)
+      issue('Class','Only the rite learned at Blood Hunter level 14 can be Dead, Oracle or Roar.',!b.legacy);
     pickedSkills.push(...c.skills);pickedMasteries.push(...c.masteries);pickedExpert.push(...c.expertise);
     const magic=magicLimits(b,c),bad=spellProblems(b,c);
+    const invalidExchange=exchangeError(c,b);
+    if(invalidExchange)issue('Class',invalidExchange);
     const blocked=[...new Set(Object.values(bad).flat())];
     if (blocked.length) issue('Class',n+' · Remove unavailable spells or restore the class level · '+blocked.join(', ')+'.');
     count(c.cantrips,magic.cantrips,n+' cantrips',c.cantrips);
-    count(c.spells,magic.prepared,n+' prepared spells',c.spells);
+    count(c.spells,magic.prepared,n+(classicKnown(c)?' known spells':' prepared spells'),c.spells);
     if (magic.book) {
       const {earned,open}=savantProgress(c);
       const remaining=magic.book+earned.length-c.book.length;
@@ -136,21 +171,21 @@ export function inspectDraft(b,source={},result=derive(b,source)) {
       if (open.length) issue('Class',savantSchool(c)+' Savant · '+open.length+' free choices left. Choose a level '+open[0]+' spell or lower.',false);
     }
     if (pick(b,n+'.style')) acquired.push(pick(b,n+'.style'));
-    if (n==='Fighter'&&activeSubclass(c)&&c.level>=7&&pick(b,'Fighter.extraStyle')) acquired.push(pick(b,'Fighter.extraStyle'));
+    if (n==='Fighter'&&activeSubclass(c)&&c.level>=(classic(c)?10:7)&&pick(b,'Fighter.extraStyle')) acquired.push(pick(b,'Fighter.extraStyle'));
   }
   for (const {key,name,background} of featsOf(b)) {
     const req=background?'':featRequirement(b,result,name,key);
     if (req) issue('Class',name+' requires '+req+'.',!b.legacy);
     if (!name) continue;
-    if (!repeatable.has(name)) acquired.push(name);
+    if (!repeatable.has(name)) acquired.push(name.replace(/ \(2014\)$/,''));
     if (name==='Boon of Magic School Mastery'&&pick(b,key+'.school')) acquired.push(name+' · '+pick(b,key+'.school'));
-    if (name==='Elemental Adept'&&pick(b,key+'.element')) acquired.push(name+' · '+pick(b,key+'.element'));
+    if (['Elemental Adept','Elemental Adept (2014)'].includes(name)&&pick(b,key+'.element')) acquired.push(name+' · '+pick(b,key+'.element'));
     if (['Skill Expert','Squat Nimbleness','Prodigy'].includes(name)) pickedSkills.push(...many(b,key+'.skill'));
     if (['Skill Expert','Boon of Skill','Prodigy'].includes(name)) pickedExpert.push(...many(b,key+'.expert'));
     if (name==='Fighting Initiate'&&pick(b,key+'.style')) acquired.push(pick(b,key+'.style'));
   }
   for (const [prefix,name] of originChoices(b)) if (name==='Magic Initiate') {
-    const school=(prefix==='background'&&backgrounds[b.background]?.school)||pick(b,prefix+'.school');
+    const school=fixedSchool(prefix)||(prefix==='background'&&backgrounds[b.background]?.school)||pick(b,prefix+'.school');
     if (school) acquired.push(name+' · '+school);
   }
   for (const d of descriptors(b)) {
@@ -159,17 +194,24 @@ export function inspectDraft(b,source={},result=derive(b,source)) {
     if (arr.length>d.limit||new Set(arr).size!==arr.length) issue(where,d.title+' · Choose up to '+d.limit+' different options.');
     if (arr.length<d.limit&&!d.optional) issue(where,d.title+' · '+(d.limit-arr.length)+' remaining.',false);
     if (!(d.custom&&b.settings.homebrew)&&arr.some(v=>!d.options.includes(v))) issue(where,d.title+' · Choose an available option.');
-    if (['background.skills','human.skill','species.skill','elf.skill','Barbarian.skill','Bard.bonus'].includes(d.key)||d.key.endsWith('.skilled')) pickedSkills.push(...arr);
+    if (['background.skills','human.skill','species.skill','elf.skill','Barbarian.skill','Barbarian.primal','Bard.bonus'].includes(d.key)||d.key.endsWith('.skilled')) pickedSkills.push(...arr);
+    if(d.key==='Ranger.canny')pickedExpert.push(...arr);
     if (['human.feat','species.feat','background.feat','warlock.feat'].includes(d.key)&&originFeats.includes(arr[0])&&!['Skilled','Magic Initiate'].includes(arr[0])) acquired.push(arr[0]);
+  }
+  if (b.classes.some(c=>classic(c)&&c.name==='Bard')) {
+    const secrets=['discoveries','secrets10','secrets14','secrets18'].flatMap(k=>many(b,'Bard.'+k));
+    if(new Set(secrets).size!==secrets.length)issue('Class','Choose different spells for each Magical Secrets award.');
   }
   if (knownBg&&originFeats.includes(backgrounds[b.background].feat)) acquired.push(backgrounds[b.background].feat);
   for (const [arr,what] of [[pickedSkills,'skill'],[pickedMasteries,'mastery'],[pickedExpert,'expertise'],[acquired,'feat']]) {
     const repeats=[...new Set(arr.filter((k,i)=>arr.indexOf(k)!==i))];
     if (repeats.length) issue('Class','Duplicate '+what+' · '+repeats.map(label).join(', ')+'. Choose a replacement.',what==='feat'&&b.settings.featRules&&!b.legacy);
   }
+  if (b.items.some(i=>i.catalog&&(!catalogItem(i.catalog)||catalogItem(i.catalog).service))) issue('Equipment','An equipment reference is unavailable. Reopen Manage.');
+  if (b.items.some(i=>i.from>=0&&!matchesEnchantment(i,source.details?.inventory?.[i.from]))) issue('Equipment','An equipped benefit changed. Reopen Manage.');
   if (b.items.some(i=>i.from>=0&&!source.details?.inventory?.[i.from])) issue('Equipment','An inventory item changed. Reopen Manage.');
   const artificer=b.classes.find(c=>c.name==='Artificer')?.level||0;
-  const attunementLimit=Math.max(result.feats.includes('Mystic Conflux')?4:3,3+[10,14,18].filter(n=>n<=artificer).length);
+  const attunementLimit=attunementSlots(artificer,result.feats.includes('Mystic Conflux'));
   if (b.items.filter(i=>i.attuned).length>attunementLimit) issue('Equipment','More than '+attunementLimit+' items attuned. Check for a character exception.',false);
   if (result.worn.filter(g=>g.ac&&g.group!=='Shield').length>1) issue('Equipment','Wear just one suit of armor.');
   if (result.shield&&result.worn.some(g=>g.traits?.includes('Two-Handed'))) issue('Equipment','A shield occupies one hand. Stow it to use a two-handed weapon.',false);

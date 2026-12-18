@@ -13,7 +13,7 @@ try {
   page.on('pageerror', (err) => errors.push(err.message));
   await page.route('**/*', (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path === '/dice-physics.mjs' || path === '/fonts/cinzel.woff2')
+    if (path === '/dice-physics.mjs' || path === '/sheet-style.mjs' || path === '/fonts/cinzel.woff2')
       return route.fulfill({ path: fileURLToPath(new URL('../public' + path, import.meta.url)) });
     return route.fulfill({ contentType: 'text/html', body: `
       <style>@font-face{font-family:Cinzel;src:url('/fonts/cinzel.woff2');font-weight:400 900}

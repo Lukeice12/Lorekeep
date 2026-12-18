@@ -77,6 +77,7 @@ import {
 } from './records.mjs';
 import { combat, statsForm, upsertFighter, removeFighter, advance } from './combat.mjs';
 import { keepResources, activeActor, adjustHealth, restParty } from './adventure.mjs';
+import {actorSheet,displayHealth,formMark} from './form-health.mjs';
 import { recordTravel, reversibleLeg, rewindLeg, duration } from './world-clock.mjs';
 import { checkpointActions } from './checkpoints.mjs';
 import { sessionActions, attachSession } from './session-dm.mjs';
@@ -108,6 +109,8 @@ import {
   placementDialog,
 } from './bestiary.mjs';
 import { index as bestiary, draftProfile, matching, newCopy, crText } from './bestiary-library.mjs';
+import { campaignCreatures, privateCreature } from './bestiary-homebrew.mjs';
+import { creatureShortcuts } from './bestiary-author.mjs';
 import { bindSpecies } from './species.mjs';
 import { bindAttackFields } from './attack-fields.mjs';
 const remote = document.body.dataset.guest === 'dm' ? { name: document.body.dataset.name } : null;
@@ -356,7 +359,7 @@ function sidebar(c) {
  <nav>${btn('runSession','Play',c.run?.started?'Resume session':'Run session','','run-start')}
  ${desktop ? btn('joinGame','DoorOpen','Join game','','nav-join') : ''}
  ${nav('atlas character')}${btn('beyond','FileUp','Import character','','nav-import')}${nav('players combat')}${btn('dice', 'Dices', 'Dice tray')}
- <small class="caps">Campaign</small>${nav('builder library bestiary tracker quest session dm')}
+ <small class="caps">Campaign</small>${nav('builder library')}${btn('rulesLibrary','BookMarked','Rules library')}${nav('bestiary tracker quest session dm')}
  ${remote ? '' : nav(ui.aiEnabled ? 'assistant studio' : 'studio')}
  <details class="nav-extra" ${['world','simulation','atmosphere','legacy','relations','cartographer','treasury','rolls'].includes(ui.page) || $('aside .nav-extra')?.open ? 'open':''}>
  <summary>More tools</summary>${nav('rolls relations cartographer treasury world simulation legacy atmosphere')}</details></nav></div>
@@ -430,7 +433,7 @@ function builderHost() {
       const c = builderHost().campaign(),
         e = c.entries.find((a) => a.id === key);
       if (e && (!ui.player || e.visible))
-        dialog(e.name, detail(c, e, ui.player), null, '', { cls: 'drawer' });
+        dialog(e.name, detail(c, e, ui.player) + (ui.player ? '' : creatureShortcuts(e)), null, '', { cls: 'drawer' });
     },
     highlightNPC,
     editPerson: (key) => editEntry(entry(key)),
@@ -439,14 +442,14 @@ function builderHost() {
         ? go('combat')
         : fighterForm(null, entry(key)),
     references: (q) =>
-      matching({ query: q })
+      matching({ query: q }, new Set(), ui.player ? [] : campaignCreatures(campaign()))
         .slice(0, 16)
         .map((p) => ({
           ...p,
           caption: p.group === 'Races' ? 'Race · ' + p.family : p.family + ' · CR ' + crText(p.cr),
         })),
-    reference: (key) => bestiary.get(key),
-    createReference: (key, loc) => newCopy(bestiary.get(key), campaign().entries, loc),
+    reference: resolveCreature,
+    createReference: (key, loc) => newCopy(resolveCreature(key), campaign().entries, loc),
     browseBestiary: (q) => {
       Object.assign(book, bestiaryState(), { query: q });
       go('bestiary');
@@ -517,7 +520,7 @@ function draw(keepScroll = true) {
     if (!ui.player) localStorage.setItem('lorekeep.map.' + c.id, ui.mapId);
     page.innerHTML = atlas(c, ui);
     atlasAPI = bindAtlas(c, ui, (point) => onPoint(point).catch(report), notify);
-  } else if (ui.page === 'bestiary') renderBestiary(page, book);
+  } else if (ui.page === 'bestiary') renderBestiary(page, book, true, ui.player ? undefined : c);
   else if (ui.page === 'players') {
     closeHosting = mountHosting(page, {
       campaign: c,
@@ -601,7 +604,7 @@ function choose(k) {
   });
   go('atlas');
 }
-async function commit(change, message = '', after = null) {
+async function commit(change, message = '', after = null, validateRetry = null) {
   if (savePending) throw Error('A save is already in progress.');
   savePending = true;
   status('Saving…');
@@ -610,7 +613,8 @@ async function commit(change, message = '', after = null) {
       current = next.campaigns.find((c) => c.id === ui.campaign);
     change(current, next);
     if (current && next.campaigns.includes(current)) recordBattle(state.campaigns.find(c=>c.id===current.id), current);
-    state = await persist(state, next, remote);
+    state = await persist(state, next, remote, validateRetry ?
+      latest => validateRetry(latest.campaigns.find(c => c.id === current.id)) : null);
     sheetsChanged();
     status(remote ? 'Synced with host' : 'Saved locally');
     dismiss();
@@ -669,11 +673,14 @@ async function sync() {
   }
 }
 const book = bestiaryState();
+const resolveCreature = key => bestiary.get(key) || (!ui.player && privateCreature(campaign(), key));
 const referenceHost = {
   campaign,
   dialog,
   commit,
   go,
+  confirmAction,
+  canAuthor: () => !ui.player && ui.page === 'bestiary',
   place(p, bid, fid) {
     if (ui.builder.bid !== bid || ui.builder.fid !== fid) ui.builder = builderState(bid, fid);
     const v = ui.builder;
@@ -750,15 +757,15 @@ const actions = {
       notify('Campaign restored · Prior version saved as a checkpoint');
     }}),
   ...realmActions({ campaign, ui, dialog, draw, commit, confirmAction, dismiss, go, camera }),
-  ...referenceActions(page, book, dialog),
+  ...referenceActions(page, book, referenceHost),
   browseRaces: () => {
     Object.assign(book, bestiaryState('Races'));
     go('bestiary');
   },
-  refCopy: (key) => editEntry(null, newCopy(bestiary.get(key), campaign().entries)),
+  refCopy: (key) => editEntry(null, newCopy(resolveCreature(key), campaign().entries)),
   refCharacter: (key) => editEntry(null, draftProfile(bestiary.get(key), true)),
-  refCombat: (key) => encounterDialog(referenceHost, bestiary.get(key)),
-  refPlace: (key) => placementDialog(referenceHost, bestiary.get(key), ui.builder),
+  refCombat: (key) => encounterDialog(referenceHost, resolveCreature(key)),
+  refPlace: (key) => placementDialog(referenceHost, resolveCreature(key), ui.builder),
   close: dismiss,
   nav: (key) => {
     if (key === 'atlas' && ui.page === 'builder') {
@@ -1183,13 +1190,23 @@ const actions = {
   new: (type) =>
     editEntry(null, { type: type && type !== 'all' ? type : 'location' }, !type || type === 'all'),
   edit: (key) => editEntry(entry(key)),
-  createHero:async()=>{
+  rulesLibrary:async()=>{
+    if(ui.player)return;
+    shell.classList.remove('opened');
+    const campaignId=campaign().id;
+    const current=()=>!ui.player&&campaign()?.id===campaignId;
+    const {openLibrary}=await import('./creator/library.mjs');
+    if(current())openLibrary({campaignId,request,current,standalone:true,
+      onUse:(entry,slot)=>actions.createHero('',{entry,slot})});
+  },
+  importCharacter:()=>actions.createHero('',undefined,true),
+  createHero:async(_,fromLibrary,fromFile=false)=>{
     if (ui.player) return;
     const campaignId=campaign().id;
-    const {openBuilder}=await import('./creator/ui.mjs');
+    const open=fromFile===true?(await import('./character-file.mjs')).importCharacterDialog:(await import('./creator/ui.mjs')).openBuilder;
     const current=()=>!ui.player&&campaign()?.id===campaignId;
     if (!current()) return;
-    openBuilder({campaignId,request,current,after:async id=>{
+    return open({campaignId,request,current,fromLibrary:fromLibrary?.entry?fromLibrary:undefined,after:async id=>{
       sheetsChanged();
       state=await request('/api/state');
       if (!current()) return;
@@ -1353,7 +1370,7 @@ function showDetail(key, record = false) {
   if (guide && !record && ui.page === 'atlas') return siteGuide(dialog, campaign(), e);
   const related = guide ? btn('siteScene', 'MapPinned', 'Explore local maps', e.id, 'gold') : '';
   const realm = !ui.player && e.type === 'location' ? kingdomLink(campaign(), e) : '';
-  dialog(e.name, realm + related + detail(campaign(), e, ui.player), null, '', { cls: 'drawer' });
+  dialog(e.name, realm + related + detail(campaign(), e, ui.player) + (ui.player ? '' : creatureShortcuts(e)), null, '', { cls: 'drawer' });
 }
 function search(value) {
   const matches = findEntries(
@@ -1597,7 +1614,7 @@ function mapForm(edit) {
     edit ? 'Save map' : 'Create map',
   );
 }
-// The host checks for signed public releases. Progress messages must leave
+// The host checks for signed private releases. Progress messages must leave
 // the rest of the workspace and any open editor intact.
 const downloadPage = 'https://github.com/Lukeice12/Lorekeep-Downloads';
 let appUpdates;
@@ -1615,6 +1632,7 @@ function showUpdateStatus() {
     downloading: `Downloading Lorekeep ${next} · ${progress.value}%`,
     ready: `Lorekeep ${next} is ready and will install when you close the app.`,
     current: 'Lorekeep is up to date.',
+    auth: 'Sign in with Git for Windows using an account with access to Lorekeep-Downloads, or connect a read-only token.',
     limited: 'GitHub temporarily limited update requests. Try again later.',
     error: 'Couldn’t update Lorekeep. Try again later.',
     portable: 'Portable version. Install Lorekeep with the Windows installer (.msi) to get automatic updates.',
@@ -1625,11 +1643,14 @@ function showUpdateStatus() {
   if (controls.hidden) return controls.replaceChildren();
   if (!controls.childElementCount)
     controls.innerHTML = `${check('automaticUpdates', 'Automatic updates', automatic)}
-      <div class="row wrap">${btn('updateCheck', 'RefreshCw', 'Check now')}${btn('updateForget', 'Trash2', 'Remove old GitHub token')}</div>`;
+      <div class="row wrap">${btn('updateCheck', 'RefreshCw', 'Check now')}${btn('updateConnect', 'Link2', 'Connect GitHub', '', 'gold')}${btn('updateForget', 'Trash2', 'Remove old GitHub token')}</div>`;
   $('[name=automaticUpdates]', controls).checked = automatic;
   const checkNow = $('[data-do=updateCheck]', controls);
   checkNow.disabled = state === 'checking' || state === 'downloading';
   checkNow.hidden = state === 'ready';
+  const connect = $('[data-do=updateConnect]', controls);
+  connect.hidden = checkNow.disabled || checkNow.hidden;
+  connect.textContent = appUpdates.savedToken ? 'Manage GitHub access' : 'Connect GitHub';
   $('[data-do=updateForget]', controls).hidden = !appUpdates.legacyAccess;
 }
 function requestUpdate(command) {
@@ -1711,7 +1732,7 @@ function settings(c) {
  <div class="row wrap spread"><h3 id="updates-heading">App updates</h3><span class="muted" data-version></span></div>
  <p class="row wrap muted"><span role="status">Reading update settings…</span><progress class="grow" aria-label="Download progress" max="100" hidden></progress></p>
  <div class="row wrap spread" data-update-controls hidden></div>
- <div class="row wrap spread"><p class="muted">Share Lorekeep for Windows. This link gives no access to your campaign.</p>
+ <div class="row wrap spread"><p class="muted">This private link requires GitHub access to Lorekeep-Downloads. It gives no access to your campaign.</p>
  ${btn('copyDownload', 'Link2', 'Copy download link')}</div></section>` : ''}
  <section class="panel"><h3>At the table</h3><p class="muted">Player view hides private entries and notes on this screen. Share only the map window. Anyone controlling this computer can exit player view.</p>
  <p><kbd>Ctrl K</kbd> Search your campaign &nbsp; <kbd>D</kbd> Roll dice &nbsp; <kbd>Esc</kbd> Close or cancel</p></section></article>`;
@@ -1858,6 +1879,7 @@ Object.assign(actions, {
   },
   useLibrary: () => desktop?.postMessage?.('choose-library'),
   updateCheck: () => requestUpdate('updates-check'),
+  updateConnect: () => requestUpdate('updates-connect'),
   updateForget: () => requestUpdate('updates-forget'),
   copyDownload: async () => {
     try {
@@ -2050,14 +2072,20 @@ function fighterForm(old, from, stay = false) {
 }
 function hpForm(key, heal) {
   const a = campaign().combat.combatants.find((f) => f.id === key);
+  const shown=displayHealth(campaign(),a);
+  const shape=JSON.stringify(formMark(actorSheet(campaign(),a)));
   dialog(
     (heal ? 'Heal ' : 'Damage ') + a.name,
     input('amount', 'Amount', '', 'type="number" autofocus required min="1"') +
-      `<p>${a.hp} of ${a.maxHp} HP</p>`,
+      `<p>${shown.form?'Wild Shape · '+h(shown.form)+' · ':''}${shown.hp} of ${shown.maxHp} HP</p>`+
+      (shown.beast?`<p>Normal form · ${a.hp} of ${a.maxHp} HP. Excess damage carries over.</p>`:''),
     (v) =>
       commit((c) => {
         const f = c.combat.combatants.find((f) => f.id === key);
-        adjustHealth(f, (heal ? 1 : -1) * Number(v.amount));
+        const sheet=actorSheet(c,f);
+        if(!f||shape!==JSON.stringify(formMark(sheet)))throw Error('The active form changed. Reopen this control.');
+        adjustHealth(f, (heal ? 1 : -1) * Number(v.amount),sheet);
+        if(sheet)keepResources(c,f);
       }),
     heal ? 'Heal' : 'Apply damage',
   );

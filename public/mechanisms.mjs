@@ -182,11 +182,11 @@ function apply(c,r,actorId) {
     case 'harm': {
       require(actor?.type==='character','Choose the affected character.');
       const fighter=activeActor(c.combat,actorId);
-      if(fighter){adjustHealth(fighter,-r.amount);keepResources(c,fighter);}
+      if(fighter){adjustHealth(fighter,-r.amount,actor);keepResources(c,fighter);}
       else {
         require(actor.maxHp || Number.isFinite(actor.resources?.hp),'Set the character’s HP first.');
         const pool={hp:actor.maxHp,...actor.resources,maxHp:actor.maxHp||actor.resources?.hp};
-        adjustHealth(pool,-r.amount);delete pool.maxHp;actor.resources=pool;
+        adjustHealth(pool,-r.amount,actor);delete pool.maxHp;actor.resources=pool;
       }
       result=r.hazard+' · '+actor.name+' lost '+r.amount+' HP';break;
     }

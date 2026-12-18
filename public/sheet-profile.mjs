@@ -30,5 +30,6 @@ export function normalText(value,max=250) {
   const text=value.replace(/\r\n?/g,'\n').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,'').trim();
   return (max>250?text:text.replace(/\s+/g,' ')).slice(0,max).trimEnd().toWellFormed();
 }
-export const companionFields={name:120,kind:120,species:120,size:40,armor:20,hp:30,speed:120,notes:2000};
+export const companionFields={name:120,kind:120,species:120,size:40,armor:20,hp:30,speed:120,notes:2000,
+  profileKey:90,maxHp:12,active:8,formMode:12,ref:48,edition:4};
 export const conditionNames=['Blinded','Charmed','Deafened','Exhaustion','Frightened','Grappled','Incapacitated','Invisible','Paralyzed','Petrified','Poisoned','Prone','Restrained','Stunned','Unconscious'];
