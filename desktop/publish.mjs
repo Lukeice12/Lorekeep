@@ -157,6 +157,13 @@ export function publishDownloads(release, request, resume = false) {
     '## Lorekeep for Windows 10 and 11 (x64)',
     '[**Download the Windows installer**](' + link + files.assets[0].name + ') · [Portable ZIP](' + link + files.assets[2].name + ')',
     'Windows updates are automatic and require no GitHub account. If version 0.1.12 asks you to connect GitHub, close Lorekeep and run the installer once. Future updates install when you close the app. Portable copies update manually.',
+    ...(files.version === '0.1.17' ? [
+      "### Faster maps and room changes",
+      "- Pan across dense streets and move tokens without redrawing every building. Trees still fade when someone steps underneath, and detailed roofs keep their shadows as you zoom.",
+      "- Select objects, enter a building and return to your street view with less delay. The DM’s library stays open on ordinary floor changes.",
+      "- When the DM moves or resizes a piece, it stays at the drop point while saving. If the save fails, the piece returns to its last saved position.",
+      "- Lighting and atlas navigation do less work. The same artwork, visibility rules, fog, and night mode apply. No settings change is needed."
+    ] : []),
     ...(['0.1.15','0.1.16'].includes(files.version) ? [
       "### Age of Steam maps and DM daylight",
       ...(files.version==='0.1.16' ? ["- Version 0.1.16 also updates furniture that the previous release missed in saved rooms. If the host already upgraded through 0.1.15, the correction checks for an exact match and leaves changed layouts alone."] : []),

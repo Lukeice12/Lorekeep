@@ -176,7 +176,8 @@ export function bindAtlas(c, ui, onPoint, notify) {
     cleanup,
     ratio = 1.5;
   const points = locations(c, ui),
-    pins = [...$('.pins', el).children];
+    pinLayer = $('.pins', el),
+    pins = [...pinLayer.children];
   const world = worldView(c, ui, points);
   const reaches=el.classList.contains('reaches');
   const steam=el.classList.contains('steam');
@@ -256,7 +257,7 @@ export function bindAtlas(c, ui, onPoint, notify) {
       if(ruler.firstElementChild.textContent!==label)ruler.firstElementChild.textContent=label;
       ruler.lastElementChild.style.width=(step*width/miles)+'px';
     }
-    if(ring)ring.hidden=width*c.party.radius/miles<36;
+    if (ring) ring.toggleAttribute('hidden', width * c.party.radius / miles < 36);
     left = w / 2 - cam.cx * width;
     top = H / 2 - cam.cy * height;
     const bound = (pos, extent, frame) =>
@@ -272,23 +273,27 @@ export function bindAtlas(c, ui, onPoint, notify) {
       height: height + 'px',
       transform: `translate(${left}px,${top}px)`,
     });
-    grid.hidden = !cam.grid && !sheet.classList.contains('blank');
+    grid.toggleAttribute('hidden', !cam.grid && !sheet.classList.contains('blank'));
     grid.style.backgroundSize = width / (32*scale) + 'px ' + width / (32*scale) + 'px';
     el.classList.toggle('no-labels', !cam.labels);
     if (steam) {
-      el.style.setProperty('--plate-unit',width/1672+'px');
+      // Only painted pin names scale with the plate. Keep this inherited
+      // value off the terrain, weather SVG and street controls during zoom.
+      pinLayer.style.setProperty('--plate-unit',width/1672+'px');
       el.classList.toggle('close-up',width>4800);
       el.classList.toggle('streets',width>=2900 && !ui.place);
     }
     const level = !reaches || cam.category || cam.hidden ? 2 :
       cam.zoom<=1.05 ? 0 : width>=1800 || cam.zoom>=2.5 ? 2 : 1;
     el.classList.toggle('show-walks',reaches && level===2);
+    const compact = world && width < 740;
+    const majorOnly = compact && !reaches && !cam.category && !ui.player && !cam.journey && cam.zoom <= 1;
     for (const [i, e] of points.entries()) {
       const pin = pins[i],
         x = left + (e.x * width) / 100,
         y = top + (e.y * height) / 100 +
           (steam && pin.dataset.drop ? clamp(Number(pin.dataset.drop)*height/941,-92,115) : 0);
-      pin.hidden =
+      const hidden =
         !cam.pins ||
         (reaches && tiers[i]>level) ||
         (world && !visiblePoint(e, ui)) ||
@@ -297,7 +302,11 @@ export function bindAtlas(c, ui, onPoint, notify) {
         x > w + 3 ||
         y < 0 ||
         y > H;
-      if(pin.hidden)continue;
+      // Reassigning hidden=true invalidates style even for pins already
+      // offscreen. Decide visibility once, including the compact overview.
+      pin.toggleAttribute('hidden', hidden ||
+        (majorOnly && !pin.classList.contains('hub') && !pin.classList.contains('waypoint')));
+      if (hidden) continue;
       pin.style.left = clamp(x, 22, w - 22) + 'px';
       pin.style.top = clamp(y, world ? 17 : 0, H - (world ? 17 : 32)) + 'px';
       pin.classList.toggle('below', y < 64);
@@ -306,8 +315,7 @@ export function bindAtlas(c, ui, onPoint, notify) {
       pin.classList.toggle('edgeR', x > w - 76);
     }
     if (world) {
-      const compact = width < 740,
-        showMore = (reaches ? level>0 && width>1100 : width>1520) || !!cam.category;
+      const showMore = (reaches ? level>0 && width>1100 : width>1520) || !!cam.category;
       el.classList.toggle('overview', compact);
       const occupied = [],
         anchors = [];
@@ -320,10 +328,6 @@ export function bindAtlas(c, ui, onPoint, notify) {
         const x = parseFloat(pin.style.left),
           y = parseFloat(pin.style.top);
         const large = pin.classList.contains('hub') || pin.classList.contains('waypoint');
-        if (!reaches && compact && !large && !cam.category && !ui.player && !cam.journey && cam.zoom <= 1) {
-          pin.hidden = true;
-          continue;
-        }
         anchors.push({ pin, x, y, large });
       }
       for (const { pin, x, y, large } of anchors) {

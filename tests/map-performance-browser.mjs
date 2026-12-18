@@ -24,7 +24,7 @@ try {
   for (const slug of ['graindonedain', 'kana']) {
     const result = await page.evaluate(async slug => {
       const { makeSteamCity } = await import('/interiors/steam-cities.mjs');
-      const { ordered, token } = await import('/interiors/model.mjs');
+      const { ordered, token, catalog } = await import('/interiors/model.mjs');
       const { render, cameraFit } = await import('/interiors/render.mjs');
       const canvas = document.querySelector('canvas');
       const g = canvas.getContext('2d', { alpha: false });
@@ -105,7 +105,26 @@ try {
         return +(diff / a.length).toFixed(3);
       }
       const error = { drag: compare() };
+      const originalKey = scene.backdrop.key;
+      const tree = scene.sorted.find(o => catalog.get(o.asset)?.canopy || ['tree','oak-tree','fir'].includes(o.asset));
+      if (!tree) throw Error('Expected a tree on the street');
+      const under = { ...hero, x: tree.x, y: tree.y };
+      view.moving = new Map([[hero.id, under]]);
+      error.enterTree = compare();
+      const fadedKey = scene.backdrop.key;
+      view.moving.set(hero.id, { ...under, x: under.x + .01 });
+      error.underTree = compare();
+      const stayed = scene.backdrop.key === fadedKey;
+      // The write acknowledgement replaces just the token and its ancestors.
+      // Its position changes the canopy's opacity only when it leaves the tree.
+      const originalList = scene.sorted;
       view.moving = null;
+      scene.sorted = originalList.map(o => o === hero ? under : o);
+      error.confirmed = compare();
+      const confirmed = scene.backdrop.key === fadedKey;
+      scene.sorted = originalList;
+      error.leaveTree = compare();
+      const canopy = { faded: originalKey !== fadedKey, stayed, confirmed, restored: scene.backdrop.key === originalKey };
       view.selected.clear();
       cam.cx = origin + 210 / cam.px;
       error.pan = compare();
@@ -139,13 +158,74 @@ try {
       level.objects = level.objects.filter(o => o.kind !== 'prop');
       scene.sorted = ordered(level.objects, level);
       error.edit = compare();
-      return { slug, objects, uncached, cached, blits, error };
+      return { slug, objects, uncached, cached, blits, error, canopy };
     }, slug);
     console.log(JSON.stringify(result));
     assert(result.blits > 0 && result.blits < 10, 'Warm token movement should reuse the scenery');
+    assert.deepEqual(result.canopy,{faded:true,stayed:true,confirmed:true,restored:true});
     for (const [phase, error] of Object.entries(result.error))
       assert(error < 1, slug + ' ' + phase + ' differs from the direct renderer');
   }
+  // Vernie's fountain was soft on first open until moving a token happened
+  // to refresh the scenery. Exercise a decode that finishes after two paints.
+  await page.reload();
+  const firstView = await page.evaluate(async () => {
+    const { makeSteamCity } = await import('/interiors/steam-cities.mjs');
+    const { ordered } = await import('/interiors/model.mjs');
+    const { render, cameraFit } = await import('/interiors/render.mjs');
+    const plan = makeSteamCity('vernie'), level = plan.floors[0];
+    const fountain = level.objects.find(o => o.asset === 'lotus-font');
+    const scene = { plan, level, sorted: ordered(level.objects,level), art: new Map(), people: new Map(),
+      w:1410, h:885, ratio:1 };
+    const cam = cameraFit(plan,level,scene);
+    const view = { cam, grid:true, selected:new Set(), motion:false };
+    function context() {
+      const el = document.createElement('canvas');
+      el.width = scene.w;
+      el.height = scene.h;
+      return el.getContext('2d',{alpha:false});
+    }
+    const direct = context(), live = context(), backdrop = {};
+    const original = HTMLImageElement.prototype.decode;
+    let release, decoding = false, updates = 0;
+    const gate = new Promise(resolve => { release = resolve; });
+    const delay = () => new Promise(resolve => setTimeout(resolve,30));
+    const draw = () => {
+      render(direct,scene,view,() => updates++);
+      render(live,{...scene,backdrop},view,() => updates++);
+    };
+    HTMLImageElement.prototype.decode = async function () {
+      await original.call(this);
+      if (this.src.endsWith('/art/prop-sheet.png')) {
+        decoding = true;
+        await gate;
+      }
+    };
+    try {
+      draw();
+      for (let i=0; !decoding && i<120; i++) await delay();
+      draw();
+      draw();
+      const before = updates;
+      release();
+      for (let i=0; updates===before && i<80; i++) await delay();
+      draw();
+      await delay();
+      draw();
+      const x = Math.round(scene.w/2+(fountain.x-cam.cx)*cam.px);
+      const y = Math.round(scene.h/2+(fountain.y-cam.cy)*cam.px);
+      const pixels = g => g.getImageData(x-28,y-28,56,56).data;
+      const a = pixels(direct), b = pixels(live);
+      return { decoding, repainted:updates>before, cached:!!backdrop.key,
+        detail:new Set(a).size, difference:a.reduce((sum,c,i)=>sum+Math.abs(c-b[i]),0)/a.length };
+    } finally {
+      release();
+      HTMLImageElement.prototype.decode = original;
+    }
+  });
+  assert(firstView.decoding && firstView.repainted && firstView.cached,JSON.stringify(firstView));
+  assert(firstView.detail > 80 && firstView.difference < 1,JSON.stringify(firstView));
+  console.log('PASS first full-detail fountain after a delayed sheet decode',firstView);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

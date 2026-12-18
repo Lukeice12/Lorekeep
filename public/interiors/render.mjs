@@ -65,22 +65,27 @@ function getImage(url, redraw) {
   if (!assets.has(url)) {
     const img = new Image();
     const listeners = new Set();
-    img.onload = img.onerror = () => {
+    // The first synchronous draw of a large sprite sheet can still use a
+    // downsampled decode. Refresh listeners when its full pixels are ready,
+    // including views opened while the sheet was already loading.
+    const sheet = url === '/art/prop-sheet.png' || url.startsWith('/art/decor-');
+    const entry = { img, listeners, decoding: sheet && !!img.decode };
+    const ready = () => {
+      entry.decoding = false;
       imageRevision++;
       for (const f of listeners) f();
       listeners.clear();
     };
-    assets.set(url, { img, listeners });
+    img.onerror = ready;
+    img.onload = () => entry.decoding ? img.decode().then(ready, ready) : ready();
+    assets.set(url, entry);
     img.src = url;
     if (assets.size > 350) assets.delete(assets.keys().next().value);
   }
-  const { img, listeners } = assets.get(url);
+  const { img, listeners, decoding } = assets.get(url);
   // Chrome can report dimensions after the PNG header, long before drawImage can draw the pixels.
-  if (!img.complete) {
-    if (redraw) listeners.add(redraw);
-    return null;
-  }
-  return img.naturalWidth ? img : null;
+  if ((!img.complete || decoding) && redraw) listeners.add(redraw);
+  return img.complete && img.naturalWidth ? img : null;
 }
 // At overview scale a town can have hundreds of tiny props. Avoid keeping
 // a full SVG document and texture per design. Keep the original close-up
@@ -95,7 +100,35 @@ function overviewCell(o,unlit,density,thumbnail){
   if(mini&&o.w*density<=mini[2]*(density<9?1.14:.86)&&o.h*density<=mini[3]*(density<9?1.14:.86))return mini;
   return box;
 }
-function drawProp(g, o, x, y, density, redraw, night, painted, thumbnail) {
+// A direct shadow on a complex vector can stall WebView2 for hundreds of
+// milliseconds on first zoom. Paint it at the exact device transform first,
+// then let the same canvas shadow operate on those pixels. One 1 MiB scratch
+// surface per large editor, never a bitmap per item or a scaled close-up.
+function shadowedVector(g, img, o, scratch) {
+  const a = g.getTransform();
+  const dx = (Math.abs(a.a) * o.w + Math.abs(a.c) * o.h) / 2;
+  const dy = (Math.abs(a.b) * o.w + Math.abs(a.d) * o.h) / 2;
+  const left = Math.floor(a.e - dx) - 2, top = Math.floor(a.f - dy) - 2;
+  const w = Math.ceil(a.e + dx) + 2 - left, h = Math.ceil(a.f + dy) + 2 - top;
+  if (w > 512 || h > 512) return false;
+  if (!scratch.vector) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 512;
+    scratch.vector = canvas.getContext('2d');
+  }
+  const tile = scratch.vector;
+  if (!tile || tile.isContextLost?.()) return false;
+  tile.resetTransform();
+  tile.clearRect(0, 0, w, h);
+  tile.setTransform(a.a, a.b, a.c, a.d, a.e - left, a.f - top);
+  tile.drawImage(img, -o.w / 2, -o.h / 2, o.w, o.h);
+  g.save();
+  g.resetTransform();
+  g.drawImage(tile.canvas, 0, 0, w, h, left, top, w, h);
+  g.restore();
+  return true;
+}
+function drawProp(g, o, x, y, density, redraw, night, painted, thumbnail, scratch) {
   const part=painted?.get(o);
   if(part&&!part.error) {
     if(part.canvas)g.drawImage(part.canvas,part.sx,part.sy,part.w,part.h,x,y,o.w,o.h);
@@ -114,7 +147,8 @@ function drawProp(g, o, x, y, density, redraw, night, painted, thumbnail) {
     if (!assets.get(sheetURL)?.img.complete) return;
   }
   const img = getImage(propURI(o.asset, unlit, o), redraw);
-  if (img) g.drawImage(img, x, y, o.w, o.h);
+  if (!img || (scratch && g.shadowBlur && shadowedVector(g,img,o,scratch))) return;
+  g.drawImage(img, x, y, o.w, o.h);
 }
 export function cameraFit(plan, level, size, all = false, player = false) {
   let [x, y, r, b] = all ? [0, 0, plan.width, plan.height] : populatedBounds(plan, level);
@@ -249,6 +283,9 @@ function variedGround(source) {
   fieldTile = large;
   return large;
 }
+// A tile is immutable until it is evicted. Share its repeat transform across
+// walls, paths and floors in this context. World-aligned ground has its own origin.
+const tilePatterns = new WeakMap();
 function texture(ctx, key, redraw, ground = null) {
   if (!Object.hasOwn(swatches, key)) key = 'oak';
   if (!tiles.has(key) && Object.hasOwn(outdoorTiles, key)) tiles.set(key, outdoorTile(key));
@@ -291,12 +328,20 @@ function texture(ctx, key, redraw, ground = null) {
   }
   const vary = ground && naturalGround.has(key);
   const source = vary ? variedGround(tiles.get(key)) : tiles.get(key);
+  if (!ground) {
+    const cached = tilePatterns.get(source)?.get(ctx);
+    if (cached) return cached;
+  }
   const patt = ctx.createPattern(source, 'repeat');
   if (!patt) return swatches[key];
   const scale = ((outdoorRepeat[key] || (key === 'oak' ? 8 : 6)) * (vary ? 4 : 1)) / source.width;
   const transform = new DOMMatrix();
   if (ground) transform.translateSelf(-ground.x, -ground.y);
   patt.setTransform(transform.scale(scale));
+  if (!ground) {
+    if (!tilePatterns.has(source)) tilePatterns.set(source, new WeakMap());
+    tilePatterns.get(source).set(ctx, patt);
+  }
   return patt;
 }
 export function materialPreview(canvas, key) {
@@ -808,17 +853,35 @@ function releaseDistantArt(art,visibles) {
   }
   for (const src of visible) retainedArtwork.add(src);
 }
-export function inViewport(list,x1,y1,x2,y2) {
+export function inViewport(list,x1,y1,x2,y2,stable=true) {
   const intersects = o => {
     const [a,b,c,d] = bounds(o);
     return c>=x1 && d>=y1 && a<=x2 && b<=y2;
   };
-  if (list.length < 400 || (x2-x1)*(y2-y1) > 160*160) return list.filter(intersects);
+  if (!stable || list.length < 400 || (x2-x1)*(y2-y1) > 160*160) return list.filter(intersects);
+  return sectionCandidates(list,x1,y1,x2,y2).filter(intersects);
+}
+// Return a conservative subset in paint order. The ordinary hit test still
+// decides rotated bounds, contours, strokes, locking and circular token hits.
+export function pointerCandidates(list,p) {
+  if (list.length < 200) return list;
+  const pad = .3; // editor hit tolerance <= .2 in each local axis, even at 45°
+  return sectionCandidates(list,p.x-pad,p.y-pad,p.x+pad,p.y+pad);
+}
+function sectionCandidates(list,x1,y1,x2,y2) {
   const cell = v => Math.floor(v/24);
   if (!sections.has(list)) {
     const grid=new Map(), large=[];
     list.forEach((o,i) => {
-      const [a,b,c,d]=bounds(o).map(cell);
+      const extent = bounds(o);
+      // A token's circular hit target can extend outside a rectangular icon.
+      if (o.kind === 'token' && o.h < o.w) {
+        extent[0] = Math.min(extent[0],o.x-o.w/2);
+        extent[1] = Math.min(extent[1],o.y-o.w/2);
+        extent[2] = Math.max(extent[2],o.x+o.w/2);
+        extent[3] = Math.max(extent[3],o.y+o.w/2);
+      }
+      const [a,b,c,d]=extent.map(cell);
       if ((c-a+1)*(d-b+1)>12) {large.push(i);return;}
       for (let y=b; y<=d; y++) for (let x=a; x<=c; x++) {
         const key=y*128+x;
@@ -831,7 +894,7 @@ export function inViewport(list,x1,y1,x2,y2) {
   const {grid,large}=sections.get(list), found=new Set(large);
   for(let y=cell(y1);y<=cell(y2);y++) for(let x=cell(x1);x<=cell(x2);x++)
     for (const i of grid.get(y*128+x)||[]) found.add(i);
-  return [...found].sort((a,b)=>a-b).map(i=>list[i]).filter(intersects);
+  return [...found].sort((a,b)=>a-b).map(i=>list[i]);
 }
 function drawMemory(g,tiles,x1,y1,x2,y2,px) {
   const shades=['','#242e2e','#42382e','#203842','#2d4035','#483e30','#383b3b'];
@@ -900,10 +963,21 @@ function drawRuins(g,o,redraw) {
     g.drawImage(img,x-width/2,y-width*.32,width,width*.64);
   }
 }
+const isCanopy = o => catalog.get(o.asset)?.canopy || o.asset === 'oak-tree' || o.asset === 'tree' || o.asset === 'fir';
+const underCanopy = (o,t) => !t.hidden && ((t.x-o.x)/o.w)**2 + ((t.y-o.y)/o.h)**2 < .24;
+// Only crossing a tree's edge changes the tree, even when several tokens move.
+// Match the renderer's token culling at the edges of the visible screen.
+function canopyState(backdrop, moving, cam, w, h) {
+  if (!backdrop.canopies.length || !backdrop.tokens.length) return [];
+  const tokens = moving ? backdrop.tokens.map(t => moving.get(t.id) || t) : backdrop.tokens;
+  const x = w/(2*cam.px)+2, y = h/(2*cam.px)+2;
+  const visible = inViewport(tokens, cam.cx-x, cam.cy-y, cam.cx+x, cam.cy+y);
+  return backdrop.canopies.filter(o => visible.some(t => underCanopy(o,t))).map(o => o.id);
+}
 // One full-resolution overscan buffer per large editor. Keep the terrain up
 // through rooftops, before lighting, labels, tokens, fog and tool overlays.
 // The editor replaces sorted on edits and releases the canvas on unmount.
-function scenery(scene, view, redraw) {
+function scenery(scene, view, redraw, all) {
   const { backdrop, sorted, level, w, h, ratio } = scene;
   const { cam, grid, night, selected, hover, ghost, moving } = view;
   if (!backdrop || !cam || !sorted || sorted.length < 200 || level.layers ||
@@ -915,10 +989,20 @@ function scenery(scene, view, redraw) {
   const width = Math.ceil(w * ratio) + 2 * pad, height = Math.ceil(h * ratio) + 2 * pad;
   if (last?.px !== cam.px || width * height > 5_000_000) return;
   if (backdrop.sorted !== sorted) {
+    // Sparse saves preserve unchanged object identities. A confirmed token
+    // move can reuse the same scenery as its preview, even across a new list.
+    const previous = backdrop.sorted;
+    if (!backdrop.supported || previous?.length !== sorted.length ||
+        sorted.some((o,i) => o !== previous[i] && (o.kind !== 'token' || previous[i].kind !== 'token')))
+      backdrop.key = null;
     backdrop.sorted = sorted;
-    backdrop.key = null;
-    backdrop.supported = !sorted.some(o => o.artId || o.layerId || o.renderRank != null);
-    backdrop.canopies=sorted.some(o=>catalog.get(o.asset)?.canopy||['tree','oak-tree','fir'].includes(o.asset));
+    // Bridges and other decorations assigned to the path or terrain layer
+    // are still below lighting. Never bake labels or actors into scenery.
+    const rank = layerRanks(level);
+    backdrop.supported = sorted.every(o => !o.artId && o.renderRank == null &&
+      (o.kind === 'token' ? rank(o) === 11 : o.kind === 'text' ? rank(o) === 10 : rank(o) < 10));
+    backdrop.canopies = sorted.filter(isCanopy);
+    backdrop.tokens = sorted.filter(o => o.kind === 'token');
     backdrop.emitters=new Set(sorted.filter(o=>catalog.get(o.asset)?.invisible).map(o=>o.id));
     backdrop.terrain = new Set(sorted.filter(o => isOutdoor(o) || o.route).map(o => o.id));
   }
@@ -926,10 +1010,23 @@ function scenery(scene, view, redraw) {
   // Outdoor selection strokes are interleaved with the ground, unlike the
   // other handles. A change to one of them must refresh the scenery as well.
   const active = selected && [...selected].filter(id => backdrop.terrain.has(id));
-  const key = JSON.stringify([w, h, ratio, cam.px, grid, night, imageRevision,
-    backdrop.terrain.has(hover) && hover, active, active?.length && selected.size === 1,
-    backdrop.canopies&&moving&&[...moving.values()].map(o=>[o.id,o.x,o.y]),
+  const faded = canopyState(backdrop, moving, cam, w, h);
+  // Overscan must not push a view over the crowded-scene shadow threshold.
+  const x = w/(2*cam.px)+2, y = h/(2*cam.px)+2;
+  const shadows = cam.px*ratio >= 10 || all.length < 380 ||
+    inViewport(all,cam.cx-x,cam.cy-y,cam.cx+x,cam.cy+y,all===sorted).length < 380;
+  const terrainHover = backdrop.terrain.has(hover) && hover;
+  const key = JSON.stringify([w, h, ratio, cam.px, grid, night, imageRevision, level.id, scene.plan.width, scene.plan.height,
+    terrainHover, active, active?.length && selected.size === 1,
+    faded, shadows,
     view.showEmitters,backdrop.emitters && selected && [...selected].filter(id=>backdrop.emitters.has(id))]);
+  // Rapidly crossing road edges used to replace the entire overscan buffer on
+  // both entry and exit. Paint the first transient highlight directly.
+  if (backdrop.key && backdrop.key !== key && (terrainHover || active?.length) && backdrop.pending !== key) {
+    backdrop.pending = key;
+    return;
+  }
+  backdrop.pending = null;
   if (backdrop.key === key) {
     const dx = (backdrop.cx - cam.cx) * cam.px * ratio;
     const dy = (backdrop.cy - cam.cy) * cam.px * ratio;
@@ -951,17 +1048,22 @@ function scenery(scene, view, redraw) {
   if (canvas.height !== height) canvas.height = height;
   const context = canvas.getContext('2d', { alpha: false });
   if (!context || context.isContextLost?.()) return;
-  paintMap(context, { ...scene, w: w + 2 * pad / ratio, h: h + 2 * pad / ratio }, view, redraw, true);
+  paintMap(context, { ...scene, w: w + 2 * pad / ratio, h: h + 2 * pad / ratio }, view, redraw, all,
+    { faded: new Set(faded), shadows });
   Object.assign(backdrop, { key, cx: cam.cx, cy: cam.cy });
   return { canvas, x: -pad, y: -pad };
 }
 export function render(g, scene, view, redraw) {
-  paintMap(g, scene, view, redraw, false, scenery(scene, view, redraw));
+  if (!view.cam) return;
+  const { level } = scene, { moving, ghost } = view;
+  const base = scene.sorted || ordered(level.objects,level);
+  const positioned = moving ? base.map(o => moving.get(o.id) || o) : base;
+  const all = ghost?.length ? ordered(positioned.concat(ghost),level) : positioned;
+  paintMap(g, scene, view, redraw, all, null, scenery(scene, view, redraw, all));
 }
-function paintMap(g, scene, view, redraw, sceneryOnly, background) {
+function paintMap(g, scene, view, redraw, all, sceneryOnly, background) {
   const { plan, level, people, w, h, ratio } = scene,
     { cam, grid, selected, ghost = [], moving, hover, names, lighting = true } = view;
-  if (!cam) return;
   const { cx, cy, px } = cam;
   if (background) {
     g.resetTransform();
@@ -990,11 +1092,13 @@ function paintMap(g, scene, view, redraw, sceneryOnly, background) {
       false,
     );
   const stacks = [[], [], [], [], [], [], [], []];
-  // Layer membership is stable while panning, pointing or moving objects.
-  const base = scene.sorted || ordered(level.objects,level);
-  const positioned = moving ? base.map((o) => moving.get(o.id) || o) : base;
-  const all = ghost.length ? ordered(positioned.concat(ghost),level) : positioned;
-  const visibles = inViewport(all,x1-2,y1-2,x2+2,y2+2);
+  // On a cache hit only labels, tokens and selection outlines need passes.
+  // Keep the entire scene available to light and line-of-sight calculations.
+  const overlays = background ? all.filter(o => o.kind === 'token' || o.kind === 'text' ||
+    o.hidden || o.id === hover || selected?.has(o.id)) : all;
+  const visibles = inViewport(overlays,x1-2,y1-2,x2+2,y2+2,overlays===scene.sorted);
+  const shadows = sceneryOnly?.shadows ?? (visibles.length < 380 || px*ratio >= 10);
+  const scratch = !scene.lowMemory && !scene.thumbnail && scene.sorted?.length >= 200 && scene.backdrop;
   if (scene.art) releaseDistantArt(scene.art,visibles);
   for (const o of visibles) {
     if (['floor', 'room'].includes(o.kind)) {
@@ -1179,11 +1283,11 @@ function paintMap(g, scene, view, redraw, sceneryOnly, background) {
           g.globalAlpha*=focus ? .9 : .68;
           if(!focus){const shrink=Math.min(1,1.1/Math.max(o.w,o.h));g.scale(shrink,shrink)}
         }
-        if((meta?.canopy || o.asset==='oak-tree' || o.asset==='tree' || o.asset==='fir') &&
-            stacks[7].some(t=>!t.hidden && ((t.x-o.x)/o.w)**2+((t.y-o.y)/o.h)**2<.24))g.globalAlpha*=.28;
+        if (isCanopy(o) && (sceneryOnly ? sceneryOnly.faded.has(o.id) : stacks[7].some(t => underCanopy(o,t))))
+          g.globalAlpha *= .28;
         // A subpixel contact shadow on a crowded district costs a temporary
         // blurred surface per tiny object. Keep it on landmarks and close ups.
-        if(visibles.length<380||px*ratio>=10||Math.max(o.w,o.h)*px*ratio>46){
+        if(shadows||Math.max(o.w,o.h)*px*ratio>46){
           g.shadowColor = '#120802a6';
           g.shadowBlur = clamp(px * 0.085, 1, 7) * ratio;
           g.shadowOffsetY = Math.min(8, px * 0.09) * ratio;
@@ -1192,7 +1296,7 @@ function paintMap(g, scene, view, redraw, sceneryOnly, background) {
         if (art) {
           const img=getImage(art.image,redraw);
           if (img) g.drawImage(img,x,y,o.w,o.h);
-        } else drawProp(g,o,x,y,px*ratio,redraw,night,painted,scene.thumbnail);
+        } else drawProp(g,o,x,y,px*ratio,redraw,night,painted,scene.thumbnail,scratch);
       }
       if (o.durability?.hp > 0 && o.durability.hp < o.durability.max) {
         g.strokeStyle='#25120cc9';g.lineWidth=.065;

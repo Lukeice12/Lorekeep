@@ -320,6 +320,10 @@ export function rememberExploration(campaign) {
   for (const plan of campaign.interiors || []) for (const level of plan.floors) {
     const rules = level.exploration;
     if (!rules?.remember || !['party','individual'].includes(rules.mode)) continue;
+    // Without a party viewpoint or an explicit reveal, floorSight has no
+    // visible cells to survey. Keep existing memory untouched on empty floors.
+    if (rules.mode === 'party' && !rules.reveal?.length &&
+        !level.objects.some(o => o.kind === 'token' && roster.get(o.entryId)?.type === 'character')) continue;
     const viewers = rules.mode === 'party' ? [null] : new Set(level.objects
       .filter(o => o.kind === 'token' && roster.get(o.entryId)?.type === 'character').map(o => o.entryId));
     for (const viewer of viewers) {

@@ -105,7 +105,11 @@ try {
   assert.equal((await scene()).builderAssets,undefined);
   assert.equal(await asset(map.image),404);
   await work('explore');
-  await save(()=>work('paintFog','reveal'));
+  const beforeBrush = store.revision();
+  await work('paintFog','reveal');
+  await dm.locator('dialog[open]').waitFor({state:'hidden'});
+  await dm.locator('.stage canvas[data-tool=reveal]').waitFor();
+  assert.equal(store.revision(),beforeBrush,'Selecting the reveal brush is local until the DM paints.');
   await work('extent');
   await dm.waitForTimeout(120);
   await save(()=>drag(2.1,2.1,14.9,13.9));

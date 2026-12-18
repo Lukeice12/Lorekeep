@@ -224,14 +224,14 @@ export async function createCampaignServer(store, directory = PUBLIC, assistant 
         if (req.method === 'PUT') {
           let data = await body(req);
           const sparse = isObject(data) && Array.isArray(data.edits);
+          const previous = sparse ? store.read() : null;
           if (sparse) {
-            const previous = store.read();
             checkRevision(data.revision, previous.revision);
             try {
               data = {revision:data.revision, campaigns:applyChanges(previous.campaigns,data.edits)};
             } catch (error) { throw new InputError(error.message); }
           }
-          room.checkMarket?.(data);
+          room.checkMarket?.(data, previous);
           state = store.write(data);
           room.changed();
           // Respond with the authoritative normalized diff including any uploaded art.

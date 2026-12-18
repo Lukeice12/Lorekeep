@@ -25,7 +25,7 @@ import {
   roll,
   clamp,
 } from './shared.mjs';
-import { request, persist, draftLibrary, readChanges } from './store.mjs';
+import { request, persist, draftLibrary, draftFloorEdit, readChanges } from './store.mjs';
 import {dmSheets} from './hero-dm.mjs';
 import {pictureFile} from './hero-editor.mjs';
 import {sheetLocation,listenToSheets,sheetsChanged} from './hero-runtime.mjs';
@@ -421,6 +421,8 @@ function builderHost() {
       ui.player && !tableKey ? builderProjection(campaign(), ui.builder.bid, ui.builder.fid, { characterId: ui.builder.visionId }) : campaign(),
     dialog,
     commit,
+    commitObjects: remote || ui.player || tableKey ? null : (edit, after) =>
+      commitDraft(() => draftFloorEdit(state, ui.campaign, edit), '', after),
     confirm: confirmAction,
     dismiss,
     notify,
@@ -607,14 +609,20 @@ function choose(k) {
   });
   go('atlas');
 }
-async function commit(change, message = '', after = null, validateRetry = null) {
+function commit(change, message = '', after = null, validateRetry = null) {
+  return commitDraft(() => {
+    const next = draftLibrary(state, ui.campaign),
+      current = next.campaigns.find((c) => c.id === ui.campaign);
+    change(current, next);
+    return { next, current };
+  }, message, after, validateRetry);
+}
+async function commitDraft(prepare, message, after, validateRetry) {
   if (savePending) throw Error('A save is already in progress.');
   savePending = true;
   status('Saving…');
   try {
-    const next = draftLibrary(state, ui.campaign),
-      current = next.campaigns.find((c) => c.id === ui.campaign);
-    change(current, next);
+    const { next, current } = prepare();
     if (current && next.campaigns.includes(current)) recordBattle(state.campaigns.find(c=>c.id===current.id), current);
     state = await persist(state, next, remote, validateRetry ?
       latest => validateRetry(latest.campaigns.find(c => c.id === current.id)) : null);

@@ -1,5 +1,12 @@
 ## Lorekeep for Windows x64
 
+### Faster maps and room changes
+
+- Pan across dense streets and move tokens without redrawing every building. Trees still fade when someone steps underneath, and detailed roofs keep their shadows as you zoom.
+- Select objects, enter a building and return to your street view with less delay. The DM’s library stays open on ordinary floor changes.
+- When the DM moves or resizes a piece, it stays at the drop point while saving. If the save fails, the piece returns to its last saved position.
+- Lighting and atlas navigation do less work. The same artwork, visibility rules, fog, and night mode apply. No settings change is needed.
+
 ### Age of Steam maps and DM daylight
 
 - Version 0.1.16 also updates furniture that the previous release missed in saved rooms. If the host already upgraded through 0.1.15, the correction checks for an exact match and leaves changed layouts alone.
@@ -76,9 +83,9 @@ Choose **Cast** beside a spell to spend a slot. Use the boxes on an action to tr
 
 AI starts off. To use the optional assistant, check your Codex sign-in and enable it under **Settings → AI features** on the host. The rest of Lorekeep works without it.
 
-Download **Lorekeep-0.1.16-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
+Download **Lorekeep-0.1.17-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
 
-For the portable version, extract **Lorekeep-0.1.16-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
+For the portable version, extract **Lorekeep-0.1.17-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
 
 ### Automatic updates
 

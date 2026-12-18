@@ -56,21 +56,31 @@ const pigments = {
   lava: ['2f1e28', '822e23', 15],
 };
 
-// Interpolate a periodic lattice along scanlines. Five octaves cost two
-// short-lived float buffers per tile, even on densely painted maps.
+// Each scanline reuses the same column indices and interpolation weights.
+// Keep double precision for the weights and advance the same seeded sequence.
 function layer(out, n, nx, ny, rand, amount) {
-  const values = Float32Array.from({ length: nx * ny }, () => (rand() - 0.5) * amount);
+  const values = new Float32Array(nx * ny);
+  for (let k = 0; k < values.length; k++) values[k] = (rand() - 0.5) * amount;
+
+  const index = new Uint16Array(n), weight = new Float64Array(n);
+  for (let x = 0; x < n; x++) {
+    const u = x * nx / n, i = Math.floor(u);
+    index[x] = i;
+    weight[x] = smooth(u - i);
+  }
   const row = new Float32Array(nx + 1);
   for (let y = 0; y < n; y++) {
     const v = y * ny / n, j = Math.floor(v), t = smooth(v - j);
     for (let i = 0; i < nx; i++) row[i] = mix(values[j * nx + i], values[((j + 1) % ny) * nx + i], t);
     row[nx] = row[0];
     for (let x = 0; x < n; x++) {
-      const u = x * nx / n, i = Math.floor(u);
-      out[y * n + x] += mix(row[i], row[i + 1], smooth(u - i));
+      const i = index[x];
+      out[y * n + x] += mix(row[i], row[i + 1], weight[x]);
     }
   }
 }
+
+const nextSeed = seed => (Math.imul(seed, 1664525) + 1013904223) >>> 0;
 
 function rgb(hex) {
   return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -86,7 +96,7 @@ export function underpaint(key, n) {
   const dark = rgb(lo), light = rgb(hi);
   let seed = 0x7b304827;
   for (const c of key) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
-  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const rand = () => (seed = nextSeed(seed)) / 4294967296;
   const pick = (items) => items[Math.floor(rand() * items.length)];
   const broad = new Float32Array(n * n), fine = new Float32Array(n * n);
   const water = key === 'water' || key === 'deepwater' || key === 'swamp' ||
@@ -99,10 +109,12 @@ export function underpaint(key, n) {
   layer(fine, n, 37, 34 * stretch, rand, 1.15);
   layer(fine, n, 96, 93 * stretch, rand, 0.73);
   const image = g.createImageData(n, n), pixels = image.data;
+  let grainSeed = seed;
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       const i = y * n + x;
-      let v = broad[i], detail = (fine[i] * 1.65 + rand() - 0.5) * grain;
+      grainSeed = nextSeed(grainSeed);
+      let v = broad[i], detail = (fine[i] * 1.65 + grainSeed / 4294967296 - 0.5) * grain;
       if (water) {
         const shallow = key === 'water';
         const crest = Math.abs(v + fine[i] * 0.077);
@@ -135,6 +147,7 @@ export function underpaint(key, n) {
       pixels[i * 4 + 3] = 255;
     }
   }
+  seed = grainSeed;
   g.putImageData(image, 0, 0);
   g.lineCap = g.lineJoin = 'round';
   const tone = (x, y) => broad[mod(Math.floor(y), n) * n + mod(Math.floor(x), n)];
@@ -187,12 +200,15 @@ export function underpaint(key, n) {
   function weather() {
     const surface = g.getImageData(0, 0, n, n);
     const rgba = surface.data;
+    let state = seed;
     for (let i = 0; i < n * n; i++) {
-      const mineral = broad[i] * 21, dry = fine[i] * 21 + (rand() - 0.5) * 17;
+      state = nextSeed(state);
+      const mineral = broad[i] * 21, dry = fine[i] * 21 + (state / 4294967296 - 0.5) * 17;
       rgba[i * 4] += mineral + dry;
       rgba[i * 4 + 1] += mineral * 0.75 + dry;
       rgba[i * 4 + 2] += mineral * 0.46 + dry * 0.9;
     }
+    seed = state;
     g.putImageData(surface, 0, 0);
   }
   return { canvas, g, n, rand, pick, tone, at, dot, line, wash, scatter, weather };

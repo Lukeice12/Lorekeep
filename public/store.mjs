@@ -1,6 +1,7 @@
 // The browser and MCP use a single monotonic library revision.
 // On conflict merge disjoint changes by ID. Leave conflicting edits for review.
 import { checkInteriors } from './interiors/schema.mjs';
+import { unlinkDestinations } from './interiors/construction.mjs';
 import { mergeEconomy } from './economy.mjs';
 import { changes, applyChanges } from './changes.mjs';
 export async function request(url, method = 'GET', data) {
@@ -86,6 +87,35 @@ export function draftLibrary(state, selectedId) {
     ...state,
     campaigns: state.campaigns.map((c) => (c.id === selectedId ? structuredClone(c) : { ...c })),
   };
+}
+// Builder object edits already replace their floor and changed pieces. Preserve
+// the identity of everything else so changes() can skip unrelated maps. The
+// only other writes are movement, destination cleanup and recordBattle, which
+// can expire areas on any floor and trim old battle log rows.
+export function draftFloorEdit(state, selectedId, { level, next: replacement, accountMovement }) {
+  const source = state.campaigns.find(c => c.id === selectedId);
+  const prior = source?.interiors?.find(p => p.id === replacement.id);
+  const following = replacement.floors.find(f => f.id === level.id);
+  if (!prior?.floors.includes(level) || !following) throw Error('The map changed. Reopen the builder.');
+
+  const current = { ...source, combat: structuredClone(source.combat) };
+  accountMovement(current.combat, level.objects, following.objects);
+  if (source.battleLog) current.battleLog = source.battleLog.map(row => ({ ...row }));
+  current.interiors = source.interiors.map(original => {
+    const plan = original === prior ? replacement : original;
+    let floors;
+    for (const [i, floor] of plan.floors.entries()) {
+      const linked = floor.objects.some(o => o.destination);
+      if (!linked && !floor.areas?.length) continue;
+      floors ??= plan.floors.slice();
+      floors[i] = { ...floor };
+      if (linked) floors[i].objects = floor.objects.map(o => o.destination ? { ...o } : o);
+    }
+    return floors ? { ...plan, floors } : plan;
+  });
+  unlinkDestinations(current);
+  const campaigns = state.campaigns.map(c => c === source ? current : c);
+  return { next: { ...state, campaigns }, current };
 }
 export function integrate(original, response) {
   if (response.campaigns) return response;

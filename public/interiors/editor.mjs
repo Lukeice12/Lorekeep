@@ -62,6 +62,7 @@ import { polygon, ellipse, wallFace } from './terrain.mjs';
 import { presets, makeNPC, portrait, statBlock } from './people.mjs';
 import {
   render,
+  pointerCandidates,
   propURI,
   cameraFit,
   swatches,
@@ -214,12 +215,14 @@ export function mountBuilder(host, v) {
   let level = getFloor();
   // Player fog lives on the server projection (level.sight). The DM's
   // shading is a local preview only. Never carry it into a different floor.
-  if (!player && v.fogFloor !== level.id) {
-    v.fogFloor = level.id;
+  function resetFog(floor) {
+    if (player || v.fogFloor === floor.id) return;
+    v.fogFloor = floor.id;
     v.previewFog = false;
     v.showFog = false;
     v.sight = undefined;
   }
+  resetFog(level);
   const town = () => !player && !demo && isTown(plan);
   const onStreet = () => level===plan.floors[0];
   const districtCount = () => districtsOf(host.campaign(),plan).length;
@@ -246,7 +249,7 @@ export function mountBuilder(host, v) {
     gesture = null,
     held = false,
     pointer = null;
-  const chosen = () => sorted.filter((o) => v.selected.has(o.id));
+  const chosen = () => v.selected.size ? sorted.filter((o) => v.selected.has(o.id)) : [];
   const fixed = o => !!o.locked || layerLocked(level,o);
   const reference = () =>
     !player && v.tool === 'token' && v.asset.startsWith('ref:') && !people.has(v.asset)
@@ -298,6 +301,7 @@ export function mountBuilder(host, v) {
     world: (event) => world(screen(event)), paint, setTool, saveObjects, chosen, refresh,
   });
   const miniature = $('.minimap', stage);
+  const zoomLabel = $('.bt-zoom', stage), scaleLabel = $('.stage-scale', stage);
   let miniatureView, locator;
   if (miniature) {
     const jump = (e) => {
@@ -359,8 +363,10 @@ export function mountBuilder(host, v) {
         miniature.hidden = !v.mini;
         if (v.mini) miniatureView = overview(miniature, scene, v);
       }
-      $('.bt-zoom', stage).textContent = Math.round((v.cam.px / 40) * 100) + '%';
-      $('.stage-scale', stage).textContent = plan.width + ' × ' + plan.height + '  ·  5 ft / square';
+      const zoom = Math.round((v.cam.px / 40) * 100) + '%';
+      const scale = plan.width + ' × ' + plan.height + '  ·  5 ft / square';
+      if (zoomLabel.textContent !== zoom) zoomLabel.textContent = zoom;
+      if (scaleLabel.textContent !== scale) scaleLabel.textContent = scale;
     });
   }
   function fit(all = false) {
@@ -426,7 +432,6 @@ export function mountBuilder(host, v) {
     paint();
     mapTools?.refresh?.();
     if (player) return;
-    districtEdges();
     v.showFog = floorRules(level).mode !== 'open' && (v.previewFog || paintTool(v.tool));
     if (!v.showFog) {
       fogLevel = undefined;
@@ -439,8 +444,6 @@ export function mountBuilder(host, v) {
     }
     root.classList.toggle('palette-open', v.palette);
     canvas.dataset.tool = v.tool;
-    $('.sample-hint').textContent =
-      demo && !v.selected.size && v.tool === 'select' ? 'Example · Edits save a copy with NPCs' : '';
     const street = plan.floors[0];
     const count = street.objects.filter(isAddress).length;
     const nav = $('.town-nav', stage);
@@ -512,6 +515,14 @@ export function mountBuilder(host, v) {
       placing || !['select', 'pan'].includes(v.tool)
         ? `<div class="placing-hint"><b>${h(what)}</b><span>${placing ? 'Click to place' : v.tool === 'text' ? 'Click to label' : v.tool === 'erase' ? 'Click to remove' : ['fill','autofurnish'].includes(v.tool) ? 'Click a room or floor' : v.tool === 'freehand' ? 'Trace an area' : v.tool === 'brush' ? (v.brushShape === 'freehand' ? 'Trace an area' : 'Drag to paint') : v.tool === 'path' ? (v.straight ? 'Drag a straight path' : 'Drag a path') : 'Drag to draw'}</span>${placing && (v.tool !== 'kit' || v.asset === 'building') && v.tool !== 'token' ? button('turn', 'RotateCw', '', '', '', 'Rotate (R)') : ''}${['prop','door','window','artwork','arch'].includes(v.tool)?button('placement','SlidersHorizontal','','','','Placement & visibility'):''}${button('done', 'X', '', '', '', 'Done (Esc)')}</div>`
         : '';
+    showSelection();
+  }
+  // Selection never changes the map tools, floor list, or navigation menus.
+  function showSelection() {
+    districtEdges();
+    const sample = $('.sample-hint', stage);
+    const hint = demo && !v.selected.size && v.tool === 'select' ? 'Example · Edits save a copy with NPCs' : '';
+    if (sample.textContent !== hint) sample.textContent = hint;
     inspect();
   }
   function findRoom(q){
@@ -815,8 +826,10 @@ export function mountBuilder(host, v) {
       single = sel.length === 1;
     if(locator && (locator.hidden ? sel.length || v.tool!=='select' : !single || o!==locator.target)) clearLocator();
     if (!player) host.highlightNPC?.(locator?.target.entryId || (single && o.kind==='token' ? o.entryId : ''));
-    pane.innerHTML = '';
-    if (!o || !['select', 'pan'].includes(v.tool)) return;
+    if (!o || !['select', 'pan'].includes(v.tool)) {
+      if (pane.firstChild) pane.replaceChildren();
+      return;
+    }
     const e = single ? pick(o.entryId) : null;
     pane.classList.toggle('left', dim.w > 650 && (o.x - v.cam.cx) * v.cam.px >= (isSurface(o) ? -1 : dim.w / 2 - 340));
     const locked = sel.every((s) => s.locked),
@@ -886,6 +899,20 @@ export function mountBuilder(host, v) {
     try {
       if (demo && host.campaign().interiors?.some((p) => p.id === next.id))
         throw Error('The map was already saved. Reopen it before editing.');
+      const saved = () => {
+        demo = false;
+        v.sample = null;
+        after();
+        update(
+          host.campaign().interiors.find((p) => p.id === next.id),
+          sel,
+        );
+        host.publish();
+      };
+      if (!demo && accountMovement && !more.length && host.commitObjects && host.campaign().interiors?.includes(plan)) {
+        await host.commitObjects({ level, next, accountMovement }, saved);
+        return;
+      }
       await host.commit(
         (c) => {
           const plans = (c.interiors ??= []);
@@ -904,16 +931,7 @@ export function mountBuilder(host, v) {
           unlinkDestinations(c);
         },
         demo ? 'Map and sample characters saved' : '',
-        () => {
-          demo = false;
-          v.sample = null;
-          after();
-          update(
-            host.campaign().interiors.find((p) => p.id === next.id),
-            sel,
-          );
-          host.publish();
-        },
+        saved,
       );
     } finally {
       busy = false;
@@ -1060,7 +1078,25 @@ export function mountBuilder(host, v) {
     v.selected.clear();
     v.ghost = [];
     v.moving = null;
-    host.redraw();
+    // Keep the DM's canvas, palette and decoded thumbnails mounted on ordinary
+    // floor changes. Remount for structural edits, other projections, or active
+    // tools whose private gesture state belongs to the previous floor.
+    const chooser = $('#floor-id', stage);
+    const target = getFloor();
+    if (player || demo || busy || gesture || pointers.size || v.tacticPanel ||
+        !['select','pan'].includes(v.tool) || key !== target.id || level === target ||
+        !chooser || chooser.options.length !== plan.floors.length || !host.campaign().interiors?.includes(plan)) {
+      host.redraw();
+      return;
+    }
+    resetFog(target);
+    v.marquee = pointer = null;
+    canvas.title = '';
+    canvas.style.cursor = 'grab';
+    chooser.value = key;
+    update(plan);
+    if (!v.cam) fit();
+    host.publish();
   }
   function floorForm(adding) {
     const title = adding ? 'Add floor' : 'Manage floor';
@@ -1879,11 +1915,12 @@ export function mountBuilder(host, v) {
   }
   function at(p, skip = false) {
     const tol=Math.min(0.2,3/v.cam.px);
-    const top=hit(sorted,p,tol,skip);
+    const nearby = pointerCandidates(sorted,p);
+    const top=hit(nearby,p,tol,skip);
     if(!catalog.get(top?.asset)?.invisible)return top;
     // The effect can cover a whole room. Only its centre handle catches the
     // mouse, leaving chairs, doors and tokens under the particles usable.
-    return hit(sorted.filter(o=>!catalog.get(o.asset)?.invisible||!player&&
+    return hit(nearby.filter(o=>!catalog.get(o.asset)?.invisible||!player&&
       (v.selected.has(o.id)||Math.hypot(p.x-o.x,p.y-o.y)<.64+tol)),p,tol,skip);
   }
   function preview(p, entryId = v.asset) {
@@ -2062,8 +2099,9 @@ export function mountBuilder(host, v) {
     'wheel',
     (e) => {
       e.preventDefault();
-      plus(Math.exp(clamp(-e.deltaY * 0.0017, -0.55, 0.55)), screen(e));
-      pointer = world(screen(e));
+      const p = screen(e);
+      plus(Math.exp(clamp(-e.deltaY * 0.0017, -0.55, 0.55)), p);
+      pointer = world(p);
       if (!player) preview(pointer);
     },
     { passive: false },
@@ -2087,11 +2125,10 @@ export function mountBuilder(host, v) {
     if (busy || e.button > 1) return;
     if(!player)v.precise=e.altKey;
     clearLocator();
-    if (mapTools?.intercept?.(e, world(screen(e)))) return;
+    const p = screen(e), q = world(p);
+    if (mapTools?.intercept?.(e, q)) return;
     canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(e.pointerId);
-    const p = screen(e),
-      q = world(p);
     pointers.set(e.pointerId, p);
     if (pointers.size > 1) {
       resetGesture();
@@ -2127,7 +2164,7 @@ export function mountBuilder(host, v) {
           } else if (e.altKey||!v.selected.has(grabbed.id))
             v.selected = new Set(members.map(o=>o.id));
           mode = fixed(grabbed) || (isSurface(grabbed) && !pick.includes(grabbed)) ? 'pan' : 'move';
-          inspect();
+          showSelection();
           paint();
         }
       }
@@ -2159,7 +2196,8 @@ export function mountBuilder(host, v) {
     }
     if (!gesture) {
       if (!player && !busy && !['select', 'pan'].includes(v.tool)) preview(q);
-      const o = v.tool === 'fill' ? hit(sorted.filter(isSurface), q, 0) : at(q);
+      const o = v.tool === 'fill' ? hit(pointerCandidates(sorted,q).filter(isSurface), q, 0) :
+        player || v.tool === 'select' ? at(q) : null;
       const next = player || v.tool === 'select' || v.tool === 'fill' ? o?.id : null;
       if (next !== v.hover) {
         v.hover = next;
@@ -2167,8 +2205,8 @@ export function mountBuilder(host, v) {
           o?.kind === 'door' ? label(o) + ' · ' + doorState(o) : o ? label(o) : '';
         paint();
       }
-      const one = chosen();
-      canvas.style.cursor = held
+      const one = !player && v.tool === 'select' && v.selected.size === 1 ? chosen() : [];
+      const cursor = held
         ? 'grab'
         : player
           ? o?.kind === 'token' || (own && o?.kind === 'door')
@@ -2183,12 +2221,15 @@ export function mountBuilder(host, v) {
             : v.tool === 'pan'
               ? 'grab'
               : 'crosshair';
+      if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
       return;
     }
     const g = gesture;
     if (!g.dragged && Math.hypot(p.x - g.p.x, p.y - g.p.y) < 4) return;
-    g.dragged = true;
-    stage.classList.add('dragging');
+    if (!g.dragged) {
+      g.dragged = true;
+      stage.classList.add('dragging');
+    }
     if (['pan', 'prop', 'kit', 'token', 'door', 'window', 'text','artwork','arch','spiral'].includes(g.mode)) {
       v.autoFit = false;
       delete v.cam.privateFocus;
@@ -2330,7 +2371,7 @@ export function mountBuilder(host, v) {
     if (g.mode === 'pan') {
       if (!g.dragged && !held && v.tool === 'select' && !g.grabbed) {
         v.selected.clear();
-        refresh();
+        showSelection();
       }
       return;
     }
@@ -2343,14 +2384,28 @@ export function mountBuilder(host, v) {
       return;
     }
     if (g.mode === 'move' || g.mode === 'resize') {
-      if (g.dragged && moving?.size)
-        return saveObjects(
-          level.objects.map((o) => moving.get(o.id) || o),
-          [...v.selected],
-        );
+      if (g.dragged && moving?.size) {
+        // Keep showing the drop while the DM's save is in flight. The preview
+        // never changes the committed floor, player projection, or undo stack.
+        v.moving = moving;
+        try {
+          await saveObjects(level.objects.map(o => moving.get(o.id) || o), [...v.selected]);
+        } finally {
+          if (v.moving === moving) {
+            v.moving = null;
+            paint();
+          }
+        }
+        return;
+      }
       if (!g.shift && g.grabbed) {
-        v.selected = new Set(groupMembers(g.grabbed,sorted,e.altKey).map(o=>o.id));
-        refresh();
+        // A click can collapse a multi-selection or release Alt. A normal
+        // click already showed the right inspector on pointerdown.
+        const members = groupMembers(g.grabbed,sorted,e.altKey);
+        if (members.length !== v.selected.size || members.some(o => !v.selected.has(o.id))) {
+          v.selected = new Set(members.map(o => o.id));
+          showSelection();
+        }
       }
       return;
     }
@@ -2506,6 +2561,7 @@ export function mountBuilder(host, v) {
       cancelAnimationFrame(raf);
       canvas.width = 0;
       if (backdrop?.canvas) backdrop.canvas.width = 0;
+      if (backdrop?.vector) backdrop.vector.canvas.width = 0;
       if (miniature) miniature.width = 0;
       endScene();
       v.ghost = [];

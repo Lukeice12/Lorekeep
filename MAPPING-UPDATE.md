@@ -91,3 +91,11 @@ Use an assigned character on the published floor. With the object visible and wi
 - In an inn or bar, the DM’s **Bar tab** prices the local drink and meal. The rumour and explanation are private. The calculator leaves character balances alone.
 
 Open a new district or create a copy from the library to try a different layout. Decorations, rooms, lighting and interactions work with AI disabled.
+
+## Large maps on Windows
+
+The editor reuses the scenery while you pan and drag tokens. Moving under a canopy still reveals the token. Zooming redraws the scene at the new scale, so the first close-up of a detailed building can take longer. Entering a building keeps your street camera ready for **Town streets**.
+
+After you drop a piece, watch the save indicator in the header. If the save fails, the piece returns to its previous position. Players still see the last published floor and only the parts their characters can see.
+
+For smoother panning on a computer with enough graphics memory, leave **Settings → World builder → Reduce map memory** off. On a computer short on graphics memory, turning it on skips the extra scenery buffer. It only changes how this computer draws the map.

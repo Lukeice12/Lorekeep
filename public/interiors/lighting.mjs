@@ -8,8 +8,8 @@ export { isLightSource, hasUnlitArt, nightLights } from './light-sources.mjs';
 const tau = Math.PI * 2;
 const radians = o => (o.angle || 0) * Math.PI / 180;
 const around = o => lampBounds({x:o.x, y:o.y, r:Math.hypot(o.w, o.h) / 2});
-const inFrame = (o, view) => o.x + o.r >= view.x && o.x - o.r <= view.right &&
-  o.y + o.r >= view.y && o.y - o.r <= view.bottom;
+const inFrame = (o, view, r = o.r) => o.x + r >= view.x && o.x - r <= view.right &&
+  o.y + r >= view.y && o.y - r <= view.bottom;
 
 // Guest payloads already omit private objects. Apply the same restrictions
 // to DM preview lighting, including a lamp just outside a revealed square.
@@ -46,6 +46,7 @@ function lightingPlan(objects, catalog, level, night, visible) {
     walls: nearbyIndex(barriers(active, 'light'), edgeBounds),
     rooms: nearbyIndex(rooms, around), furniture: nearbyIndex(furniture, around),
     lights: nightLights(fittings, catalog, -Infinity, -Infinity, Infinity, Infinity, night).filter(visible),
+    exterior: !rooms.length && !windows.length,
     windows,
   };
 }
@@ -137,10 +138,10 @@ function illuminate(g, lamp, room, reach) {
     g.restore();
   }
 }
+const bloomRadius = r => Math.min(r, .65 + Math.sqrt(r) * .94);
 function bloom(g, lamp) {
   const {color, r} = lamp;
-  const size = Math.min(r, .65 + Math.sqrt(r) * .94);
-  gradient(g, lamp, size, [
+  gradient(g, lamp, bloomRadius(r), [
     [0, tint(color, .73) + 'fa'], [.1, tint(color, .15) + 'a0'],
     [.24, color + '50'], [.5, color + '23'], [1, color + '00'],
   ]);
@@ -162,10 +163,10 @@ function collect(plan, view, day) {
     // extra sight and never travels outside that room or past a partition.
     const extra = source.bounce > 50 && !source.source.light?.radius ? source.bounce * .005 : 0;
     const reach = source.r * (1 + extra);
-    if (!inFrame({ ...source, r: reach }, view)) continue;
+    if (!inFrame(source, view, reach)) continue;
     const {x, y} = source;
-    const rooms = plan.rooms(x, y, x, y).filter(room => withinRoom(room, source));
-    const room = rooms.sort((a,b) => a.w * a.h - b.w * b.h)[0];
+    const room = !plan.exterior && plan.rooms(x, y, x, y).filter(room => withinRoom(room, source))
+      .sort((a,b) => a.w * a.h - b.w * b.h)[0];
     if (!room && !inFrame(source, view)) continue;
     lamps.push({source, room, reach: room ? reach : source.r});
   }
@@ -181,7 +182,8 @@ function collect(plan, view, day) {
   return lamps;
 }
 
-function stamp(targets, plan, view, item, scratch, resolution) {
+function stamp(targets, plan, view, item) {
+  const {limit, tile, resolution} = targets;
   const {source, room, reach} = item;
   const edges = plan.walls(source.x - reach, source.y - reach, source.x + reach, source.y + reach);
   const lamp = mountedLamp(source, edges, room ? [room] : []);
@@ -189,18 +191,41 @@ function stamp(targets, plan, view, item, scratch, resolution) {
   const left = Math.max(view.x, x - reach), top = Math.max(view.y, y - reach);
   const w = Math.min(view.right, x + reach) - left, h = Math.min(view.bottom, y + reach) - top;
   if (w <= 0 || h <= 0) return;
-  const scale = Math.min(resolution, scratch.canvas.width / Math.max(w, h));
-  const width = Math.min(scratch.canvas.width, Math.ceil(w * scale));
-  const height = Math.min(scratch.canvas.height, Math.ceil(h * scale));
+  const scale = Math.min(resolution, limit / Math.max(w, h));
+  const width = Math.min(limit, Math.ceil(w * scale));
+  const height = Math.min(limit, Math.ceil(h * scale));
   const cast = edges.length ? shadowPath(edges, lamp, reach) : null;
-  const nearby = targets.day && !room ? [] :
+  const nearby = !lamp.shadow || (targets.day && !room) ? [] :
     plan.furniture(x - Math.min(7,r), y - Math.min(7,r), x + Math.min(7,r), y + Math.min(7,r));
+  // Keep the entire path inside the same raster bounds, even for a lamp
+  // clipped by the camera. Contact ellipses extend <6 squares past their
+  // centre (furnitureShade caps both dimensions at 7). Wall wedges and
+  // room clips can reach much further, so retain the original tile there.
+  const span = 2 * reach + (nearby.length ? 6 : 0);
+  const scratch = tile(cast || room ? limit : span * Math.max(width / w, height / h));
   const power = brightness / 100;
   const pulse = targets.animate && lamp.source.motion !== 'off' && flicker > 0 && r * view.px >= 30;
   const amount = pulse ? flicker / 100 : 0;
-  const paint = (g, alpha) => {
+  const paint = (g, alpha, halo = false) => {
     g.globalAlpha = Math.min(1, alpha);
+    // A wide lamp's halo occupies only the centre of its tile. Skip
+    // transparent rows and the right margin, leaving the full drawImage
+    // transform and scanline start intact for identical interpolation.
+    const clip = halo && width >= 128 && height >= 128;
+    if (clip) {
+      const radius = bloomRadius(r) + 4 * Math.max(w / width, h / height);
+      const m = g.getTransform();
+      const right = Math.ceil((x + radius) * m.a + m.e) + 3;
+      const top = Math.floor((y - radius) * m.d + m.f) - 2;
+      g.save();
+      g.resetTransform();
+      g.beginPath();
+      g.rect(0, top, right, Math.ceil(2 * radius * m.d) + 5);
+      g.clip();
+      g.setTransform(m);
+    }
     g.drawImage(scratch.canvas, 0, 0, width, height, left, top, w, h);
+    if (clip) g.restore();
   };
   const mask = (halo) => {
     scratch.resetTransform();
@@ -228,18 +253,18 @@ function stamp(targets, plan, view, item, scratch, resolution) {
     scratch.restore();
   };
   mask(false);
-  paint(targets.field, 1 - Math.exp(-2.3 * power));
+  if (targets.field) paint(targets.field, 1 - Math.exp(-2.3 * power));
   if (!lamp.daylight) {
     paint(targets.glow, power * (targets.day ? .048 : .087));
     const phase = pulse && targets.phase(Math.abs(Math.round(x * 13 + y * 17)) % 2);
     if (phase) paint(phase, amount * power * .17);
     mask(true);
-    paint(targets.glow, power * (targets.day ? .41 : .7) * (1 - amount * .45));
-    if (phase) paint(phase, amount * power * .93);
+    paint(targets.glow, power * (targets.day ? .41 : .7) * (1 - amount * .45), true);
+    if (phase) paint(phase, amount * power * .93, true);
   }
 }
 
-function buildMap(plan, view, day, dark, animate, base = true) {
+function buildMap(plan, view, {day, dark, animate, shade, base = true}) {
   const lamps = collect(plan, view, day);
   // Bound scratch resolution on dense or very zoomed-in maps. No change
   // to visibility decisions, source count or the underlying artwork.
@@ -251,26 +276,54 @@ function buildMap(plan, view, day, dark, animate, base = true) {
     g.translate(-view.x, -view.y);
     return g;
   };
-  const field = target(), glow = target(), phases = [];
-  if (base) {
+  const field = shade ? target() : null, phases = [];
+  const glow = lamps.some(({source}) => !source.daylight) ? target() : null;
+  if (base && field) {
     field.fillStyle = day ? '#ffffff' : dark ? '#202845' : '#405885';
     field.fillRect(view.x, view.y, view.width, view.height);
     if (day) {
       field.fillStyle = '#c9d0dc';
-      for (const room of plan.rooms(view.x, view.y, view.right, view.bottom)) {
+      const rooms = plan.rooms(view.x, view.y, view.right, view.bottom);
+      for (const room of rooms) {
         roomPath(field, room);
         field.fill();
       }
+      // Only rooms darken the white daylight field. Limit screen blends to
+      // their padded bounds when this needs only a small clip. Glow and
+      // carried light are separate layers and still reach beyond the walls.
+      if (rooms.length && rooms.length <= 32) {
+        const pad = 3 * Math.max(view.width / w, view.height / h);
+        field.beginPath();
+        for (const room of rooms) {
+          const c = Math.abs(Math.cos(radians(room))), s = Math.abs(Math.sin(radians(room)));
+          const dx = (room.w * c + room.h * s) / 2 + pad;
+          const dy = (room.w * s + room.h * c) / 2 + pad;
+          field.rect(room.x - dx, room.y - dy, 2 * dx, 2 * dy);
+        }
+        field.clip();
+      }
     }
   }
-  field.globalCompositeOperation = 'screen';
-  glow.globalCompositeOperation = 'screen';
-  const targets = {field, glow, day, animate, phase: n => phases[n] ??= target()};
+  if (field) field.globalCompositeOperation = 'screen';
+  if (glow) glow.globalCompositeOperation = 'screen';
   if (lamps.length) {
     const size = Math.max(72, Math.min(430, Math.ceil(Math.sqrt(7200000 / lamps.length))));
-    const scratch = surface(size, size);
-    for (const lamp of lamps) stamp(targets, plan, view, lamp, scratch, view.px * scale);
-    scratch.canvas.width = 0;
+    // Keep each drawImage source close to its stamp, with two extra pixels
+    // for sampling. On dense streets, finer sizes avoid quadrupling the area
+    // for a whole row of lamps on one zoom step. Even if every size is used,
+    // the total temporary area is <= 256² * 25/9 or 430² * 4/3 (<1 MiB RGBA).
+    const step = size <= 256 ? 1.25 : 2;
+    const tiles = new Map();
+    const tile = need => {
+      let side = size;
+      while (side >= step * Math.max(16, need + 2)) side = Math.floor(side / step);
+      if (!tiles.has(side)) tiles.set(side, surface(side, side));
+      return tiles.get(side);
+    };
+    const targets = {field, glow, day, animate, phase: n => phases[n] ??= target(),
+      tile, limit:size, resolution:view.px * scale};
+    for (const lamp of lamps) stamp(targets, plan, view, lamp);
+    for (const scratch of tiles.values()) scratch.canvas.width = 0;
   }
   return {field, glow, phases, count: lamps.length};
 }
@@ -305,11 +358,13 @@ export function releaseLighting() {
 }
 function drawMap(g, map, carried, view, animate, pulse) {
   const {x, y, width, height} = view;
-  g.globalCompositeOperation = 'multiply';
-  g.drawImage((carried || map).field.canvas, x, y, width, height);
+  if (map.field) {
+    g.globalCompositeOperation = 'multiply';
+    g.drawImage((carried || map).field.canvas, x, y, width, height);
+  }
   g.globalCompositeOperation = 'screen';
-  g.drawImage(map.glow.canvas, x, y, width, height);
-  if (carried) g.drawImage(carried.glow.canvas, x, y, width, height);
+  if (map.glow) g.drawImage(map.glow.canvas, x, y, width, height);
+  if (carried?.glow) g.drawImage(carried.glow.canvas, x, y, width, height);
   if (!map.phases.length) return;
   const phases = (g, t) => {
     g.save();
@@ -335,7 +390,6 @@ export function paintNight(g, objects, catalog, scene, cam, {night = true, anima
   const stationary = sorted && (objects === sorted ||
     (objects.length === sorted.length && objects.every((o, i) => o === sorted[i] ||
       (o.kind === 'token' && !o.blocksSight && !sorted[i].blocksSight))));
-  const key = [w, h, px, night, level?.dark].join('/');
   const prepare = rows => {
     const visible = visibleEmitter(plan,level,sight);
     return {visible,plan:lightingPlan(rows,catalog,level,night,visible)};
@@ -348,6 +402,11 @@ export function paintNight(g, objects, catalog, scene, cam, {night = true, anima
     }
     state = cache;
   } else state = prepare(objects);
+  // Outdoors in daylight every light screens over a solid white field.
+  // Multiplying by that field is an identity only on an opaque canvas.
+  // Keep glow and flicker independent, including for carried lanterns.
+  const shade = !day || !state.plan.exterior || g.getContextAttributes?.().alpha !== false;
+  const key = [w, h, px, night, level?.dark, shade].join('/');
   const last = state.frame;
   if (state.key !== key || (animate && !state.motion) || !last || view.x < last.x || view.y < last.y ||
       view.right > last.right || view.bottom > last.bottom) {
@@ -357,7 +416,7 @@ export function paintNight(g, objects, catalog, scene, cam, {night = true, anima
     const pad = stationary && state.plan.lights.length > 32 ? 96 : 0;
     state.frame = {w:w + 2*pad, h:h + 2*pad, px, width:width + 2*pad/px, height:height + 2*pad/px,
       x:view.x - pad/px, y:view.y - pad/px, right:view.right + pad/px, bottom:view.bottom + pad/px};
-    state.map = buildMap(state.plan, state.frame, day, level?.dark, animate);
+    state.map = buildMap(state.plan, state.frame, {day, dark:level?.dark, animate, shade});
     state.motion = animate;
     state.carryKey = null;
     state.key = key;
@@ -374,12 +433,14 @@ export function paintNight(g, objects, catalog, scene, cam, {night = true, anima
       const {x, y, right, bottom} = state.frame;
       const lights = nightLights(carried, catalog, x, y, right, bottom, night);
       if (lights.length) {
-        state.carried = buildMap({...state.plan, lights, windows:[]}, state.frame, day, false, false, false);
+        state.carried = buildMap({...state.plan, lights, windows:[]}, state.frame, {day, shade, base:false});
         // Screen the dynamic and static light fields before multiplying the
         // floor. A moving lantern must not paint over the map's fine lines.
         const field = state.carried.field;
-        field.globalAlpha = 1;
-        field.drawImage(state.map.field.canvas, x, y, state.frame.width, state.frame.height);
+        if (field) {
+          field.globalAlpha = 1;
+          field.drawImage(state.map.field.canvas, x, y, state.frame.width, state.frame.height);
+        }
       }
     }
     state.carryKey = carryKey;
