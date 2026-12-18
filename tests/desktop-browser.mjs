@@ -17,12 +17,7 @@ const {chromium}=createRequire(import.meta.url)('playwright');
 const folder=mkdtempSync(join(tmpdir(),'Lorekeep test '));
 const program=resolve(process.argv[2]||join('dist',readFileSync('dist/latest.txt','utf8').trim(),'Lorekeep','Lorekeep.exe'));
 assert(existsSync(program));
-const allocated=createServer().listen(0,'127.0.0.1');
-await once(allocated,'listening');
-const debugPort=allocated.address().port;
-await new Promise(r=>allocated.close(r));
-const origin='http://127.0.0.1:'+debugPort;
-const env={...process.env,LOREKEEP_HOME:folder,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+debugPort};
+let origin,env;
 const start=()=>{
   const instance=spawn(program,[],{env,windowsHide:true,stdio:['ignore','pipe','pipe']});
   instance.stdout.pipe(process.stdout);
@@ -430,6 +425,18 @@ async function checkSteamUpgrade(){
 }
 
 async function run(){
+  // An old WebView process can answer /json/version for an instant while
+  // shutting down. Each restart needs its own isolated test endpoint.
+  const allocated=createServer().listen(0,'127.0.0.1');
+  await once(allocated,'listening');
+  const debugPort=allocated.address().port;
+  await new Promise(r=>allocated.close(r));
+  origin='http://127.0.0.1:'+debugPort;
+  // Keep the disposable host rendering when a pop-out or another window
+  // covers it during an optional screenshot run.
+  const capture=process.env.SHEET_SHOTS?
+    ' --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-features=CalculateNativeWinOcclusion':'';
+  env={...process.env,LOREKEEP_HOME:folder,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+debugPort+capture};
   child=start();
   await wait(()=>fetch(origin+'/json/version').then(r=>r.ok).catch(()=>false),'test WebView');
   browser=await chromium.connectOverCDP(origin,{timeout:10000});

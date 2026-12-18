@@ -31,6 +31,8 @@ The DM's daytime view starts clear. **Explore → Preview player fog on my map**
 
 On the first host launch with eligible maps, Lorekeep saves the entire affected campaign to **Settings → Local data → Checkpoints → Before Age of Steam redecoration**. It updates matching stock pieces and preserves your own changes, doors, stairs, player positions and fog history. A changed floor can receive fewer new decorations. Substantially rebuilt or resized maps may stay as they are.
 
+If your host already upgraded through 0.1.15, 0.1.16 completes a few rooms where furniture kept its old artwork. This pass only touches matching layouts. If any change is needed, it saves a separate **Before Age of Steam furniture correction** checkpoint first.
+
 To return to the old campaign, close the live table and restore that checkpoint. Restoring it also rolls back play since the upgrade. Lorekeep saves a second checkpoint of your current campaign first. The same automatic pass will leave the restored version alone.
 
 ## The fifteen parts of the decoration update

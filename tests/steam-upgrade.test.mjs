@@ -4,6 +4,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
+import { redecorateSaved } from '../lib/steam-redecorate.mjs';
+import { siteFor, playableMap } from '../public/embersea.mjs';
 import { openStore } from '../lib/state.mjs';
 import { createCampaign } from '../public/shared.mjs';
 import { buildSteamMap, steamCampaign } from '../public/steam-atlas.mjs';
@@ -181,6 +184,92 @@ test('an aborted write rolls back the Steam checkpoint and can be retried',async
   const db=await store.open(true);
   assert.equal(db.read().campaigns[0].interiors[0].steamDecor,1);
   assert.equal(list(db,c.id).length,1);
+});
+
+// JSON on disk normalizes -0 rotations to 0. Check the real serialization
+// boundary, including the first updater's partial layouts and recovery.
+const disk=value=>JSON.parse(JSON.stringify(value));
+function atlasArchive(){
+  const c=steamCampaign();
+  c.interiors=[];
+  for(const e of c.entries.filter(e=>e.atlasKey?.startsWith('steam-'))){
+    for(const {key} of siteFor(e).maps)c.interiors.push(buildSteamMap(e.atlasKey.slice(6),e,key,{decorate:false}));
+  }
+  return c;
+}
+function asFirstUpgrade(archive){
+  const skipped=archive.interiors.flatMap(p=>p.floors.flatMap(f=>f.objects.filter(o=>Object.is(o.angle,-0)).map(o=>o.id)));
+  const c=disk(archive);
+  // 0.1.15 protected these pieces as if they were hand-edited. Reproduce
+  // those protected positions without shipping the old equality bug.
+  const mechanisms=c.mechanisms;
+  c.mechanisms=skipped;
+  assert(redecorateSaved(c));
+  if(mechanisms===undefined)delete c.mechanisms;
+  else c.mechanisms=mechanisms;
+  return c;
+}
+const oldMarker="INSERT INTO host_preferences VALUES ('age-of-steam-decor-v1',1)";
+const objectCount=c=>c.interiors.reduce((n,p)=>p.floors.reduce((m,f)=>m+f.objects.length,n),0);
+const appearance=({id,toFloor,...o})=>o;
+
+for(const repair of [false,true])test('all 646 floors from '+(repair?'the initial 0.1.15 upgrade':'0.1.14')+' match fresh stock through SQLite',async t=>{
+  const storage=temporaryStore(t);
+  const c=repair?asFirstUpgrade(atlasArchive()):atlasArchive();
+  assert.equal(objectCount(c),repair?53479:48031);
+  const before=(await storage.open(false,()=>c)).read();
+  if(repair)storage.sql(oldMarker);
+  const db=await storage.open(true);
+  const state=db.read(),saved=state.campaigns[0];
+  assert.equal(state.revision,before.revision+1);
+  assert.equal(saved.interiors.length,152);
+  assert.equal(objectCount(saved),53494);
+  let floors=0;
+  for(const [i,p] of saved.interiors.entries()){
+    const original=before.campaigns[0].interiors[i];
+    const e=saved.entries.find(e=>e.id===p.locationId);
+    const stock=disk(playableMap({},e,p.atlasTemplate));
+    assert.equal(p.id,original.id);
+    for(const [j,f] of p.floors.entries()){
+      const prior=original.floors[j],pieces=new Map(f.objects.map(o=>[o.id,o]));
+      assert.equal(f.id,prior.id);
+      for(const o of prior.objects){
+        assert(pieces.has(o.id),f.name);
+        assert.equal(pieces.get(o.id).toFloor,o.toFloor);
+      }
+      assert.deepEqual(f.objects.map(appearance),stock.floors[j].objects.map(appearance),p.name+' / '+f.name);
+      floors++;
+    }
+  }
+  assert.equal(floors,646);
+  const backups=list(db,saved.id);
+  assert.equal(backups.length,1);
+  assert.equal(backups[0].label,repair?'Before Age of Steam furniture correction':'Before Age of Steam redecoration');
+  db.checkpoints({action:'restore',campaignId:saved.id,id:backups[0].id,revision:state.revision});
+  const restored=(await storage.open(true)).read();
+  assert.equal(hashState(restored.campaigns),hashState(before.campaigns));
+});
+function hashState(data){return createHash('sha256').update(JSON.stringify(data)).digest('hex');}
+
+test('the 0.1.15 correction leaves a changed room and a restored map untouched',async t=>{
+  const storage=temporaryStore(t);
+  const archive=steamCampaign();
+  archive.interiors=[oldMap(archive,'kana')];
+  const c=asFirstUpgrade(archive);
+  const room=c.interiors[0].floors.find(f=>f.name==='Cloud Baths');
+  const bath=room.objects.find(o=>o.asset==='pearl-bath');
+  assert(bath);
+  bath.x+=.5;
+  bath.name='A copper bath with a brass tap';
+  const restored=oldMap(c,'graindonedain');
+  c.interiors.push(restored);
+  const before=(await storage.open(false,()=>c)).read().campaigns[0];
+  storage.sql(oldMarker);
+  const current=(await storage.open(true)).read().campaigns[0];
+  assert.deepEqual(current.interiors[1],before.interiors[1]);
+  assert.deepEqual(current.interiors[0].floors.find(f=>f.id===room.id),disk(room));
+  const next=current.interiors[0].floors.find(f=>f.name==='Freight Office');
+  assert.deepEqual(next.objects.map(appearance),disk(playableMap({},entry(c,'kana'),'steam-kana')).floors.find(f=>f.name==='Freight Office').objects.map(appearance));
 });
 
 test('fresh Steam maps need no upgrade or checkpoint',async t=>{
