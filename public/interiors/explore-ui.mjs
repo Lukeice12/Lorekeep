@@ -1,4 +1,5 @@
 import { $, h, input, check, opt, select } from '../shared.mjs';
+import { interactionSummary } from './object-actions.mjs';
 import { doorState, floorRules, openPassage } from './explore.mjs';
 
 export const paintTool = (tool) => ['reveal', 'cover', 'restore'].includes(tool);
@@ -17,7 +18,8 @@ export function explorationDialog(host, level, people, view, button, save) {
   const pending = level.objects.filter((o) => o.request);
   const requests = pending.map((o) => {
     const r = o.request;
-    const detail = r.action === 'door' ? (r.state === 'open' ? 'Open' : 'Close') + ' a door' :
+    const detail = r.action==='interact'?interactionSummary(level,o) : r.action === 'extinguish' ? 'Extinguish a nearby light' :
+      r.action === 'door' ? (r.state === 'open' ? 'Open' : 'Close') + ' a door' :
       'Move to ' + r.x + ', ' + r.y + ' · ' + Math.round(5 * Math.hypot(r.x - r.fromX, r.y - r.fromY)) + ' ft';
     return `<div class="explore-request"><div><strong>${h(people.get(o.entryId)?.name)}</strong>
       <small>${h(detail)}</small></div>${button('approveMove', 'CircleCheck', 'Allow', o.id)}
@@ -98,5 +100,7 @@ export function guestHint(level) {
     '<div class="explore-hint">Waiting for the DM to reveal this floor</div>' : '';
   const { movement, pending } = level.control;
   return `<div class="explore-hint" role="status">${pending ? 'Waiting for DM approval' :
-    (movement === 'ask' ? 'DM approval · ' : '') + 'Drag your token up to 6 squares or tap a nearby door'}</div>`;
+    (movement === 'ask' ? 'DM approval · ' : '') + 'Drag your token up to 6 squares or tap a nearby door' +
+    (level.objects.some(o=>o.interaction)?' · Click a nearby object to use it':'')+
+    (level.objects.some(o=>o.canExtinguish)?' · Click a nearby light to put it out':'')}</div>`;
 }

@@ -1,6 +1,6 @@
 // A street plan is an overview. Each address opens a separate, full-size
 // interior so the DM can share just the street, or just the current room level.
-export const isRoof = (o) => o?.kind === 'prop' && o.asset?.startsWith('roof-');
+export const isRoof = (o) => o?.kind === 'prop' && (o.asset?.startsWith('roof-') || o.structure==='roof' && o.asset?.startsWith('realm-'));
 export const isAddress = (o) => isRoof(o) && !!o.toFloor;
 
 // Each lot gives its building template, roof, centre, width and facing.
@@ -109,6 +109,7 @@ function streets(key, name, w, h, ground, lane, description, tags, sites, draw) 
 // Most layouts have their main door on the south wall. These open on
 // courtyards, wharves or side streets and list their public entrance first.
 const sideEntries = new Set([
+  'pirate', 'tea', 'syndicate', 'seaside',
   'three-furrows',
   'swansmere-manor',
   'pennywash-court',

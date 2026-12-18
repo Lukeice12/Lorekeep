@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { openStore } from '../lib/state.mjs';
 import { props } from '../public/interiors/props.mjs';
+import { outdoorLabels } from '../public/interiors/outdoors.mjs';
 import { templates, shape } from '../public/interiors/model.mjs';
 import { createCampaignServer } from '../server.mjs';
 
@@ -168,7 +169,8 @@ try {
   await p.goto(origin);
   await act('nav', 'builder');
   await q('.asset-card').first().waitFor();
-  assert.equal(await q('[data-w=prop]').count(), props.length);
+  assert.equal(Number(await q('.asset-cards[data-results]').first().getAttribute('data-results')),props.length);
+  assert.equal(await q('[data-w=prop]').count(),72);
   const rev = store.revision();
   await find('Bram Alder');
   assert.match(await q('.inspector').innerText(), /House round/);
@@ -312,7 +314,7 @@ try {
   const player = await opened;
   player.setDefaultTimeout(5000);
   player.on('pageerror', (e) => errors.push(e.message));
-  await player.locator('canvas').waitFor();
+  await player.locator('canvas[aria-label^="Local map"]').waitFor();
   assert.equal(await player.locator('[data-w=actor],.build-sidebar,.inspector,#floor-id').count(), 0);
   assert.doesNotMatch(
     await player.locator('body').innerText(),
@@ -391,7 +393,8 @@ try {
   };
   // Paint across an existing room. Test the live preview, stored layers and hit order.
   await work('side', 'terrain');
-  assert.equal(await q('[data-w=land]').count(), 32);
+  assert.ok(Object.keys(outdoorLabels).length >= 80);
+  assert.equal(await q('[data-w=land]').count(), Object.keys(outdoorLabels).length);
   await changed(() => work('land', 'pine'));
   assert.equal(list()[0].layer, 'ground');
   assert.equal(list()[1].style, 'oak');

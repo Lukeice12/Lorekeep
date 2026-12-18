@@ -122,6 +122,13 @@ export function saveMechanism(c,values) {
 function chest(c,r) {
   return c.economy?.accounts.find(a=>a.kind==='chest'&&a.planId===r.bid&&a.floorId===r.fid&&a.propId===(r.effect==='loot'&&r.target||r.source));
 }
+export function advanceQuest(c,target) {
+  const q=find(c.entries,target);
+  require(q?.type==='quest','Choose a current quest.');
+  const task=q.objectives?.find(o=>!o.done);
+  if(task) task.done=true;
+  if(!q.objectives?.some(o=>!o.done)) q.status='Completed';
+}
 function reset(c,r,floor) {
   setAlert(c,r,0);
   for(const other of mechanisms(c,r)) if(other.id!==r.id && other.when!=='fuel') {
@@ -172,13 +179,7 @@ function apply(c,r,actorId) {
       const account=chest(c,r);require(account,'The linked container is missing.');
       account.open=true;break;
     }
-    case 'quest': {
-      const q=find(c.entries,r.target);require(q?.type==='quest','Choose a current quest.');
-      const task=q.objectives?.find(o=>!o.done);
-      if(task) task.done=true;
-      if(!q.objectives?.some(o=>!o.done)) q.status='Completed';
-      break;
-    }
+    case 'quest': advanceQuest(c,r.target);break;
     case 'harm': {
       require(actor?.type==='character','Choose the affected character.');
       const fighter=activeActor(c.combat,actorId);
@@ -264,17 +265,18 @@ export function interact(c,key,command,options={}) {
     const sequence=values(r.answer), input=values(options.answer||'');
     require(input.length,'Enter a symbol or combination.');
     for(const symbol of input) {
-      if(sequence[r.progress]!==symbol) {r.progress=0;log(c,r,'Incorrect sequence · reset');return;}
+      if(sequence[r.progress]!==symbol) {r.progress=0;log(c,r,'Incorrect sequence · reset');return false;}
       r.progress++;
     }
-    if(r.progress!==sequence.length) {log(c,r,r.progress+' of '+sequence.length+' symbols matched');return;}
+    if(r.progress!==sequence.length) {log(c,r,r.progress+' of '+sequence.length+' symbols matched');return false;}
   }
   if(r.when==='search'&&r.dc>0) {
     require(Number.isFinite(total)&&options.total!=='','Enter the search total.');
-    if(total<r.dc) {log(c,r,'Nothing found');return;}
+    if(total<r.dc) {log(c,r,'Nothing found');return false;}
     r.detected=true;
   }
   apply(c,r,actorId);
+  return true;
 }
 function occupants(c,floor) {
   const players=new Set(c.entries.filter(e=>e.type==='character').map(e=>e.id));

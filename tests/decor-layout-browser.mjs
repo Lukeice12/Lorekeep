@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import {workshopSession} from './workshop-session.mjs';
+import {prop,shape} from '../public/interiors/model.mjs';
+
+await workshopSession('Arrange',level=>{
+  level.objects=[shape('room',14,10,19,15,0,{style:'oak'}),prop('table',11,10),prop('chair',14,10),prop('chair',17,10)];
+},async({p,q,edit,read,change,place,point,shot})=>{
+  const stage=await q('.stage canvas[tabindex]').boundingBox();
+  const px=Math.min((stage.width-34)/20.35,(stage.height-130)/16.35,82);
+  await place(-3*px,0);
+  await p.keyboard.down('Shift');
+  await place();
+  await place(3*px,0);
+  await p.keyboard.up('Shift');
+  await change(()=>edit('bind'));
+  assert.ok(read()[1].groupId);
+  assert.equal(read()[3].groupId,read()[1].groupId);
+  await change(()=>q('#align-group').selectOption('columns'));
+  await p.keyboard.press('Escape');
+  await place(-3*px,0);
+  await q('[data-w=release]').waitFor();
+  await shot('decor-group');
+  await change(()=>p.keyboard.press('Control+d'));
+  assert.equal(read().length,7);
+  assert.notEqual(read()[1].groupId,read()[4].groupId);
+  await change(()=>edit('release'));
+  assert.ok(read()[1].groupId);assert.ok(!read()[4].groupId);
+  await p.keyboard.press('Escape');
+  await edit('placement');
+  await q('select[name=snapStep]').selectOption('0');
+  await q('select[name=turnStep]').selectOption('1');
+  await q('dialog button[type=submit]').click();
+  await place(-3*px,0);
+  await change(()=>p.keyboard.press(']'));
+  assert.equal(read()[1].angle,1);
+  await change(()=>p.keyboard.press('Control+Shift+g'));
+  assert.ok(!read()[1].groupId);
+  await p.keyboard.press('Escape');
+  await edit('scatter');
+  await q('select[name=group]').selectOption('flowers');
+  await q('input[name=rooms]').uncheck();
+  await q('dialog button[type=submit]').click();
+  await change(()=>place(0,3*px));
+  assert.ok(read().some(o=>o.asset?.startsWith('wild-')));
+  await change(()=>edit('undo'));
+  assert.equal(read().length,7);
+});
+console.log('PASS group selection, align, duplicate, ungroup, fine rotation and undoable flower brush.');

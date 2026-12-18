@@ -1,6 +1,14 @@
 // A small engraving toolkit. Drawings use their own local units with light from the upper left.
 // The SVG carries only the pigment definitions it uses, so each image can be decoded on its own.
 const pigments = {
+  luxice: '*ffffff 9aeaff 54b6ff 3e669c',
+  luxjade: '*ffffdc c1ff7f 55dba3 168679',
+  luxviolet: '*fffcff e8bcff ab7af1 5d3b9f',
+  luxrose: '*fff9bf fdb9b6 e86871 8d354b',
+  birch: 'fff2c9 e7cd9e dabb8e c89d74 a46943',
+  mahogany: 'ac6847 8c3627 832920 59171b 331c20',
+  bamboo: 'd5d677 a8b540 dcd270 828333 625124',
+  ice: 'ffffff d1f2f6 86c8dd 6294c0 3c6789',
   oak: 'e0a560 bd7540 c98442 824328',
   pine: 'f7dba4 dfa15e d59a51 a25831',
   walnut: 'ad6740 803e24 673222 402322',
@@ -44,7 +52,7 @@ const pigments = {
 };
 const ink = '#301e23';
 const metals = new Set(['gold', 'brass', 'iron', 'steel']);
-const timbers = new Set(['oak', 'walnut', 'pine', 'bark']);
+const timbers = new Set(['oak', 'walnut', 'pine', 'bark', 'birch', 'mahogany', 'bamboo']);
 const masonry = new Set(['stone', 'marble', 'slate']);
 const fabrics = new Set(['velvet', 'silk', 'teal', 'blue', 'linen', 'moss', 'violet', 'leather', 'red']);
 const paints = {};
@@ -126,7 +134,7 @@ export function illustration(item, drawing, unlit = false) {
   // Remove just the shared flame drawing before rounding coordinates. Keep the
   // wick stands, stacked logs, grates and table settings in their usual colours.
   const body = unlit
-    ? original.replaceAll(flameShape, '').replaceAll('url(#fire)', 'url(#coal)').replaceAll('url(#light)', 'url(#pool)')
+    ? original.replaceAll(flameShape, '').replace(/url\(#lux\w+\)/g,'url(#slate)').replaceAll('url(#fire)', 'url(#coal)').replaceAll('url(#light)', 'url(#pool)')
     : original;
   const defs = [...new Set(Array.from(body.matchAll(/url\(#(\w+)\)/g), (match) => match[1]))]
     .map((id) => paints[id])

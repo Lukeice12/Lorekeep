@@ -107,7 +107,11 @@ try {
   await change(async()=>p.mouse.click(...await point(-20,25)));
   assert.equal(floor().objects.at(-1).artId,art.id);
   await work('done');
-  await work('scatter');await field('radius').fill('6');await submit();
+  await work('scatter');await field('radius').fill('6');
+  // This fixture puts the stroke entirely inside the Hall.
+  assert(await field('rooms').isChecked());
+  await field('rooms').uncheck();
+  await submit();
   await change(drag);
   assert(floor().objects.some(o=>o.asset==='tree'||o.asset==='pine'||o.asset==='shrub'||o.asset==='stump'));
   await work('done');
@@ -139,6 +143,13 @@ try {
   await q('#town-preview-back').click();
   assert.equal(await q('#preview-floor').inputValue(),'0');
   await q('#map-find').fill('');
+  await q('[data-kind=Districts]').click();
+  assert.equal(await q('.map-card').count(),17);
+  await q('[data-layout=realm-quarter-kana]').click();
+  assert.equal(await q('#preview-floor option').count(),4);
+  await q('#preview-floor').selectOption('2');
+  await q('#town-preview-back').click();
+  assert.equal(await q('#preview-floor').inputValue(),'0');
   await q('[data-kind=Dungeons]').click();
   await q('#dungeon-depth').selectOption('8');
   assert.equal(await q('.map-card').count(),1);

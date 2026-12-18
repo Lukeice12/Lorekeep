@@ -28,7 +28,7 @@ const route = (layer = 'path') => ({
 });
 const base = () => shape('floor', 16, 16, 32, 32, 0, { layer: 'ground', style: 'pine', locked: true });
 test('Every outdoor material has art and renders below normal indoor flooring in any creation order', () => {
-  assert.equal(Object.keys(outdoorLabels).length, 32);
+  assert.equal(Object.keys(outdoorLabels).length, 80);
   const road = route(),
     room = shape('room', 16, 16, 10, 8, 0, { style: 'oak' }),
     tile = shape('floor', 16, 16, 4, 4, 0, { style: 'tile' }),

@@ -16,6 +16,7 @@ export const isRoofPiece = o => o?.structure === 'roof' || (o?.kind === 'prop' &
 export function layerKey(o) {
   if (o.layerId) return o.layerId;
   if (isRoofPiece(o)) return 'roofs';
+  if(o.onSurface)return 'detail';
   if (o.kind === 'floor' || o.kind === 'room') return ['ground','terrain','path','floors'][surfaceLayer(o)+3];
   if (o.kind === 'wall') return 'walls';
   if (o.kind === 'door' || o.kind === 'window') return 'openings';

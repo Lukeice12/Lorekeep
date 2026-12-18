@@ -2,6 +2,7 @@ import { createCampaign, id } from './shared.mjs';
 import { groundRecord } from './atlas-scale.mjs';
 import { steamLore, steamAliases } from './steam-lore.mjs';
 import { makePlan, mapSize } from './interiors/model.mjs';
+import { realmQuarterKey } from './interiors/realm-maps.mjs';
 import { makeSteamCity } from './interiors/steam-cities.mjs';
 import { makeSteamDungeon } from './interiors/steam-depths.mjs';
 import { connectMaps } from './interiors/workshop.mjs';
@@ -45,16 +46,22 @@ const related = {
 const dungeon = slug => slug==='sky-tower' || slug==='drowned-eye';
 const scar = 'great-scar';
 
+const venues={
+  kana:['steam'],graindonedain:['elven'],granda:['seaside'],ahenia:['roadside'],akhmedella:['hookah'],
+  'holy-city':['hotel'],'city-of-rain':['city'],'city-of-blood':['vampire','syndicate'],
+  xinagaom:['tea'],satus:['orcish'],vernie:['adventurer'],nym:['dwarven'],zenopolitan:['beastfolk'],dashnormantica:['pirate'],
+};
 export function steamGuides(templates) {
   return new Map(Object.entries(steamLore).map(([slug,site]) => {
     const key='steam-'+slug;
+    const quarter=templates.get(realmQuarterKey(slug));
     const category=dungeon(slug)?'Dungeons':slug===scar?'Landmarks':'Cities';
     const main={key, name:site.name, category, count:dungeon(slug)?7:null,
       theme:dungeon(slug)?'Dungeon':slug===scar?'Chasm':'City and interiors'};
     return [key,{ ...site, key, slug, steam:true, hub:true, province:steamRegions[plates[slug][3]],
       kind: dungeon(slug)?'dungeon':slug===scar?'landmark':'city',
       aliases:steamAliases[slug], related:(related[slug] || []).map(k=>'steam-'+k), addresses:[],
-      maps:[main,...site.extras.filter(k=>slug!==scar || k!=='scarlet-rift').map(k=>templates.get(k))] }];
+      maps:[main,...(quarter?[quarter]:[]),...(venues[slug]||[]).map(k=>templates.get(k)),...site.extras.filter(k=>slug!==scar || k!=='scarlet-rift').map(k=>templates.get(k))] }];
   }));
 }
 

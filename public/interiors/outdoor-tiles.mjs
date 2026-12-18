@@ -1,4 +1,8 @@
+import { materials } from './materials.mjs';
+import { landTile } from './material-land.mjs';
+
 export const outdoorTiles = {
+  ...Object.fromEntries([...materials.values()].filter(m => m.outdoor).map(m => [m.id, '#' + m.palette[1]])),
   pine: '#52583b',
   cobble: '#777364',
   autumn: '#915736',
@@ -76,14 +80,18 @@ export function underpaint(key, n) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = n;
   const g = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-  const [lo, hi, grain] = pigments[key], dark = rgb(lo), light = rgb(hi);
+  const material = materials.get(key);
+  const [lo, hi, grain] = material ? [material.palette[0], material.palette[2], material.outdoor ? 12 : 7] :
+    pigments[key];
+  const dark = rgb(lo), light = rgb(hi);
   let seed = 0x7b304827;
   for (const c of key) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const pick = (items) => items[Math.floor(rand() * items.length)];
   const broad = new Float32Array(n * n), fine = new Float32Array(n * n);
-  const water = key === 'water' || key === 'deepwater' || key === 'swamp';
-  const drift = key === 'snow' || key === 'dune' || key === 'beach';
+  const water = key === 'water' || key === 'deepwater' || key === 'swamp' ||
+    (material?.group === 'Water, reefs & ice' && key !== 'glacialrift');
+  const drift = key === 'snow' || key === 'dune' || key === 'beach' || key === 'snowdunes' || key === 'rustmesa';
   const stretch = water ? 3 : drift ? 2 : 1;
   layer(broad, n, 4, 4, rand, 0.96);
   layer(broad, n, 10, 11, rand, 0.52);
@@ -103,7 +111,7 @@ export function underpaint(key, n) {
       } else if (drift) {
         const t = TAU * y / n * (key === 'dune' ? 13 : 19) + v * 3.75 + fine[i] * 0.18;
         detail += (Math.sin(t) + Math.sin(t * 2) * 0.46) * (key === 'dune' ? 10 : 4);
-      } else if (key === 'track') {
+      } else if (key === 'track' || key === 'ricepaddy') {
         const wobble = 6 * Math.sin(x * TAU / n) + 3 * Math.cos(x * TAU * 3 / n) + v * 7;
         const d = Math.min(Math.abs(y - n * 0.32 - wobble), Math.abs(y - n * 0.68 + wobble));
         detail += -34 * smooth(saturated(1 - d / 32)) + 9 * Math.max(0, 1 - Math.abs(d - 24) / 9);
@@ -545,6 +553,7 @@ function shoreline(ink, key) {
 
 export function outdoorTile(key, size = 480) {
   const ink = underpaint(key, size);
+  if (materials.get(key)?.outdoor) return landTile(key, ink);
   const { canvas, scatter } = ink;
   const ash = key === 'ashland', snow = key === 'tundra';
   scatter(1270, 2.1, ash ? ['#d6b7b252', '#21172563', '#c691796d'] :

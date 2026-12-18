@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { draftLibrary, mergeLibrary } from '../public/store.mjs';
 import { inverseEdit, replayEdit } from '../public/interiors/history.mjs';
-import { props, propSVG } from '../public/interiors/props.mjs';
+import { classicProps as props, propSVG } from '../public/interiors/props.mjs';
 import { cells, sourceHash } from '../public/interiors/prop-sheet.mjs';
 
 test('editing one campaign leaves the merge base intact and reuses inactive maps', () => {

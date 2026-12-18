@@ -1,4 +1,5 @@
 import { $, h, icon, input, select, opt, check } from '../shared.mjs';
+import { hospitality } from './decor-themes.mjs';
 import { encounters } from './encounters.mjs';
 import { isAddress } from './large-towns.mjs';
 import { templates, makePlan, mapSize, hit, linkedFloors, addressCount } from './model.mjs';
@@ -25,7 +26,7 @@ const tags = {
   'soot-and-spoke-smithy': 'blacksmith forge',
   keep: 'castle throne',
 };
-const settings = ['All', 'Wilderness', 'Towns', 'Cities', 'Interiors', 'Encounters', 'Coasts', 'Dungeons'];
+const settings = ['All', 'Wilderness', 'Towns', 'Cities', 'Districts', 'Interiors', 'Encounters', 'Coasts', 'Dungeons'];
 const encounterByKey = new Map(encounters.map((m) => [m.key, m]));
 const habitats = [...new Set(encounters.map((m) => m.setting))];
 const specialties = {
@@ -128,7 +129,7 @@ const cards = templates.map(
       name,
       description,
       count,
-      category,
+      category:key.startsWith('realm-quarter-')?'Districts':category,
       type,
       keywords,
       buildings: buildings || addressCount(key),
@@ -167,7 +168,7 @@ export function preview(canvas, { plan, entries }, index = 0, grid = false, nigh
   trackPreviews(canvas);
   const level = plan.floors[index],
     people = new Map(entries.map((e) => [e.id, e]));
-  const scene = { plan, level, people, w: canvas.width / 2, h: canvas.height / 2, ratio: 2 };
+  const scene = { plan, level, people, thumbnail:canvas.hasAttribute('data-painted'), w: canvas.width / 2, h: canvas.height / 2, ratio: 2 };
   const cam = cameraFit(plan, level, { w: scene.w + 25, h: scene.h + 29 }, false, true);
   if (!level.objects.length) cam.px = 20;
   const marker = Symbol();
@@ -251,7 +252,7 @@ export function chooseInterior(host, plan, roof, save) {
 export function mapGallery(host, locationOptions, initial = 'inn', detail = false) {
   let specialty = Object.hasOwn(specialties, host.section) ? host.section : '';
   let kind = specialty ? 'Interiors' : host.section || 'All';
-  if (specialty || ['Encounters', 'Towns', 'Cities', 'Dungeons'].includes(kind))
+  if (specialty || ['Encounters', 'Towns', 'Cities', 'Districts', 'Dungeons'].includes(kind))
     initial = library.find((m) => (specialty ? m.type === specialty : m.category === kind)).key;
   const label = mapByKey(initial);
   const title = 'Map library';
@@ -314,7 +315,7 @@ export function mapGallery(host, locationOptions, initial = 'inn', detail = fals
       if (+v.width < w || +v.height < h)
         throw Error('Choose at least ' + w + ' × ' + h + ' squares for this map.');
       const { plan, entries } = makePlan(v.template, v.name, +v.width, +v.height, v.locationId, !!v.staff);
-      if (['Bars', 'Royal courts'].includes(mapByKey(v.template)?.type)) plan.venueTemplate = v.template;
+      if (Object.hasOwn(hospitality,v.template)||['Bars', 'Royal courts'].includes(mapByKey(v.template)?.type)) plan.venueTemplate = v.template;
       await host.commit(
         (c) => {
           (c.interiors ??= []).push(plan);
@@ -445,7 +446,7 @@ export function mapGallery(host, locationOptions, initial = 'inn', detail = fals
       pool.length > 1
         ? `Pick a map here, or roll 1d${pool.length} in Discord and choose the matching card.`
         : '';
-    setEmpty((rolling || delving || kind === 'Towns' || kind === 'Cities') && !matches.length);
+    setEmpty((rolling || delving || kind === 'Towns' || kind === 'Cities' || kind==='Districts') && !matches.length);
     reroll.hidden = pool.length < 2;
     get('#result-count').textContent = matches.length + (matches.length === 1 ? ' map' : ' maps');
     for (const node of dialog.querySelectorAll('[data-kind]'))

@@ -40,9 +40,9 @@ test('royal seats, every bar and every holding are linked without seeding extra 
         tie.status,
       );
   }
-  assert.equal(taprooms.size, 8);
+  assert.equal(taprooms.size, 23);
   assert.deepEqual(
-    new Set([...atlasTemplates.values()].filter((m) => m.type === 'Bars').map((m) => m.key)),
+    new Set([...atlasTemplates.values()].filter((m) => m.type === 'Bars'||['hotel','adventurer','seaside'].includes(m.key)).map((m) => m.key)),
     new Set(taprooms.keys()),
   );
   assert.equal((politicalLayer(c, 'main').match(/class="realm-marker"/g) || []).length, 5);

@@ -101,43 +101,43 @@ const addresses = new Map(
 // Both previously saved and fresh worlds see the same guides. Opening a guide
 // never adds tokens or rewrites an existing building.
 const nearby = new Map(Object.entries({
-  stillwinter:['snow-stair','red-slate'],
-  'coppervein-quarry':['sable-cut','goldroot-deeps'],
-  frostmere:['icefold'],
-  'snow-pass':['last-ascent'],
+  stillwinter:['snow-stair','red-slate','realm-quarter-nym'],
+  'coppervein-quarry':['sable-cut','goldroot-deeps','dwarven'],
+  frostmere:['icefold','realm-quarter-leinum'],
+  'snow-pass':['last-ascent','realm-quarter-satus'],
   'rook-prison':['salt-lock'],
-  'wolf-standard':['the-iron-march'],
+  'wolf-standard':['the-iron-march','realm-quarter-xinagaom','orcish'],
   'depths-copper-rain':['city-below'],
-  willowcross:['willow-cloister','hearth-hospital'],
-  'foxglove-crossroads':['pioneer-bank'],
-  elderford:['birdsong-house'],
-  'moon-henge':['glass-boughs'],
-  reedfen:['whisper-fen'],
+  willowcross:['willow-cloister','hearth-hospital','realm-quarter-purlpurn','adventurer'],
+  'foxglove-crossroads':['pioneer-bank','roadside'],
+  elderford:['birdsong-house','realm-quarter-ahenia'],
+  'moon-henge':['glass-boughs','realm-quarter-graindonedain','elven'],
+  reedfen:['whisper-fen','beastfolk'],
   'jade-coil':['twin-canopy'],
   'spore-hollow':['heart-of-moss'],
-  crownmere:['river-crown','ink-court','twelve-lights'],
+  crownmere:['river-crown','ink-court','twelve-lights','realm-quarter-holy','city'],
   'lanternwake-fair':['saffron-stage'],
-  'larkspan-locks':['tanglewater','brass-game'],
-  'bellfounders-row':['eight-vaults'],
+  'larkspan-locks':['tanglewater','brass-game','realm-quarter-rain','tea'],
+  'bellfounders-row':['eight-vaults','realm-quarter-kana','steam'],
   'golden-acre':['amberfield'],
   'hedge-labyrinth':['regents-garden'],
-  'nine-wakes':['veiled-choir'],
-  'sump-kings':['keyless-lodge'],
+  'nine-wakes':['veiled-choir','vampire'],
+  'sump-kings':['keyless-lodge','realm-quarter-blood'],
   'missing-floor':['paper-sky'],
   'kestrel-quay':['admirals-basin','white-wing'],
-  'saltglass-wharf':['herring-den','ternhook'],
-  'pearl-isles':['aurora-reef'],
+  'saltglass-wharf':['herring-den','ternhook','syndicate'],
+  'pearl-isles':['aurora-reef','realm-quarter-zenopolitan','seaside'],
   cormorant:['high-tide'],
-  'red-tide':['cutlass-inlet'],
+  'red-tide':['cutlass-inlet','pirate'],
   'tide-vault':['blue-archive'],
   'ledger-of-ash':['thornbar-manor'],
-  'citrine-gates':['opal-palace','blue-hammam'],
-  'kestrels-rest':['cloud-academy','sky-skein'],
-  'date-spring':['moon-salt'],
+  'citrine-gates':['opal-palace','blue-hammam','realm-quarter-akhmedella','hotel'],
+  'kestrels-rest':['cloud-academy','sky-skein','realm-quarter-vernie'],
+  'date-spring':['moon-salt','hookah'],
   'scarlet-rift':['painted-canyon'],
-  magma:['ash-caldera'],
-  'bright-anvil':['cinder-ring'],
-  'temple-of-rain':['quiet-avenues'],
+  magma:['ash-caldera','realm-quarter-granda'],
+  'bright-anvil':['cinder-ring','realm-quarter-dashnormantica'],
+  'temple-of-rain':['quiet-avenues','realm-quarter-lilium'],
   'last-constellation':['buried-calendar'],
 }));
 export const gazetteer = new Map(
@@ -177,6 +177,8 @@ export function playableMap(c, e, key) {
   if (place.region && key===e.atlasKey) return buildReachMap(place,e);
   const { plan } = makePlan(key, key === e.atlasKey ? e.name : '', ...mapSize(key), e.id, false);
   plan.atlasTemplate = key;
+  if(place.steam && key.startsWith('realm-quarter-'))
+    for(const f of plan.floors)f.exploration??={mode:'party',radius:8,movement:'ask',remember:true};
   return plan;
 }
 

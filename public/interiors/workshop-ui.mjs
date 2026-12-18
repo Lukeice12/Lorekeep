@@ -346,10 +346,16 @@ export function workshopCommands(api) {
       select('group','Objects',Object.entries(scatterSets).map(([key,[name]])=>opt(key,name,v.scatter.group)).join(''))+
       '<div class="split">'+num('radius','Radius in squares',v.scatter.radius,1,24,'.5')+
         num('density','Objects per dab',v.scatter.density,1,60)+'</div>'+
-      num('scale','Scale',v.scatter.scale,.25,4,'.25')+
+      '<div class="split">'+num('scale','Scale',v.scatter.scale,.25,4,'.25')+
+        num('spacing','Spacing',v.scatter.spacing??.75,.25,2,'.05')+'</div>'+
+      '<div class="split">'+check('rotate','Vary rotation',v.scatter.rotate!==false)+
+        check('vary','Vary size',v.scatter.vary!==false)+'</div>'+
+      '<div class="split">'+check('roads','Keep paths clear',v.scatter.roads!==false)+
+        check('rooms','Skip buildings',v.scatter.rooms!==false)+'</div>'+
       '<small>Click or drag to scatter a varied mix. Each stroke is one undo step. Objects remain individually editable.</small>',
       values=>{
-        v.scatter={group:values.group,radius:+values.radius,density:+values.density,scale:+values.scale};
+        v.scatter={group:values.group,radius:+values.radius,density:+values.density,scale:+values.scale,
+          rotate:!!values.rotate,vary:!!values.vary,rooms:!!values.rooms,roads:!!values.roads,spacing:+values.spacing};
         host.dismiss();setTool('scatter');
       },'Start painting'),
     damage:()=>{

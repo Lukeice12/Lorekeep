@@ -1,8 +1,10 @@
+import { detachGroups } from './decor-layout.mjs';
 import { id, clamp } from '../shared.mjs';
 import { shape, prop, bounds, catalog, drawShape } from './model.mjs';
-import { isGround } from './outdoors.mjs';
+import { isGround, isOutdoor, onStroke } from './outdoors.mjs';
+import { biomes } from './decor-index.mjs';
 import { ellipse } from './terrain.mjs';
-import { isRoofPiece, landing } from './construction.mjs';
+import { isRoofPiece, landing, onPiece } from './construction.mjs';
 
 export const constructionTools = {
   arc: ['Route','Curved wall'], tower: ['Circle','Round tower'], arch: ['DoorOpen','Archway'],
@@ -10,13 +12,56 @@ export const constructionTools = {
   cliff: ['Mountain','Cliff'], roof: ['House','Walkable roof'],
 };
 export const conditions = {furnished:'Furnished',abandoned:'Abandoned',damaged:'Damaged',ruined:'Ruined'};
+// Use keys for the mix. A brush stroke saves ordinary editable objects,
+// never a recipe that may change when the library gets new assets.
+const wild=[...catalog.values()].filter(r=>r.biome);
+const byRole=(...roles)=>wild.filter(r=>roles.includes(r.role)).map(r=>r.id);
 export const scatterSets = {
   grove:['Mixed woodland','tree','shrub','pine','stump'],
-  thicket:['Underbrush','shrub','stump','mushrooms'],
-  scree:['Rocks & rubble','boulder','rubble'],
-  remains:['Bones & debris','bones','bone-pile','rubble'],
+  canopy:['Forest with saplings','wild-forest-oak-young','wild-forest-beech','wild-forest-birch-sapling',
+    'wild-forest-bracken','wild-forest-blackberry','wild-forest-oak','wild-forest-bluebells'],
+  thicket:['Underbrush','shrub','stump','mushrooms','wild-forest-bracken','wild-forest-blackberry'],
+  grass:['Wild grass','wild-grassland-rye','wild-grassland-fescue','wild-grassland-tufts','wild-grassland-gorse'],
+  flowers:['Wildflowers',...byRole('flower')],
+  mushroom:['Mushrooms',...byRole('mushroom')],
+  rock:['Rock formations',...byRole('rock')],
+  ore:['Crystals & ore',...byRole('crystal')],
+  snow:['Snow & drifts','wild-snow-drift','wild-snow-snowflakes','wild-snow-snowcap','wild-snow-tracks'],
+  leaves:['Autumn leaves','wild-autumn-maple-leaves','wild-autumn-birch-leaves','wild-forest-acorns'],
+  firefly:['Fireflies & fairies','wild-forest-fireflies','wild-feywild-pixies','wild-grassland-pollen'],
+  scree:['Rocks & rubble','boulder','rubble','wild-cavern-grit','wild-cavern-stalagmites'],
+  remains:['Bones & debris','bones','bone-pile','rubble','field-skeleton','field-bones','field-shield'],
+  blood:['Blood trails','field-blood','field-blood-trail','field-bootprints','field-blood','field-blood-trail'],
+  fragments:['Shattered debris','field-splinters','field-broken-pot','field-shattered-glass','rubble'],
+  documents:['Loose papers & clues','field-papers','field-torn-note','field-letter','field-orders','scroll'],
+  trail:['Tracks & mud','field-pawprints','field-hoofprints','field-bootprints','field-mud'],
+  bar:['Tavern clutter','home-pub-round','home-meal','field-spilled-ale','home-hand','home-boots','field-coins','field-papers','bread'],
+  market:['Market stalls','market-stall','crate','home-bar-short','barrel','home-bread-rack','handcart'],
   crates:['Supplies','crate','barrel','sack','woodpile'],
+  farm:['Crops & livestock fodder','field-wheat','field-corn','field-cabbages','field-pumpkins','field-hay-bale'],
+  looting:['Scattered treasure','field-coins','field-coins','field-sword','field-shield','coins','chest'],
+  ...Object.fromEntries(Object.entries(biomes).map(([k,name])=>['world-'+k,[name+' · natural mix',
+    ...wild.filter(r=>r.biome===k&&!['landmark','water'].includes(r.role)).map(r=>r.id)]])),
 };
+for(const [key,[name,...ids]] of Object.entries(scatterSets)){
+  const use=ids.filter(k=>catalog.has(k));
+  if(!use.length)delete scatterSets[key];
+  else scatterSets[key]=[name,...use];
+}
+function tooClose(o,x,y,r,s) {
+  const rad=o.angle*Math.PI/180,c=Math.cos(rad),sn=Math.sin(rad);
+  const a=(x-o.x)*c+(y-o.y)*sn,b=(y-o.y)*c-(x-o.x)*sn;
+  if(o.route)return onStroke(o,a,b,r);
+  if(o.kind==='room'||o.kind==='floor'){
+    if(o.outline)return onPiece(o,{x,y})||[[r,0],[-r,0],[0,r],[0,-r]].some(([u,v])=>onPiece(o,{x:x+u,y:y+v}));
+  }
+  if(o.kind==='prop'||o.kind==='token'){
+    const d=(Math.min(o.w,o.h)*.5+r)*s;
+    return a*a+b*b<d*d;
+  }
+  const margin=['door','window'].includes(o.kind)?r+.8:r+.1;
+  return Math.abs(a)<o.w/2+margin&&Math.abs(b)<o.h/2+margin;
+}
 
 // Keep curved geometry as ordinary editable sections, so ray casting, doors,
 // fills, path finding and destructibility all use exactly the drawn outline.
@@ -60,7 +105,7 @@ export function constructionStroke(key,a,b,plan,style,shift=false) {
 export function alignOpening(piece,objects) {
   let distance=.72, best=piece;
   for (const wall of objects) {
-    if (wall.kind!=='wall' || wall.hidden || wall.durability?.hp===0 || (!wall.bundleId && !piece.arch)) continue;
+    if (wall.kind!=='wall' || wall.hidden || wall.durability?.hp===0 || (!wall.bundleId && !piece.arch && !piece.asset)) continue;
     const angle=wall.angle*Math.PI/180, c=Math.cos(angle), s=Math.sin(angle);
     const dx=piece.x-wall.x, dy=piece.y-wall.y;
     const half=wall.w/2;
@@ -82,18 +127,21 @@ export function makePrefab(items,name) {
   },[Infinity,Infinity,-Infinity,-Infinity]);
   const [x,y,r,d] = extent;
   if (r-x>512 || d-y>512) throw Error('The layout is larger than a 512-square map.');
-  return {id:id(),name,w:r-x,h:d-y,objects:copy.map(({toFloor,layerId,destination,request,...o}) =>
-    ({...structuredClone(o),id:id(),x:o.x-x,y:o.y-y,locked:false}))};
+  const rooms=new Map();
+  const objects=copy.map(({toFloor,layerId,destination,request,...o})=>{
+    const next={...structuredClone(o),id:id(),x:o.x-x,y:o.y-y,locked:false};
+    if(['room','floor'].includes(o.kind))rooms.set(o.id,next.id);
+    return next;
+  });
+  return {id:id(),name,w:r-x,h:d-y,objects:detachGroups(objects,rooms)};
 }
 export function stampVariant(source,condition='furnished') {
-  const stamp = structuredClone(source), groups=new Map(), objects=[];
+  const stamp = structuredClone(source), rooms=new Map(), objects=[];
   let structure=0, furniture=0;
   for (const o of stamp.objects) {
+    const sourceId=o.id;
     o.id=id();
-    if (o.bundleId) {
-      if (!groups.has(o.bundleId)) groups.set(o.bundleId,id());
-      o.bundleId=groups.get(o.bundleId);
-    }
+    if(['room','floor'].includes(o.kind))rooms.set(sourceId,o.id);
     if (condition !== 'furnished') {
       if (o.kind === 'token') continue;
       if (o.kind === 'prop') {
@@ -122,7 +170,7 @@ export function stampVariant(source,condition='furnished') {
     }
     objects.push(o);
   }
-  return {...stamp,objects,entries:condition==='furnished'?stamp.entries||[]:[]};
+  return {...stamp,objects:detachGroups(objects,rooms),entries:condition==='furnished'?stamp.entries||[]:[]};
 }
 export function floorVariant(level,condition) {
   const sample = stampVariant({objects:level.objects.filter(o => o.kind !== 'token')},condition);
@@ -134,20 +182,35 @@ export function floorVariant(level,condition) {
 }
 
 export function scatterBrush(point,settings,plan,objects,random=Math.random) {
-  const {group,radius,density,scale} = settings, keys=scatterSets[group].slice(1);
-  const area=objects.filter(o => !['room','floor','text'].includes(o.kind) &&
-    Math.hypot(o.x-point.x,o.y-point.y) < radius+Math.hypot(o.w,o.h));
+  const {group,radius,density,scale}=settings;
+  const keys=scatterSets[group]?.slice(1)||[];
+  if(!keys.length)return [];
+  const keepRoads=settings.roads!==false, keepRooms=settings.rooms!==false;
+  const spacing=clamp(settings.spacing??.75,.25,2);
+  const reach=radius+scale*10;
+  const area=objects.filter(o=>{
+    if(o.kind==='text'||isGround(o))return false;
+    if(o.kind==='floor'||o.kind==='room'){
+      if(o.layer==='path'){if(!keepRoads)return false}
+      else if(isOutdoor(o)||!keepRooms)return false;
+    }
+    return Math.hypot(o.x-point.x,o.y-point.y)<reach+Math.hypot(o.w,o.h)*.5;
+  });
   const list=[];
-  for(let i=0; i<density*6 && list.length<density; i++) {
-    const angle=random()*2*Math.PI, d=Math.sqrt(random())*radius;
-    const x=point.x+Math.cos(angle)*d, y=point.y+Math.sin(angle)*d;
-    const key=keys[Math.floor(random()*keys.length)], base=catalog.get(key);
-    const size=scale*(.65+random()*.65), r=Math.max(base.w,base.h)*size/2;
-    if(x<r||y<r||x>plan.width-r||y>plan.height-r ||
-      area.some(o => Math.hypot(o.x-x,o.y-y)<.74*(r+Math.min(o.w,o.h)/2))) continue;
-    const o=prop(key,x,y,Math.round(random()*359),size);
-    area.push(o);
-    list.push(o);
+  const max=Math.min(60,density);
+  for(let i=0;i<max*8&&list.length<max;i++){
+    const angle=random()*2*Math.PI,d=Math.sqrt(random())*radius;
+    const x=point.x+Math.cos(angle)*d,y=point.y+Math.sin(angle)*d;
+    const key=keys[Math.floor(random()*keys.length)],base=catalog.get(key);
+    const size=scale*(settings.vary===false?1:.65+random()*.65);
+    const turn=settings.rotate===false?0:group==='market'?90*Math.floor(random()*4):Math.floor(random()*360);
+    const r=Math.max(base.w,base.h)*size/2;
+    if(x<r||y<r||x>plan.width-r||y>plan.height-r||
+      area.some(o=>tooClose(o,x,y,r,spacing)))continue;
+    const o=prop(key,x,y,turn,size);
+    const [left,top,right,bottom]=bounds(o);
+    if(left<0||top<0||right>plan.width||bottom>plan.height)continue;
+    list.push(o);area.push(o);
   }
   return list;
 }

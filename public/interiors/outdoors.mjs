@@ -1,3 +1,5 @@
+import { exteriorMaterialGroups } from './materials.mjs';
+
 export const outdoorGroups = [
   [
     'Woodland & fields',
@@ -51,6 +53,7 @@ export const outdoorGroups = [
       tundra: 'Tundra',
     },
   ],
+  ...exteriorMaterialGroups,
 ];
 export const outdoorLabels = Object.assign({}, ...outdoorGroups.map(([, group]) => group));
 export const isGround = (o) =>

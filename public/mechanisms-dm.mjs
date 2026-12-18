@@ -2,6 +2,9 @@ import {h, $, btn, input, check, field, select, opt, area} from './shared.mjs';
 import {mechanisms,triggers,effects,dangers,roomAt,saveMechanism,interact,alertLevel,setAlert} from './mechanisms.mjs';
 import {soundscapes} from './ambience-state.mjs';
 import {timeText,dateText} from './almanac.mjs';
+import {interactionKinds,triggerKinds,validInteraction} from './interiors/object-actions.mjs';
+import {isLightSource} from './interiors/light-sources.mjs';
+import {coins,itemLabel} from './economy.mjs';
 
 const options=(map,selected)=>Object.entries(map).map(([v,name])=>opt(v,name,selected)).join('');
 const number=(k,title,val,lo,hi)=>input(k,title,val,'type="number" step="1" required min="'+lo+'" max="'+hi+'"');
@@ -19,12 +22,91 @@ export function mechanismActions({campaign,ui,dialog,commit,confirmAction,notify
   const location=()=>({bid:ui.builder.bid,fid:ui.builder.fid});
   const lookup=(key)=>campaign().mechanisms?.find(r=>r.id===key);
   const objectName=o=> (o.name||campaign().entries.find(e=>e.id===o.entryId)?.name||o.asset||o.kind)+' · '+(+o.x.toFixed(1))+', '+(+o.y.toFixed(1));
+  function playerAction(source) {
+    const c=campaign(), where={...location(),source};
+    const {source:o,floor}=roomAt(c,where);
+    if(o?.kind!=='prop')throw Error('Choose a saved decoration on the current floor.');
+    const old=o.interaction||{};
+    const rows=(k,list,help,button='')=>'<div data-use="'+k+'" class="stack">'+
+      (list.length?select(k+'Target','Linked '+({quest:'quest',shop:'merchant',loot:'chest',craft:'recipe',lights:'light group'}[k]||'trigger'),
+        opt('','Choose…',old.target)+list.map(([id,label])=>opt(id,label,old.target)).join('')):'')+
+      '<small>'+h(help)+'</small>'+button+'</div>';
+    const groups=new Map();
+    for(const lamp of floor.objects)if(isLightSource(lamp)&&lamp.groupId) {
+      if(!groups.has(lamp.groupId))groups.set(lamp.groupId,[]);
+      groups.get(lamp.groupId).push(lamp);
+    }
+    const rules=mechanisms(c,where).filter(r=>r.source===source);
+    const offers=(c.economy?.accounts||[]).filter(a=>a.planId===where.bid&&a.floorId===where.fid&&a.propId===o.id);
+    const market=(k,type)=>rows(k,offers.filter(a=>a.kind===type).map(a=>[a.id,a.name+(a.open?'':' · closed')]),
+      'Link and open the '+type+' in Treasury. The normal trading and approval rules still apply.',
+      btn('objectTreasury','Gem','Open Treasury',o.id));
+    const hints={
+      rest:'Recover the acting character’s normal short or long rest benefits. The DM advances time separately.',
+      sit:'The seat holds one character. Tap it again to stand, or move away.',
+      push:'Push a small, ungrouped prop one square away from the character. Walls, other objects and fog block it.',
+    };
+    dialog('Player action · '+objectName(o),
+      select('kind','When a player taps this object',opt('','No player action',old.kind)+options(interactionKinds,old.kind))+
+      '<div class="stack" data-use="read">'+input('title','Player-facing title',old.title,'maxlength="100" required')+
+      area('text','Letter, book or quest posting',old.text,'Only the acting player receives this text.',7)+
+      '<small>Write the text to share here. Private notes stay with the DM.</small></div>'+
+      '<div data-use="play">'+select('sound','Shared soundscape',options(soundscapes,old.sound||'bells'))+
+      '<small>Everyone keeps their own playback and volume controls.</small></div>'+
+      '<div data-use="heal">'+number('amount','HP restored per drink',old.amount||5,1,9999)+'</div>'+
+      rows('craft',(c.economy?.catalog||[]).filter(r=>r.material).map(r=>[r.id,itemLabel(r)+' · '+r.required+' × '+r.material+' · '+coins(r.fee)]),
+        'Create recipes in Treasury. The player confirms the recipe, ingredients and fee before crafting from their own pack.')+
+      rows('quest',c.entries.filter(e=>e.type==='quest').map(e=>[e.id,e.name]),'Completes the next objective. Unrevealed objectives stay private.')+
+      rows('lights',[...groups].map(([key,lamps])=>[key,lamps.length+' lights · '+objectName(lamps[0])]),
+        'Group lamps on this floor first. Hidden, locked and destroyed lamps are skipped.')+
+      market('shop','merchant')+market('loot','chest')+
+      triggerKinds.map(k=>rows(k,rules.filter(r=>r.when===k).map(r=>[r.id,r.name+' · '+effects[r.effect]]),
+        'Choose an armed “'+triggers[k]+'” trigger on this object. Manual and sensitive effects always require DM review.',
+        btn('mechanismAdd','Plus','Add trigger',source))).join('')+
+      Object.entries(hints).map(([k,text])=>'<small data-use="'+k+'">'+h(text)+'</small>').join('')+
+      '<div data-use="enabled" class="stack">'+check('approval','Always ask me before this action',old.approval??true)+
+      input('uses','Uses left on this floor · blank for unlimited',old.uses??'','type="number" min="0" max="9999" step="1"')+
+      '<small>Players need their own unlocked character within two squares. Explore controls access. '+
+      ({ask:'This floor requires DM approval.',free:'This floor allows direct actions.'}[floor.exploration?.movement]||
+        'This floor is DM only. Enable player movement in Explore to allow actions.')+'</small></div>',
+      v=>commit(draft=>{
+        const {source:prop,floor:level}=roomAt(draft,where);
+        if(prop?.kind!=='prop')throw Error('This decoration is no longer available.');
+        const kind=v.kind;
+        if(kind) {
+          const next={kind,approval:!!v.approval};
+          if(kind==='read')Object.assign(next,{title:v.title,text:v.text});
+          if(kind==='play')next.sound=v.sound;
+          if(kind==='heal')next.amount=+v.amount;
+          if(v[kind+'Target'])next.target=v[kind+'Target'];
+          if(v.uses)next.uses=+v.uses;
+          if(!validInteraction(next))throw Error('Complete the action details and choose any required link.');
+          prop.interaction=next;
+        } else delete prop.interaction;
+        if(kind!=='sit')for(const token of level.objects)if(token.seated===source)delete token.seated;
+      },v.kind?'Player action saved':'Player action removed'),'Save action');
+    const form=$('#form'), update=()=>{
+      const current=form.elements.kind.value;
+      for(const row of form.querySelectorAll('[data-use]')) {
+        const visible=row.dataset.use==='enabled'?!!current:row.dataset.use===current;
+        row.hidden=!visible;
+        for(const control of row.querySelectorAll('input,select,textarea'))control.disabled=!visible;
+      }
+      const uses=form.elements.uses;
+      uses.disabled=!current||current==='sit';
+      uses.closest('label').hidden=uses.disabled;
+    };
+    form.elements.kind.onchange=update;update();
+  }
   function directory(source='') {
     const c=campaign(), where=location(), {floor,source:chosen}=roomAt(c,{...where,source});
     if(!floor) return notify('Save a floor before adding a trigger.');
     const rules=mechanisms(c,where).filter(r=>!source||r.source===source).sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending'));
     const log=c.mechanismLog?.filter(m=>m.bid===where.bid&&m.fid===where.fid).slice(0,10)||[];
     dialog(chosen?objectName(chosen):floor.name+' · Triggers',
+      (chosen?.kind==='prop'?'<section class="panel row wrap"><div class="grow"><small class="caps">Player action</small><h3>'+
+        h(interactionKinds[chosen.interaction?.kind]||'DM only')+'</h3></div>'+btn('objectUse','Hand',
+          chosen.interaction?'Edit action':'Add player action',source,'gold')+'</section>':'')+
       '<div class="row wrap">'+btn('mechanismAdd','Plus','Add trigger',source,'gold')+btn('alertLevel','Bell','Alert '+alertLevel(c,where)+' / 5')+
       (source?btn('mechanisms','List','All triggers'):'')+'</div>'+
       (rules.length?rules.map(r=>`<section class="panel"><div class="row wrap"><div class="grow"><small class="caps">${h(r.status)} · ${r.automatic?'Automatic':'DM review'}</small>
@@ -105,6 +187,7 @@ export function mechanismActions({campaign,ui,dialog,commit,confirmAction,notify
     else notify(campaign().mechanismLog?.[0]?.text||'Updated');
   }
   return {
+    objectUse:playerAction,
     mechanisms:directory, mechanismRun:run,mechanismAdd:key=>edit(key),
     mechanismEdit:key=>edit(lookup(key).source,lookup(key)),
     mechanismDelete:key=>confirmAction('Remove trigger?',lookup(key).name,()=>commit(c=>interact(c,key,'remove'),'Trigger removed')),

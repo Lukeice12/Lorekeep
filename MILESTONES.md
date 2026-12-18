@@ -83,3 +83,28 @@ This is the project handoff for the private Windows release following 0.1.11. En
 - Desktop release candidate passed all 15 native checks using isolated test data. These include character export and import without overwriting an existing character, Life Domain spell dice and slots, rest, library access, privacy, save and reopen. Character files also passed 108 build combinations.
 - Custom items can grant passive bonuses, require attunement and spend charges on powers. Confirmed the real sheet rolls once, the preview clears the power inputs, and bonuses survive Manage and roll back on unequip. Consumable changes now reach the linked tracker.
 - All delegated work finished. Scope closed for the private Windows release. Keep automatic GitHub updates and apply on exit. No campaign-based update channel.
+
+## 18 December 2026 · 07:25 UTC
+
+- Began the 15-phase decoration and mapping update from v0.1.13. Split lighting and building materials, cultural and home artwork, and wilderness and dungeon art between three GPT-6.3 Astra Ultra agents. Main work covers the editor, rendering, campaign packs, layout, integration and release.
+- Added 67 light fixtures, 352 cultural pieces in 22 traditions, and 310 wilderness drawings for 24 environments. Lighting now considers source size, openings, obstructions, room reflections and daylight. New drawings use paged textures and bounded detail caches. Wired 112 indoor and outdoor materials and seven path edge modes.
+- A real Chrome session with a disposable SQLite campaign passed library search and filtering, collections, resizing, placement, changes of style and condition, undo, and path persistence. Release and full regression testing still to come.
+
+## 18 December 2026 · 08:03 UTC
+
+- Added 136 pieces made for the 17 campaign cities. Each district has a street and three furnished addresses. A six-person test party entered and returned from every address. Connected matching districts to the second atlas after a full regression run caught missing optional destinations.
+- The workshop now has editable groups, wall and tabletop placement, brush controls, room layout tools, 316 arrangements and 175 room plans. The studio passed a Chrome test for pinning and rerolling, preserving locked objects, applying a layout, reloading and undoing.
+- Added 34 effects and 15 kinds of player interactions. A two-window test checked that a player can read an approved letter without seeing its private text and can sit down and stand up. Remaining work includes the hospitality maps, final art checks, interaction links on duplicated groups, performance and release validation.
+
+## 18 December 2026 · 08:40 UTC
+
+- The decoration and mapping update now covers all 15 chapters in MAPPING-UPDATE.md. The final library contains 2,270 entries across 89 categories, including 1,967 new drawn objects and 34 effects. All entries rendered at two sizes in Chrome. Fixed the edge of a hanging vine and verified the atlas digests again.
+- Added 15 new venues with 18 floors, 1,285 editable props, 108 tested doorways and 30 optional hosts. Each has prices, a rumour and a private explanation. All 51 city interiors have distinct footprints. Existing campaigns are unchanged unless the DM adds a map.
+- Closed the loop on copied lamp switches, partial paths through fog, hidden DM-only layout modules, art cache invalidation and the cost of the animation layer. The 4,526-object regression settled 480 customised designs in four paints. Browsing the map gallery uses one shared decoration thumbnail sheet.
+- All 672 Node checks passed. Verified 172 day and night renders covering all 86 new floors in the actual map renderer. Isolated host and player Windows processes also passed joining, loading art and reading a letter without its private note. Full UI rerun and signed release are next.
+
+## 18 December 2026 · 08:46 UTC
+
+- Windows 0.1.14 release candidate passed a full run of all 60 UI suites, 16 checks of the packaged editor and 16 host and guest checks with two temporary desktop profiles. A separate capture run stalled on the covered host window. Kept covered test windows rendering during optional screenshots and verified the review dialog and player map. These flags apply only to the test processes.
+- The 4,526-object stress scene recorded 2.1 ms of CPU time per cached camera pan on the test PC. In a separate Chrome test, all library thumbnails used one shared page of the new art. The twenty-edit memory measurement was 1,216 MiB across Chrome processes, or 941 MiB with reduced memory enabled. The prior version used 1,197 MiB in that test. These measurements do not represent the installed program’s private memory.
+- Final review includes the existing Windows signing and automatic update process. Keep both public release destinations unchanged. Local gallery captures are excluded from the build and repositories.

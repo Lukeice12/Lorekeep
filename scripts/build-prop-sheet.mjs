@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
-import { props, propSVG } from '../public/interiors/props.mjs';
+import { classicProps as props, propSVG } from '../public/interiors/props.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const source = props.map((p) => [p.id, propSVG(p.id)]);
 const digest = createHash('sha256').update(JSON.stringify(source)).digest('hex');

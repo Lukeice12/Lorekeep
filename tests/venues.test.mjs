@@ -11,12 +11,15 @@ import {
 } from '../public/interiors/model.mjs';
 import { checkInteriors, projectInterior } from '../public/interiors/schema.mjs';
 
+import { hospitality } from '../public/interiors/decor-themes.mjs';
 const bars = templates.filter((m) => m[5] === 'Bars');
 const courts = templates.filter((m) => m[5] === 'Royal courts');
-const venues = [...bars, ...courts];
+const hostels=templates.filter(m=>m[5]==='Inns' && Object.hasOwn(hospitality,m[0]));
+const venues = [...bars, ...hostels, ...courts];
 
 test('Bars and royal courts have distinct furnished spaces with optional local casts', () => {
-  assert(bars.length >= 8);
+  assert(bars.length >= 20);
+  assert.equal(hostels.length,3);
   assert(courts.length >= 5);
   const outlines = new Set();
   for (const [key, name, , count, category, type] of venues) {
@@ -34,7 +37,12 @@ test('Bars and royal courts have distinct furnished spaces with optional local c
     assert(!outlines.has(signature), key);
     outlines.add(signature);
     const assets = new Set(ground.map((o) => o.asset));
-    if (type === 'Bars') {
+    if(Object.hasOwn(hospitality,key)){
+      const members=[...assets].filter(Boolean);
+      assert(members.some(a=>a.endsWith('-bar')||a.startsWith('home-bar-')&&a!=='home-bar-mugs'),key+' service counter');
+      assert(members.some(a=>a.endsWith('-shelf')||a==='wine-rack'),key+' back bar');
+      assert(members.some(a=>a.endsWith('-stool')||a==='cushion'),key+' seating');
+    }else if (type === 'Bars') {
       for (const asset of ['bar', 'back-bar', 'stool']) assert(assets.has(asset), key + ' ' + asset);
     } else {
       const throne = ground.find((o) => o.asset === 'throne' || o.asset === 'lion-throne');
@@ -107,7 +115,7 @@ test('A clear route connects the entrance to every door, stair and host on each 
 test('A roof returns to the street through the public entrance, including venues with side doors', () => {
   for (const [key, , , count, , type] of venues) {
     const { plan } = makePlan('blank');
-    const roof = prop(type === 'Bars' ? 'roof-tavern' : 'roof-keep', 40, 30);
+    const roof = prop(type !== 'Royal courts' ? 'roof-tavern' : 'roof-keep', 40, 30);
     plan.floors[0].objects.push(roof);
     const attached = attachInterior(plan, roof.id, key, '', false);
     assert.equal(attached.plan.floors.length, count + 1);

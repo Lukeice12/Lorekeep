@@ -189,6 +189,81 @@ export function saveKingdom(c, mapId, edited, remove = false) {
 
 // Prices are in copper pieces. The proprietor's lead and the truth stay in the DM guide.
 export const taprooms = new Map([
+  ['roadside', [
+    'Hayrick brown ale', 3, 'Venison stew and a heel of bread', 9,
+    'Every horse tied to the orchard rail wakes with its mane braided in yellow straw.',
+    'Two children sleep under the hay wagon. The knots mark which drivers will hide a passenger past the tollhouse.',
+  ]],
+  ['city', [
+    'Preserved lemon cordial', 8, 'Saffron roast with almond pilaf', 32,
+    'A covered dish goes to the empty seat on the steps every noon.',
+    'The cook hides a voting slip under the dish. A pigeon carries the marked copies back to the counting house.',
+  ]],
+  ['adventurer', [
+    'Burrow ginger beer', 4, 'Three-cheese hand pie', 12,
+    'A hunter paid for the best bed for a month and left only a pair of muddy boots.',
+    'The hunter changes shape as she sleeps. At midnight, a tiny owl taps the upstairs window, wanting her room.',
+  ]],
+  ['pirate', [
+    'Blackstrap grog', 6, 'Hot oysters and pepper vinegar', 15,
+    'A deckhand keeps paying in silver coins with holes through the queens’ eyes.',
+    'String the coins onto a skewer on the wharf. Their rims spell the number of the berth where the stolen cargo is hidden.',
+  ]],
+  ['elven', [
+    'Silverleaf ice wine', 21, 'Pear wedges and cave cheese', 26,
+    'A tree in the vineyard whispered the full name of a guest as a cork came out.',
+    'The vines have reached an old archive of living roots. Its keeper is searching the register for a missing heir.',
+  ]],
+  ['beastfolk', [
+    'Bramble shrub', 4, 'Bay-smoked sausage', 11,
+    'Every night just before the music stops, a dolphin whistles the last few notes from the harbour.',
+    'The missing fiddler taught the tune to her guide. Follow the dolphin at low tide to a wreck with a pocket of air.',
+  ]],
+  ['dwarven', [
+    'Nine-malt stout', 5, 'Charred onion and sausage skillet', 13,
+    'The ninth cask fills itself while the brewery sleeps.',
+    'An apprentice tapped a sealed guild reserve through a crack in the back wall. A very old customs officer is still on duty there.',
+  ]],
+  ['orcish', [
+    'Spiced horn mead', 5, 'Firepit chicken and wild greens', 10,
+    'The champion put their brass tusk on the line for anyone who could beat them at skittles.',
+    'The tusk is a signal horn. The champion is quietly recruiting a scout who can judge distance without daylight.',
+  ]],
+  ['tea', [
+    'Rain-picked plum tea', 7, 'Honey and sesame cake', 8,
+    'A paper lantern drifts upstream through the garden after the third pour.',
+    'A thread beneath the pond pulls it towards a loose stone. Inside is a bundle of letters written in water-soluble ink.',
+  ]],
+  ['hookah', [
+    'Minted pomegranate tea', 9, 'Orange blossom shortbread', 14,
+    'A blue ribbon of smoke hangs above the same cushion even when the pipes are cold.',
+    'A narrow vent connects the lounge to a perfume workshop below. Someone down there has been trying to send smoke signals.',
+  ]],
+  ['steam', [
+    'Copper fizz', 12, 'Clockwork sugar twists', 16,
+    'The band insists it played an extra minute that nobody remembers hearing.',
+    'Once per night the central dynamo drives a second clock. During that minute the projector shows a recording over the vault door.',
+  ]],
+  ['syndicate', [
+    'Borrowed brandy', 3, 'Pepper mussels', 7,
+    'Half the regulars swear a wanted courier spent last night at their table.',
+    'The dealer bets with signed witness slips. The winning hand gets to choose whose name goes on every slip.',
+  ]],
+  ['vampire', [
+    'Black rose cordial', 18, 'Morels in claret pastry', 23,
+    'The reflection of one guest walks through the salon long after the guest leaves.',
+    'The gilt mirror remembers the last person to handle its frame. Their reflection keeps pointing at a different portrait.',
+  ]],
+  ['hotel', [
+    'Pear and violet champagne', 30, 'Seven-layer opera cake', 36,
+    'A guest pays full board for a suite with no number on the key rack.',
+    'The night porter hosts a fugitive astronomer in the orchestra gallery. Her telescope points at the windows of the embassy.',
+  ]],
+  ['seaside', [
+    'Coconut lime cooler', 9, 'Grilled shellfish with plantain', 20,
+    'The bath attendant has found a pearl in the shallow pool four mornings running.',
+    'A young sea drake returns one borrowed pearl at every high tide. The remaining necklace is snagged under a loose terrace plank.',
+  ]],
   [
     'winter-hare',
     [

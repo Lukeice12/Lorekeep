@@ -1,5 +1,13 @@
 ## Lorekeep for Windows x64
 
+### Decoration and mapping
+
+- Open **World builder → Furnish → Browse decorations** for 1,967 new drawn objects and 34 ambient effects. Filter by culture, location or trade. Adjust materials, fabrics and condition, align groups and save favourites.
+- **Auto furnish** fits 175 room plans around existing objects and entrances. Pin a detail, reroll and apply the result in one undoable edit. **Arrangements** contains 316 editable groups.
+- **Map library → Districts** leads to 17 new neighbourhoods with 51 enterable buildings. **Bars** and **Inns** include 15 new venues with optional hosts and menus. Existing maps are preserved.
+- Light an enclosed room with one central fixture. In **Edit → Light**, set range, direction, colour, bounce, flicker and automatic night switching. Attach player actions under **Interaction** and review requests before they resolve.
+- Try 112 new materials, 46 scatter mixes, functioning architectural pieces, bridges, railway borders and 30 dungeon themes. The [mapping guide](https://github.com/Lukeice12/Lorekeep/blob/main/MAPPING-UPDATE.md) includes setup, controls and play tips.
+
 ### Automatic updates without a GitHub sign-in
 
 Windows now checks for signed updates without a GitHub account. If 0.1.12 asks for GitHub access, close Lorekeep and run the MSI once. The installed app then checks at startup and every four hours, and upgrades after you close it. The portable ZIP updates manually.
@@ -61,9 +69,9 @@ Choose **Cast** beside a spell to spend a slot. Use the boxes on an action to tr
 
 AI starts off. To use the optional assistant, check your Codex sign-in and enable it under **Settings → AI features** on the host. The rest of Lorekeep works without it.
 
-Download **Lorekeep-0.1.13-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
+Download **Lorekeep-0.1.14-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
 
-For the portable version, extract **Lorekeep-0.1.13-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
+For the portable version, extract **Lorekeep-0.1.14-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
 
 ### Automatic updates
 

@@ -72,6 +72,7 @@ async function record(phase) {
   const { usedSize } = await tab.send('Runtime.getHeapUsage');
   const { nodes } = await tab.send('Memory.getDOMCounters');
   const sample = await p.evaluate(() => ({
+    atlasPages: new Set(performance.getEntriesByType('resource').map(e=>e.name).filter(s=>s.includes('/art/decor-'))).size,
     thumbnails: document.querySelectorAll('.map-card [data-painted]').length,
     furniture: document.querySelectorAll('[data-w=prop] img[src]').length,
   }));
@@ -90,6 +91,8 @@ async function record(phase) {
 }
 try {
   const reduced = process.argv.includes('--reduced');
+  await p.addInitScript(()=>performance.setResourceTimingBufferSize(4096));
+  if(process.argv.includes('--no-motion'))await p.addInitScript(()=>localStorage.setItem('lorekeep.decor.motion','off'));
   if (reduced) await p.addInitScript(() => localStorage.setItem('lorekeep.lowMemoryMaps', '1'));
   await p.goto(origin);
   await q('.pin').first().waitFor();
@@ -118,6 +121,7 @@ try {
   assert(count > 100);
   const bottom = await record('library-end');
   assert(bottom.thumbnails > 0 && bottom.thumbnails < count / 2);
+  assert(bottom.atlasPages>0&&bottom.atlasPages<=open.atlasPages+2,'Gallery cards share the same small decoration sheet');
   assert.equal(await cards.first().evaluate((el) => el.width), 0);
   assert.equal(await cards.last().evaluate((el) => el.width), 448);
   await results.evaluate((el) => {

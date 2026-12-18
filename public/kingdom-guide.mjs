@@ -92,7 +92,7 @@ export function realmActions({ campaign, ui, dialog, draw, commit, confirmAction
     const venues = members
       .flatMap((e) =>
         (siteFor(e)?.maps || [])
-          .filter((m) => m && ['Bars', 'Royal courts'].includes(m.type))
+          .filter((m) => m && (taprooms.has(m.key) || m.type==='Royal courts'))
           .map((m) => ({ e, m })),
       )
       .sort((a, b) => b.m.type.localeCompare(a.m.type));
@@ -113,7 +113,7 @@ export function realmActions({ campaign, ui, dialog, draw, commit, confirmAction
       <section class="realm-list">
        ${heading('Capital and venues', 'Crown')}
        ${capital ? siteRow(capital, null, capital.name, 'Capital', 'Castle') : '<small>No capital assigned</small>'}
-       ${venues.map(({ e, m }) => siteRow(e, m, savedMap(campaign(), e, m.key)?.name || m.name, e.name + ' · ' + (m.type === 'Bars' ? 'Bar' : 'Royal court'), m.type === 'Bars' ? 'Beer' : 'Crown')).join('')}
+       ${venues.map(({ e, m }) => siteRow(e, m, savedMap(campaign(), e, m.key)?.name || m.name, e.name + ' · ' + (m.type === 'Inns' ? 'Inn' : m.type === 'Bars' ? 'Bar' : 'Royal court'), taprooms.has(m.key) ? 'Beer' : 'Crown')).join('')}
        ${savedVenues.map((p) => btn('openInterior', taprooms.has(p.venueTemplate) ? 'Beer' : 'Crown', p.name, p.id, 'site-row')).join('')}
        ${
          capital

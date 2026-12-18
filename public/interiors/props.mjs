@@ -4,6 +4,8 @@ import { sundries } from './prop-sundries.mjs';
 import { places } from './prop-places.mjs';
 import { craftGroups } from './prop-workshop.mjs';
 import { steamArt } from './steam-city-art.mjs';
+import { decorPacks } from './decor-packs.mjs';
+import { finishDrawing, paintOptions } from './decor-finish.mjs';
 
 // Dimensions are in grid squares. A rug is under furniture and a detail sits on top.
 export const props = [];
@@ -308,9 +310,23 @@ group('Public house', [
 for (const [category, rows] of Object.entries(craftGroups))
   group(category, rows.map(([id,name,w,h,tags,,layer])=>[id,name,w,h,tags,layer]));
 group('City landmarks', steamArt.map(([id,name,w,h,tags,,layer])=>[id,name,w,h,tags,layer]));
-const library = new Map(props.map((item) => [item.id, item]));
 const drawings = { ...furniture, ...sundries, ...places };
-export function propSVG(id, unlit = false) {
-  const prop = library.get(id);
-  return prop ? illustration(prop, drawings[id](), unlit) : '';
+export const classicProps = props.slice();
+for (const pack of decorPacks) {
+  for (const { draw, ...meta } of pack) {
+    if (Object.hasOwn(drawings,meta.id)) throw new Error('Duplicate decoration ' + meta.id);
+    drawings[meta.id] = draw;
+    props.push(meta);
+  }
+}
+export const propMetadata = new Map(props.map((item) => [item.id, item]));
+const applicable=new Map();
+export function propPaints(id){
+  if(!propMetadata.has(id))return {};
+  if(!applicable.has(id))applicable.set(id,paintOptions(drawings[id]()));
+  return applicable.get(id);
+}
+export function propSVG(id, unlit = false, finish = null) {
+  const prop = propMetadata.get(id);
+  return prop ? illustration(prop,finishDrawing(drawings[id](),prop,finish),unlit) : '';
 }

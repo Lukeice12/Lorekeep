@@ -102,9 +102,9 @@ export function guideDirectory(dialog, c, points, cam, initialKind = cam.categor
   const reaches = points.some(e=>siteFor(e)?.region);
   const steam = points.some(e=>siteFor(e)?.steam);
   const regions = steam ? steamRegions.map(name=>({name})) : reaches ? reachRegions : provinces;
-  const kinds = steam ? ['Cities','Dungeons','Landmarks','Wilderness','Interiors','Encounters','Bars','Royal courts'] : ['Cities','Towns', ...(reaches ? ['Villages','Farms','Treehouses','Districts','Bridges','Castles',
-    'Camps','Convoys','Stations','Waterways','Industry','Landmarks'] : ['Coasts']),
-    'Dungeons','Wilderness','Interiors','Encounters','Bars','Royal courts'];
+  const kinds = steam ? ['Cities','Districts','Dungeons','Landmarks','Wilderness','Interiors','Encounters','Bars','Inns','Royal courts'] : ['Cities','Towns', ...(reaches ? ['Villages','Farms','Treehouses','Districts','Bridges','Castles',
+    'Camps','Convoys','Stations','Waterways','Industry','Landmarks'] : ['Coasts','Districts']),
+    'Dungeons','Wilderness','Interiors','Encounters','Bars','Inns','Royal courts'];
   const available = points.filter((e) => !cam.hidden || e.visible);
   dialog(
     cam.journey ? 'Add a stop' : 'Explore the atlas',
@@ -125,10 +125,11 @@ export function guideDirectory(dialog, c, points, cam, initialKind = cam.categor
     const matches = [];
     for (const e of available) {
       const site = siteFor(e);
-      const venue = ['Bars', 'Royal courts'].includes(kind.value);
+      const quarter=kind.value==='Districts'&&!reaches;
+      const venue = ['Bars', 'Inns', 'Royal courts'].includes(kind.value);
       if (
         (province.value && province.value !== site?.province) ||
-        (kind.value && !venue && (site?.region
+        (kind.value && !venue && !quarter && (site?.region
           ? site.maps[0].category!==kind.value
           : !site?.maps.some(m=>m.category===kind.value)))
       )
@@ -138,7 +139,7 @@ export function guideDirectory(dialog, c, points, cam, initialKind = cam.categor
       // street plan is searchable, including buildings outside the shortlist.
       const options = site
         ? [...new Set([...site.maps, ...site.addresses.filter((m) => addressAt(c, e, m.key))])].filter(
-            (m) => !kind.value || (venue ? m.type===kind.value : m.category===kind.value),
+            (m) => !kind.value || (quarter?m.key.startsWith('realm-quarter-'):venue ? m.type===kind.value : m.category===kind.value),
           )
         : [];
       const preferredName = (m) => addressAt(c, e, m.key)?.name || savedMap(c, e, m.key)?.name || m.name;
@@ -180,31 +181,30 @@ export function guideDirectory(dialog, c, points, cam, initialKind = cam.categor
             rank: name.toLowerCase().startsWith(search.value.trim().toLowerCase()) ? 0 : 1,
             name,
             html: `<button type="button" class="site-row" data-do="${action}" data-id="${h(cam.journey ? e.id : plan.id)}">
-              ${icon(ref.type === 'Bars' ? 'Beer' : 'Crown')}<span><b>${h(name)}</b><small>${h(e.name)} · Saved · DM only</small></span>${icon('ChevronRight', 16)}</button>`,
+              ${icon(ref.type==='Inns'?'Flame':ref.type === 'Bars' ? 'Beer' : 'Crown')}<span><b>${h(name)}</b><small>${h(e.name)} · Saved · DM only</small></span>${icon('ChevronRight', 16)}</button>`,
           });
         }
       }
-      const match =
-        options.find((m) => matchesTerms([preferredName(m), m.name].join(' ').toLowerCase())) ||
-        options.find((m) =>
-          matchesTerms(
-            [m.name, m.type, m.theme, m.category, m.buildings ? '' : m.tags].join(' ').toLowerCase(),
-          ),
-        );
-      if (!match && (kind.value || !matchesTerms(''))) continue;
-      const extra = match && match.key !== e.atlasKey;
-      const name = extra ? preferredName(match) : e.name;
-      const sub = [extra ? e.name : site?.maps[0].category, site?.province, !e.visible ? 'DM only' : '']
-        .filter(Boolean)
-        .join(' · ');
-      const action = cam.journey ? 'journeyStop' : site ? 'siteScene' : 'detail';
-      const rank = name.toLowerCase().startsWith(search.value.trim().toLowerCase()) ? 0 : 1;
-      matches.push({
-        rank,
-        name,
-        html: `<button type="button" class="site-row" data-do="${action}" data-id="${e.id}" data-key="${h(match?.key)}">
-          ${icon(extra ? (match.type === 'Bars' ? 'Beer' : match.type === 'Royal courts' ? 'Crown' : glyphs[match.category]) : marker(e)[0])}<span><b>${h(name)}</b><small>${h(sub)}</small></span>${icon('ChevronRight', 15)}</button>`,
-      });
+      const named=m=>matchesTerms([preferredName(m),m.name].join(' ').toLowerCase());
+      const tagged=m=>matchesTerms([m.name,m.type,m.theme,m.category,m.buildings ? '' : m.tags].join(' ').toLowerCase());
+      const result=options.find(named)||options.find(tagged);
+      if(!result&&(kind.value||!matchesTerms('')))continue;
+      // A town may have several bars. Each venue needs its own row, while
+      // travel still offers just one stop per pin.
+      const rows=venue&&!cam.journey?options.filter(m=>named(m)||tagged(m)):[result];
+      for(const match of rows){
+        const extra=match&&match.key!==e.atlasKey;
+        const name=extra?preferredName(match):e.name;
+        const sub=[extra?e.name:site?.maps[0].category,site?.province,!e.visible?'DM only':''].filter(Boolean).join(' · ');
+        const action=cam.journey?'journeyStop':site?'siteScene':'detail';
+        const rank=name.toLowerCase().startsWith(search.value.trim().toLowerCase())?0:1;
+        const badge=extra?({Bars:'Beer',Inns:'Flame','Royal courts':'Crown'}[match.type]||glyphs[match.category]):marker(e)[0];
+        matches.push({
+          rank,name,
+          html:`<button type="button" class="site-row" data-do="${action}" data-id="${h(e.id)}" data-key="${h(match?.key)}">
+            ${icon(badge)}<span><b>${h(name)}</b><small>${h(sub)}</small></span>${icon('ChevronRight',15)}</button>`,
+        });
+      }
     }
     const p = regions.find((p) => p.name === province.value);
     $('.site-index').innerHTML =

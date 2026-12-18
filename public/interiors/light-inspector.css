@@ -1,0 +1,32 @@
+.lamp-panel {
+  min-width: 0;
+  border: 1px solid #dcb96740;
+  border-radius: 10px;
+  background: linear-gradient(140deg, #edac4810, #221b1200 58%);
+}
+.lamp-panel summary {
+  padding: 11px 14px;
+  font-weight: 650;
+  color: var(--gold);
+  cursor: pointer;
+}
+.lamp-panel summary small {
+  float: right;
+  font-weight: 500;
+  color: var(--sub);
+}
+.lamp-layout { display: grid; gap: 10px; padding: 2px 14px 14px; }
+.lamp-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr));
+  gap: 10px;
+}
+.lamp-fields .field { gap: 5px; min-width: 0; }
+.lamp-fields .field > span { font-size: 12px; }
+.lamp-fields .field small { display: inline; color: var(--sub); font-size: inherit; }
+.lamp-fields input:not([type='checkbox']) { height: 36px; padding: 6px 9px; }
+.lamp-fields input[type='color'] { padding: 3px 6px; cursor: pointer; }
+.lamp-fields input[type='color']::-webkit-color-swatch { border: 0; border-radius: 3px; }
+.lamp-layout > small { line-height: 1.5; }
+.lamp-layout .check { line-height: 1.5; }
+.lamp-layout:has([name="lamp-enabled"]:not(:checked)) > :not(:first-child) { display: none; }

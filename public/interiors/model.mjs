@@ -1,5 +1,6 @@
 import { id, clamp } from '../shared.mjs';
 import { polygon, inContour, ellipse, ribbon } from './terrain.mjs';
+import { interiorMaterials } from './materials.mjs';
 import { outdoorLabels, isGround, onStroke, surfaceLayer } from './outdoors.mjs';
 import { labyrinths } from './labyrinths.mjs';
 import { depths } from './dungeon-depths.mjs';
@@ -12,14 +13,16 @@ import { wizardTowers } from './wizard-towers.mjs';
 import { guildhouses } from './guildhouses.mjs';
 import { shops } from './shops.mjs';
 import { inns } from './inns.mjs';
+import { taproomMaps } from './taproom-maps.mjs';
 import { taverns } from './taverns.mjs';
 import { courts } from './courts.mjs';
 import { smithies } from './smithies.mjs';
-import { props } from './props.mjs';
+import { propMetadata } from './props.mjs';
 import { makeNPC } from './people.mjs';
 import { activeObjects, layerRanks } from './construction.mjs';
+import { realmMaps } from './realm-maps.mjs';
 import { atlasMaps, atlasTowns } from './atlas-expansion.mjs';
-export const catalog = new Map(props.map((p) => [p.id, p]));
+export const catalog = propMetadata;
 export const textures = {
   oak: 'Honey oak',
   stone: 'Slate',
@@ -32,6 +35,7 @@ export const textures = {
   night: 'Blue slate',
   gloom: 'Cavern stone',
   ash: 'Ash planks',
+  ...interiorMaterials,
   ...outdoorLabels,
 };
 export const tools = {
@@ -52,6 +56,7 @@ const collection = [
   ...smithies,
   ...inns,
   ...taverns,
+  ...taproomMaps,
   ...courts,
   ...shops,
   ...guildhouses,
@@ -61,6 +66,7 @@ const collection = [
   ...labyrinths,
   ...depths,
   ...atlasMaps,
+  ...realmMaps,
 ];
 const mapsByKey = new Map(collection.map((m) => [m.key, m]));
 for (const town of [...townsWithInteriors,...atlasTowns]) {
@@ -110,7 +116,13 @@ export const shape = (kind, x, y, w, h, angle = 0, more = {}) => ({
 export function prop(asset, x, y, angle = 0, scale = 1) {
   const info = catalog.get(asset);
   if (!info) throw Error('Unknown prop ' + asset);
-  return shape('prop', x, y, info.w * scale, info.h * scale, angle, { asset });
+  const opts={asset};
+  for(const key of ['structure','blocksSight','blocksMove','cover','elevation','walkable','arch','doorState'])
+    if(info[key]!=null)opts[key]=info[key];
+  if(opts.structure==='bridge') {
+    opts.walkable??=true;opts.elevation??=5;
+  }
+  return shape(info.buildKind||'prop', x, y, info.w * scale, info.h * scale, angle, opts);
 }
 export const token = (entryId, x, y) => shape('token', x, y, 1.42, 1.42, 0, { entryId });
 export const itemName = (o, lookup = () => null) =>
@@ -124,6 +136,7 @@ const floorLayers = { room: 0, floor: 0, wall: 3, window: 4, door: 4, text: 6, t
 const propLayers = { rug: 1, prop: 2, detail: 5 };
 export function layerOf(o) {
   if (o.kind === 'floor' || o.kind === 'room') return surfaceLayer(o);
+  if(o.onSurface)return 5;
   return o.kind === 'prop' ? propLayers[catalog.get(o.asset)?.layer] || 2 : (floorLayers[o.kind] ?? 2);
 }
 export function ordered(objects, level) {
@@ -172,7 +185,7 @@ export function hit(objects, p, margin = 0.1, skipLocked = false) {
   return null;
 }
 export const canLink = (o) =>
-  isRoof(o) || o.kind === 'door' || ['stairs', 'spiral-stairs', 'ladder', 'trapdoor','portal','portico'].includes(o.asset);
+  isRoof(o) || o.structure==='stairs' || catalog.get(o.asset)?.mechanism==='passage' || o.kind === 'door' || ['stairs', 'spiral-stairs', 'ladder', 'trapdoor','portal','portico'].includes(o.asset);
 export function groupCenter(items) {
   const bounds = items.reduce(
     (b, o) => [Math.min(b[0], o.x), Math.min(b[1], o.y), Math.max(b[2], o.x), Math.max(b[3], o.y)],
@@ -405,6 +418,7 @@ export function makePlan(key = 'blank', name = '', width = 80, height = 60, loca
       return add(shape('floor', p.x + ox, p.y + oy, p.w, p.h, angle, { style, outline: p.outline }));
     };
     const overview = layout.build({
+      overviewOnly,
       put,
       room,
       level,

@@ -16,6 +16,7 @@ import { beyondFields, beyondStatus, bindBeyond, linkFrom, vitalsFields, vitalsF
 import { portrait, faceChoices } from './interiors/people.mjs';
 import { atlas, bindAtlas, camera } from './atlas.mjs';
 import { builderState, mountBuilder } from './interiors/editor.mjs';
+import { interactionKinds } from './interiors/object-actions.mjs';
 import { tacticalTools } from './interiors/tactics.mjs';
 import { showAtmosphere } from './atmosphere.mjs';
 import { badge, mini } from './records.mjs';
@@ -270,6 +271,8 @@ async function refresh() {
     else if (tab === 'party' && changed('campaign','market','handouts','messages','trades','ready')) showParty();
     else if (tab === 'market' && changed('market')) showMarket();
     flagRequests();
+    if(data.objectReply && data.objectReply.id!==previous?.objectReply?.id)
+      showObjectReply(data.objectReply);
   } finally {
     checking = false;
     if (queuedRefresh && !terminal) {
@@ -355,11 +358,16 @@ function bindNameFiles() {
 function showParty() {
   $('.guest-body').innerHTML=partyPage(data);
 }
+let offerToOpen='';
 async function showMarket() {
   try {
     const { mountMarket } = await import('./treasury.mjs');
     if (terminal || tab !== 'market') return;
-    mountMarket($('.guest-body'), data.market, async (payload) => {
+    const offer=offerToOpen;
+    offerToOpen='';
+    const market=offer && data.market?{...data.market,shops:data.market.shops.slice().sort((a,b)=>
+      Number(b.id===offer)-Number(a.id===offer))}:data.market;
+    mountMarket($('.guest-body'), market, async (payload) => {
       const current = await write('/api/market', 'POST', payload);
       if (!terminal && data.sheet?.id === current.characterId) {
         sequence++;
@@ -369,6 +377,48 @@ async function showMarket() {
       return current;
     });
   } catch (e) { tell(e.message); }
+}
+function showObjectReply(reply) {
+  if(terminal||spectating()||preview)return;
+  const hero=data.sheet?.id,scene=JSON.stringify(data.sceneRef);
+  const display=()=>{
+    if(terminal||hero!==data.sheet?.id||scene!==JSON.stringify(data.sceneRef))return;
+    if(reply.read)return panel(reply.read.title,'<article class="prose" style="white-space:pre-wrap;overflow-wrap:anywhere">'+
+      h(reply.read.text)+'</article>');
+    if(reply.market) {
+      if(!data.market?.shops.some(row=>row.id===reply.market))return tell('This offer is no longer available.');
+      offerToOpen=reply.market;
+      return showTab('market');
+    }
+    tell(reply.message);
+  };
+  if(modal.open)modal.addEventListener('close',display,{once:true});
+  else display();
+}
+async function prepareObject(o,send) {
+  if(preview||spectating())return tell('This view is read-only.');
+  const scene=data.sceneRef,level=data.scene.interiors[0].floors[0];
+  const token=level.objects.find(t=>t.id===level.control?.tokenId);
+  if(!token||level.control.pending)return;
+  const info=await write('/api/move','POST',{bid:scene.bid,fid:scene.fid,tokenId:token.id,
+    request:{action:'inspect',objectId:o.id,fromX:token.x,fromY:token.y}});
+  if(terminal||tab!=='table'||data.scene?.interiors?.[0]?.floors[0]!==level||modal.open)return;
+  const labels={short:'Short rest',long:'Long rest',sit:'Sit down',stand:'Stand up',extinguish:'Extinguish light'};
+  const choices=o.canExtinguish?[...info.choices,'extinguish']:info.choices;
+  const form=(info.detail?'<p>'+h(info.detail)+'</p>':'')+
+    (choices.length>1?select('choice','Action',choices.map(k=>opt(k,labels[k]||interactionKinds[k])).join('')):'')+
+    (info.kind==='puzzle'?input('answer','One symbol or a comma-separated sequence','','autofocus maxlength="500"'):'')+
+    (info.approval?'<small>Your DM reviews this action before it takes effect.</small>':'');
+  openPartyForm(info.title,form,choices.length>1?'Continue':info.approval?'Ask DM':labels[choices[0]]||'Use object',async values=>{
+    const choice=values.choice||choices[0];
+    if(choice==='extinguish')return send({action:'extinguish',lightId:o.id});
+    const command={action:'interact',objectId:o.id,ticket:info.ticket,choice};
+    if(info.kind==='puzzle'){
+      command.answer=values.answer.trim();
+      if(!command.answer)throw Error('Enter at least one symbol.');
+    }
+    await send(command);
+  });
 }
 function showResults() {
   // Search private names alongside public descriptions without changing the table data.
@@ -542,10 +592,15 @@ function showTable(update) {
         tableKey: true,
         cameraChanged: cam=>paintMarks(box,data,cam),
         mapTools: api => tacticalTools(api),
+        interact:prepareObject,
         move: async (payload) => {
+          const characterId=data.sheet?.id;
           const result = await write('/api/move', 'POST', payload);
           if (result.pending) tell('Sent to the DM for approval');
+          if (checking) queuedRefresh=true;
           await refresh();
+          if(payload.request.action==='interact'&&!result.pending&&data.sheet?.id===characterId&&
+            data.sceneRef?.bid===payload.bid&&data.sceneRef?.fid===payload.fid)showObjectReply(result);
         },
         detail,
         report: (e) => tell(e.message),

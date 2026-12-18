@@ -32,6 +32,12 @@ async function start(dm,app={}) {
   if(dm) {
     const seed=()=>{
       const campaign=seedTable();
+      if(!online)campaign.interiors[0].floors[0].objects.push(
+        {id:'postbox',kind:'prop',asset:'culture-elven-chest',x:13,y:5.5,w:1,h:.84,angle:0,
+          note:'PRIVATE INK',interaction:{kind:'read',approval:false,title:'The post',text:'Ferry leaves at sunset.'}},
+        {id:'lamp',kind:'prop',asset:'glow-empire',x:12,y:4,w:1.5,h:1.5,angle:0},
+        {id:'mortar',kind:'prop',asset:'home-mortar',x:11,y:5.4,w:.34,h:.32,angle:0},
+        {id:'flame',kind:'prop',asset:'fx-flame',x:9,y:5,w:2,h:2,angle:0});
       if(!online) Object.assign(campaign.entries.find(e=>e.id==='b'),{
         species:'Dwarf',classLevel:'Fighter 3',ac:14,passive:12,initiativeBonus:2,speed:'30 ft.',
         scores:[16,14,13,9,12,10],proficiency:2,face:2,details:{}
@@ -46,8 +52,12 @@ async function start(dm,app={}) {
   const debug=port.address().port;
   await new Promise(resolve=>port.close(resolve));
   app.tools='http://127.0.0.1:'+debug;
+  // Three test windows can cover the host completely while a player waits for
+  // approval. Keep the two disposable renderers producing frames for captures.
+  const capture=process.env.JOIN_SHOTS?
+    ' --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-features=CalculateNativeWinOcclusion':'';
   app.proc=spawn(program,[],{windowsHide:true,stdio:'ignore',env:{...process.env,LOREKEEP_HOME:home,LOREKEEP_GUEST_PORT:'0',
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+debug}});
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+debug+capture}});
   await wait(()=>fetch(app.tools+'/json/version').then(r=>r.ok).catch(()=>false),'temporary profile');
   app.browser=await chromium.connectOverCDP(app.tools,{timeout:10000});
   app.page=await wait(()=>app.browser.contexts().flatMap(c=>c.pages()).find(p=>p.url().startsWith('http://127.0.0.1:')),'local window');
@@ -157,7 +167,7 @@ async function playerAssets(table) {
     } else if(path.endsWith('.css')) assert.match(type,/text\/css/);
     else if(path.endsWith('.woff2')) assert.match(type,/font\/woff2/);
     else {
-      assert.match(path,/^\/art\/(people|floors|keep|monsters|kin|animals|wonders|homestead|lineages|prop-sheet|scenes)\.png$/);
+      assert.match(path,/^\/art\/(people|floors|keep|monsters|kin|animals|wonders|homestead|lineages|prop-sheet|decor-\d{1,2}|scenes)\.png$/);
       assert.match(type,/image\/png/);
     }
   }
@@ -372,6 +382,23 @@ try {
   assert.equal(await table.run('fetch("/api/backup").then(r=>r.status)'),403);
   assert.equal(await table.run('fetch("/__lorekeep/start").then(r=>r.text())'),'{}');
   await table.screenshot('map');
+  if(!online){
+    await table.until("performance.getEntriesByType('resource').some(e=>e.name.includes('/art/decor-'))",'decoration textures');
+    assert.equal(await table.run("fetch('/api/table').then(r=>r.text()).then(s=>/PRIVATE INK|Ferry leaves/.test(s))"),false);
+    const pt=await table.run(`(()=>{
+      const c=document.querySelector('#table-map canvas[tabindex]'),b=c.getBoundingClientRect();
+      const p=c.getContext('2d').getTransform().transformPoint(new DOMPoint(13,5.5));
+      return {x:b.x+p.x*b.width/c.width,y:b.y+p.y*b.height/c.height};
+    })()`);
+    for(const type of ['mousePressed','mouseReleased'])await table.send('Input.dispatchMouseEvent',{...pt,type,button:'left',clickCount:1});
+    await table.visible('dialog[open] [type=submit]');
+    await table.click('dialog[open] [type=submit]');
+    await table.until("document.querySelector('dialog[open]')?.innerText.includes('Ferry leaves at sunset.')",'private letter receipt');
+    assert.equal(await table.run("document.body.innerText.includes('PRIVATE INK')"),false);
+    await table.screenshot('read-in-app');
+    await table.click('dialog[open] [data-do=close]');
+    console.log('PASS Native decoration textures and object interaction, note stayed private');
+  }
   console.log('PASS Two independent desktop apps, invalid input, group code, matching number, host approval, shared map and no private access');
   await table.click('.guest-nav [data-id=sheet]');
   await table.visible('.hero-sheet [data-hero=pop]');

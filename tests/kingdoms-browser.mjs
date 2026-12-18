@@ -65,7 +65,12 @@ try {
   assert((await q('#site-floor option').count()) > 1);
   await close();
   await act('bars');
-  assert.equal(await q('.site-index button').count(), 8);
+  assert.equal(await q('.site-index button').count(), 20);
+  await q('#site-kind').selectOption('Districts');
+  assert.equal(await q('.site-index [data-key^="realm-quarter-"]').count(),17);
+  await q('#site-kind').selectOption('Inns');
+  for(const key of ['hotel','adventurer','seaside'])
+    assert.equal(await q('.site-index [data-key="'+key+'"]').count(),1,key);
   await q('#site-kind').selectOption('Royal courts');
   assert.equal(await q('.site-index button').count(), 5);
   await q('#site-kind').selectOption('Bars');
@@ -97,7 +102,7 @@ try {
   );
   await q('dialog [data-section=Bars]').click();
   assert.equal(await field('locationId').inputValue(), target.id);
-  assert.equal(await q('.map-card').count(), 8);
+  assert.equal(await q('.map-card').count(), 20);
   await field('staff').uncheck();
   await field('name').fill('Plover and Crow');
   await submit();
@@ -107,7 +112,7 @@ try {
   await q('header [data-do=nav][data-id=atlas]').click();
   if (!(await q('.realm-marker').count())) await layer();
   await act('bars');
-  assert.equal(await q('.site-index button').count(), 9);
+  assert.equal(await q('.site-index button').count(), 21);
   await q('#site-find').fill('Plover and Crow');
   assert.equal(await q('.site-index button').count(), 1);
   assert.equal(await q('.site-index button').getAttribute('data-do'), 'openInterior');

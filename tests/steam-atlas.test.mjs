@@ -68,7 +68,7 @@ test('All city shortcuts lead to real rooms, the Sky Tower has a return and visi
     assert.equal(playableMap(c,e,e.atlasKey),p);
     count+=s.maps.length;
   }
-  assert.equal(count,120);
+  assert.equal(count,152);
   validateLibrary([c]);
 });
 

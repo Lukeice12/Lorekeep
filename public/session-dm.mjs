@@ -192,9 +192,11 @@ export function sessionActions(host) {
     srReview:index=>{
       const item=requests(campaign())[+index];
       if(!item)throw Error('This request has expired.');
-      dialog('Review '+item.kind,'<p class="prose">'+h(item.label)+'</p>'+
+      const interact=item.request?.action==='interact';
+      dialog(interact?'Review player action':'Review '+item.kind,'<p class="prose">'+h(item.label)+'</p>'+
         select('choice','Decision',opt('yes',item.kind==='event'?'Apply event':'Approve')+opt('no',item.kind==='event'?'Dismiss event':'Decline')),
-        v=>commit(c=>decideRequest(c,item,v.choice==='yes'),'Decision saved'),'Confirm');
+        v=>interact&&v.choice==='yes'?host.approveInteraction(item.bid,item.fid,item):
+          commit(c=>decideRequest(c,item,v.choice==='yes'),'Decision saved'),'Confirm');
     },
   };
 }

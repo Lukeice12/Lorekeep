@@ -1,4 +1,6 @@
 import { underpaint, outdoorTile, grassTufts, rockChips } from './outdoor-tiles.mjs';
+import { materials } from './materials.mjs';
+import { hallTile } from './material-halls.mjs';
 
 // Free-form floor patches use fractional vertices, so edit, copy and rotation retain the original contour.
 export function polygon(points) {
@@ -125,6 +127,7 @@ export function ribbon(width, points) {
 }
 
 export const terrainColors = {
+  ...Object.fromEntries([...materials.values()].filter(m => !m.outdoor).map(m => [m.id, '#' + m.palette[1]])),
   gloom: '#24222a',
   grass: '#6e8644',
   pine: '#3a6543',
@@ -290,8 +293,9 @@ function soilDetails(ink, key) {
 
 export function terrainTile(key) {
   // Retain the original 384px contract for direct callers of the two shared styles.
-  if (key === 'pine' || key === 'cobble') return outdoorTile(key, 384);
+  if (key === 'pine' || key === 'cobble' || materials.get(key)?.outdoor) return outdoorTile(key, 384);
   const ink = underpaint(key, 384);
+  if (materials.has(key)) return hallTile(key, ink);
   const { scatter, canvas } = ink;
   if (key === 'grass' || key === 'field') {
     const green = key === 'grass';

@@ -157,6 +157,13 @@ export function publishDownloads(release, request, resume = false) {
     '## Lorekeep for Windows 10 and 11 (x64)',
     '[**Download the Windows installer**](' + link + files.assets[0].name + ') · [Portable ZIP](' + link + files.assets[2].name + ')',
     'Windows updates are automatic and require no GitHub account. If version 0.1.12 asks you to connect GitHub, close Lorekeep and run the installer once. Future updates install when you close the app. Portable copies update manually.',
+    ...(files.version === '0.1.14' ? [
+      "### Decoration and mapping",
+      "- Open **World builder → Furnish → Browse decorations** for 1,967 new drawn objects and 34 ambient effects. Filter by culture, location or trade. Adjust materials, fabrics and condition, align groups and save favourites.",
+      "- **Auto furnish** fits 175 room plans around existing objects and entrances. Pin a detail, reroll and apply the result in one undoable edit. **Arrangements** contains 316 editable groups.",
+      "- **Map library → Districts** leads to 17 new neighbourhoods with 51 enterable buildings. **Bars** and **Inns** include 15 new venues with optional hosts and menus. Existing maps are preserved.",
+      "- Light an enclosed room with one central fixture. In **Edit → Light**, set range, direction, colour, bounce, flicker and automatic night switching. Attach player actions under **Interaction** and review requests before they resolve.",
+      "- Try 112 new materials, 46 scatter mixes, functioning architectural pieces, bridges, railway borders and 30 dungeon themes. The [mapping guide](https://github.com/Lukeice12/Lorekeep/blob/main/MAPPING-UPDATE.md) includes setup, controls and play tips."] : []),
     ...(files.version === '0.1.12' ? ['### Rules library and shared character tools',
       'Open **Rules library** in the sidebar to search by edition, create homebrew and review a character link. Players can offer one saved option to a DM. **Shared at table** lists the rules a DM has approved.',
       'Explore **Inventory → Browse equipment** for magic items and charges, **Extras** for companions and Wild Shape, and **Manage** for earlier classes, revised classes and Blood Hunter. Choose a sheet and dice style beside Manage.',

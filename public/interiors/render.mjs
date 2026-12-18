@@ -1,8 +1,11 @@
+import { drawPathEdges } from './materials.mjs';
 import { terrainTile, terrainColors } from './terrain.mjs';
 import { outdoorTiles, outdoorTile, outdoorRepeat } from './outdoor-tiles.mjs';
 import { routePoint, isGround, isOutdoor, coversMap } from './outdoors.mjs';
 import { propSVG } from './props.mjs';
 import { cells } from './prop-sheet.mjs';
+import { paintPages,clearPaintPages } from './decor-raster.mjs';
+import { decorCells,miniCells } from './decor-sheets.mjs';
 import { catalog, bounds, radians, ordered, populatedBounds } from './model.mjs';
 import { isAddress } from './large-towns.mjs';
 import { hasUnlitArt, paintNight, releaseLighting } from './lighting.mjs';
@@ -35,6 +38,7 @@ export function endScene() {
       img.removeAttribute('src');
     }
     assets.clear();
+    clearPaintPages();
     retainedArtwork.clear();
     uriCache.clear();
     for (const tile of tiles.values()) tile.width = 0;
@@ -44,10 +48,16 @@ export function endScene() {
     fieldSource = fieldTile = gridTile = null;
   }, 30_000);
 }
-export function propURI(key, unlit = false) {
-  const id = unlit ? 'unlit:' + key : key;
-  if (!uriCache.has(id))
-    uriCache.set(id, 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(propSVG(key, unlit)));
+export function propURI(key, unlit = false, paint = null) {
+  const id = (unlit ? 'unlit:' : '') + key + ':' + (paint?.finish||'')+':'+(paint?.wear||'')+':'+(paint?.fabric||'');
+  if (!uriCache.has(id)) {
+    uriCache.set(id, 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(propSVG(key, unlit, paint)));
+    if (uriCache.size > 192) uriCache.delete(uriCache.keys().next().value);
+  } else {
+    const hit=uriCache.get(id);
+    uriCache.delete(id);
+    uriCache.set(id,hit);
+  }
   return uriCache.get(id);
 }
 function getImage(url, redraw) {
@@ -75,12 +85,27 @@ function getImage(url, redraw) {
 // At overview scale a town can have hundreds of tiny props. Avoid keeping
 // a full SVG document and texture per design. Keep the original close-up
 // path and use it as a fallback if the texture fails to load.
-const sheetURL = '/art/prop-sheet.png';
-function drawProp(g, o, x, y, density, redraw) {
+function overviewCell(o,unlit,density,thumbnail){
+  const box=!unlit && !(o.wear || o.finish || o.fabric) && (cells[o.asset] || decorCells[o.asset]);
+  // A gallery card is backed by a 2× canvas. Reusing the overview page
+  // avoids decoding every collection when scrolling past tiny venue cards.
+  if(box&&thumbnail&&miniCells[o.asset])return miniCells[o.asset];
+  if(!box||o.w*density>box[2]*.75||o.h*density>box[3]*.75)return null;
+  const mini=miniCells[o.asset];
+  if(mini&&o.w*density<=mini[2]*(density<9?1.14:.86)&&o.h*density<=mini[3]*(density<9?1.14:.86))return mini;
+  return box;
+}
+function drawProp(g, o, x, y, density, redraw, night, painted, thumbnail) {
+  const part=painted?.get(o);
+  if(part&&!part.error) {
+    if(part.canvas)g.drawImage(part.canvas,part.sx,part.sy,part.w,part.h,x,y,o.w,o.h);
+    return;
+  }
   // The shared overview sheet contains the lit artwork only.
-  const unlit = hasUnlitArt(o);
-  const box = !unlit && cells[o.asset];
-  if (box && o.w * density <= box[2] * 0.75 && o.h * density <= box[3] * 0.75) {
+  const unlit = hasUnlitArt(o,night);
+  const box = overviewCell(o,unlit,density,thumbnail);
+  if (box) {
+    const sheetURL = box.length===5?'/art/decor-'+box[4]+'.png':'/art/prop-sheet.png';
     const sheet = getImage(sheetURL, redraw);
     if (sheet) {
       g.drawImage(sheet, box[0], box[1], box[2], box[3], x, y, o.w, o.h);
@@ -88,7 +113,7 @@ function drawProp(g, o, x, y, density, redraw) {
     }
     if (!assets.get(sheetURL)?.img.complete) return;
   }
-  const img = getImage(propURI(o.asset, unlit), redraw);
+  const img = getImage(propURI(o.asset, unlit, o), redraw);
   if (img) g.drawImage(img, x, y, o.w, o.h);
 }
 export function cameraFit(plan, level, size, all = false, player = false) {
@@ -258,6 +283,12 @@ function texture(ctx, key, redraw, ground = null) {
     }
     tiles.set(key, t);
   }
+  const fresh=tiles.get(key);
+  tiles.delete(key);tiles.set(key,fresh);
+  if(tiles.size>48){
+    const oldest=tiles.keys().next().value;
+    tiles.get(oldest).width=0;tiles.delete(oldest);
+  }
   const vary = ground && naturalGround.has(key);
   const source = vary ? variedGround(tiles.get(key)) : tiles.get(key);
   const patt = ctx.createPattern(source, 'repeat');
@@ -375,6 +406,7 @@ function drawStroke(g, o, plan, px, redraw, grid, highlight) {
     stripe(g, w * 0.53, '#43230e6e');
     stripe(g, w * 0.32, texture(g, 'dirt', redraw));
   }
+  if (o.layer === 'path') drawPathEdges(g,o,px);
   if (grid) strokeGrid(g, w, px);
 }
 // Paint architecture once at close-up resolution. The small canvases use
@@ -751,19 +783,7 @@ function drawGrid(g, x1, y1, x2, y2, px, over) {
   }
   g.stroke();
 }
-const dayLights = new Set([
-  'brazier',
-  'hearth',
-  'fireplace',
-  'lantern',
-  'chandelier',
-  'candle',
-  'candles',
-  'candelabra',
-  'campfire',
-  'oven',
-  'forge',
-]);
+
 
 // Index large, stable storeys in 24-square sections. A replaced object list
 // releases its index and large background images stay in a single bucket.
@@ -886,7 +906,7 @@ function drawRuins(g,o,redraw) {
 function scenery(scene, view, redraw) {
   const { backdrop, sorted, level, w, h, ratio } = scene;
   const { cam, grid, night, selected, hover, ghost, moving } = view;
-  if (!backdrop || !cam || !sorted || sorted.length < 200 || level.sight || level.layers ||
+  if (!backdrop || !cam || !sorted || sorted.length < 200 || level.layers ||
       ghost?.length || (moving && [...moving.values()].some(o => o.kind !== 'token'))) return;
   // Keep the normal renderer for continuous zoom and very large displays.
   const last = backdrop.last;
@@ -898,6 +918,8 @@ function scenery(scene, view, redraw) {
     backdrop.sorted = sorted;
     backdrop.key = null;
     backdrop.supported = !sorted.some(o => o.artId || o.layerId || o.renderRank != null);
+    backdrop.canopies=sorted.some(o=>catalog.get(o.asset)?.canopy||['tree','oak-tree','fir'].includes(o.asset));
+    backdrop.emitters=new Set(sorted.filter(o=>catalog.get(o.asset)?.invisible).map(o=>o.id));
     backdrop.terrain = new Set(sorted.filter(o => isOutdoor(o) || o.route).map(o => o.id));
   }
   if (!backdrop.supported) return;
@@ -905,7 +927,9 @@ function scenery(scene, view, redraw) {
   // other handles. A change to one of them must refresh the scenery as well.
   const active = selected && [...selected].filter(id => backdrop.terrain.has(id));
   const key = JSON.stringify([w, h, ratio, cam.px, grid, night, imageRevision,
-    backdrop.terrain.has(hover) && hover, active, active?.length && selected.size === 1]);
+    backdrop.terrain.has(hover) && hover, active, active?.length && selected.size === 1,
+    backdrop.canopies&&moving&&[...moving.values()].map(o=>[o.id,o.x,o.y]),
+    view.showEmitters,backdrop.emitters && selected && [...selected].filter(id=>backdrop.emitters.has(id))]);
   if (backdrop.key === key) {
     const dx = (backdrop.cx - cam.cx) * cam.px * ratio;
     const dy = (backdrop.cy - cam.cy) * cam.px * ratio;
@@ -984,7 +1008,11 @@ function paintMap(g, scene, view, redraw, sceneryOnly, background) {
   }
   const hasGround = stacks[0].some(isGround);
   const night = view.night === true;
-  const lightSources = [];
+  const painted=background?null:paintPages(visibles,level.id||level,o=>{
+    if(!catalog.has(o.asset)||o.artId)return null;
+    const unlit=!!hasUnlitArt(o,night);
+    return overviewCell(o,unlit,px*ratio,scene.thumbnail)?null:unlit;
+  },()=>{imageRevision++;redraw?.()});
   const rank = layerRanks(level), layers = layersOf(level);
   const passes = Array.from({length:64},()=>[]);
   const wallRank=layers.findIndex(l=>l.id==='walls');
@@ -995,23 +1023,9 @@ function paintMap(g, scene, view, redraw, sceneryOnly, background) {
   const shadeAt=Math.min(...[...stacks[6],...stacks[7]].map(rank),Math.max(10,layers.length-2));
   for (let pass = 0; pass < passes.length; pass++) {
     if (sceneryOnly && pass === shadeAt) return;
-    if (background && pass < shadeAt) {
-      if (!night && lighting)
-        for (const { o } of passes[pass])
-          if (!o.unlit && dayLights.has(o.asset) && !isBroken(o)) lightSources.push(o);
-      continue;
-    }
-    if (pass === shadeAt && night) paintNight(g, all.filter(o=>!isBroken(o)), catalog, scene, cam);
-    else if (pass === shadeAt && lighting) {
-      for (const o of lightSources) {
-        const r = o.asset === 'candle' ? 1.5 : 2.9;
-        const glow = g.createRadialGradient(o.x, o.y, 0, o.x, o.y, r);
-        glow.addColorStop(0, '#ffb3415c');
-        glow.addColorStop(0.4, '#ffaf3a24');
-        glow.addColorStop(1, '#ff990000');
-        fill(g, o.x - r, o.y - r, r * 2, r * 2, glow);
-      }
-    }
+    if (background && pass < shadeAt) continue;
+    if (pass===shadeAt && (night||lighting||level.dark))
+      paintNight(g,all,catalog,scene,cam,{night,redraw,sight:view.showFog===false ? undefined : view.sight,animate:!!scene.sorted && level.motion!==false && view.motion!==false && !moving && !ghost.length});
     for (const {index,o} of passes[pass]) {
       local(g, o);
       const x = -o.w / 2,
@@ -1059,6 +1073,9 @@ function paintMap(g, scene, view, redraw, sceneryOnly, background) {
           g.fillStyle = swatches[o.style] || swatches.oak;
           g.fill();
         }
+        if(o.roadTrim&&level.sight) {
+          g.save();g.clip();drawPathEdges(g,o,px);g.restore();
+        }
         g.shadowColor = 'transparent';
         if (material && typeof material !== 'string') {
           g.fillStyle = material;
@@ -1093,9 +1110,30 @@ function paintMap(g, scene, view, redraw, sceneryOnly, background) {
         if (o.kind === 'room' && isOutdoor(o)) roomBorder(g, o);
         if (o.structure || o.elevation) constructionDetails(g,o,px);
       } else if (index === 3) {
-        if (o.kind === 'wall') wall(g, o.w, o.h);
-        else roomBorder(g, o);
-      } else if (index === 4) opening(g, o);
+        if (o.kind !== 'wall') roomBorder(g,o);
+        else if(catalog.get(o.asset)?.buildKind==='wall'){
+          if(o.flip)g.scale(-1,1);
+          drawProp(g,o,x,y,px*ratio,redraw,night,painted,scene.thumbnail);
+        } else wall(g, o.w, o.h);
+      } else if (index === 4) {
+        const custom=catalog.get(o.asset)?.buildKind===o.kind;
+        if(!custom || o.doorState==='broken')opening(g,o);
+        else if(o.arch){
+          fill(g,x,-.18,o.w,.36,'#bba181');
+          drawProp(g,o,x,y,px*ratio,redraw,night,painted,scene.thumbnail);
+        }
+        else {
+          const open=o.doorState==='open'&&!o.hidden;
+          fill(g,x,y,o.w,o.h,open?'#af906c':'#35211e');
+          if(o.flip)g.scale(-1,1);
+          if(open){
+            fill(g,x,y*.5,o.w,o.h*.5,'#c7af86');
+            g.translate(x,0);
+            g.rotate(-Math.PI*.48);
+            drawProp(g,o,0,y,px*ratio,redraw,night,painted,scene.thumbnail);
+          }else drawProp(g,o,x,y,px*ratio,redraw,night,painted,scene.thumbnail);
+        }
+      }
       else if (index === 7) {
         const e = people.get(o.entryId);
         if (e) {
@@ -1106,6 +1144,17 @@ function paintMap(g, scene, view, redraw, sceneryOnly, background) {
           if (level.control?.tokenId === o.id) {
             g.shadowColor = 'transparent';
             circle(g, o.w / 2 + 0.12, '', level.control.pending ? '#efbf75' : '#88e7cc', 2.5 / px);
+          }
+          if(o.sitting||o.seated){
+            g.save();
+            g.translate(-o.w*.38,o.w*.33);
+            const size=clamp(10/px,.17,.3);
+            g.scale(size,size);
+            g.shadowColor='transparent';
+            circle(g,1,'#15322c','#a5d9bb',.11);
+            fill(g,-.47,-.61,.2,.77,'#e1f4d9');fill(g,-.42,-.07,.94,.24,'#e1f4d9');
+            fill(g,-.43,.16,.18,.4,'#e1f4d9');fill(g,.29,.16,.18,.4,'#e1f4d9');
+            g.restore();
           }
           if (o.carryingLight || (o.lightRadius && usesNightSight(level) && !o.hidden)) {
             g.save();
@@ -1123,15 +1172,27 @@ function paintMap(g, scene, view, redraw, sceneryOnly, background) {
         }
       } else if (index === 6) label(g, o, o.name, o.h * 0.62);
       else if (catalog.has(o.asset) || art) {
-        g.shadowColor = '#120802a6';
-        g.shadowBlur = clamp(px * 0.085, 1, 7) * ratio;
-        g.shadowOffsetY = Math.min(8, px * 0.09) * ratio;
+        const meta=catalog.get(o.asset);
+        if(meta?.invisible) {
+          if(!view.showEmitters){g.restore();continue;}
+          const focus=selected?.has(o.id)||ghost.includes(o);
+          g.globalAlpha*=focus ? .9 : .68;
+          if(!focus){const shrink=Math.min(1,1.1/Math.max(o.w,o.h));g.scale(shrink,shrink)}
+        }
+        if((meta?.canopy || o.asset==='oak-tree' || o.asset==='tree' || o.asset==='fir') &&
+            stacks[7].some(t=>!t.hidden && ((t.x-o.x)/o.w)**2+((t.y-o.y)/o.h)**2<.24))g.globalAlpha*=.28;
+        // A subpixel contact shadow on a crowded district costs a temporary
+        // blurred surface per tiny object. Keep it on landmarks and close ups.
+        if(visibles.length<380||px*ratio>=10||Math.max(o.w,o.h)*px*ratio>46){
+          g.shadowColor = '#120802a6';
+          g.shadowBlur = clamp(px * 0.085, 1, 7) * ratio;
+          g.shadowOffsetY = Math.min(8, px * 0.09) * ratio;
+        }
         if (o.flip) g.scale(-1, 1);
         if (art) {
           const img=getImage(art.image,redraw);
           if (img) g.drawImage(img,x,y,o.w,o.h);
-        } else drawProp(g, o, x, y, px * ratio, redraw);
-        if (!night && !o.unlit && dayLights.has(o.asset)) lightSources.push(o);
+        } else drawProp(g,o,x,y,px*ratio,redraw,night,painted,scene.thumbnail);
       }
       if (o.durability?.hp > 0 && o.durability.hp < o.durability.max) {
         g.strokeStyle='#25120cc9';g.lineWidth=.065;

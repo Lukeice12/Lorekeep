@@ -72,7 +72,7 @@ internal sealed class TableWindow : Form {
         "connect-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; " +
         "object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n";
     private static readonly Regex Module = new Regex(@"\A/(guest/(guest|part)|desktop/(app|part))-[A-Za-z0-9_-]{8}\.mjs\z");
-    private static readonly Regex Images = new Regex(@"\A/art/(people|floors|keep|monsters|kin|animals|wonders|homestead|lineages|prop-sheet|scenes)\.png\z");
+    private static readonly Regex Images = new Regex(@"\A/art/(people|floors|keep|monsters|kin|animals|wonders|homestead|lineages|prop-sheet|decor-\d{1,2}|scenes)\.png\z");
     private static readonly Regex Maps = new Regex(@"\A/art/((coast|embersea|reaches)(-terrain)?|reaches-cover|steam-(world|terrain))\.png\z");
     private static readonly Regex Reads = new Regex(@"\A/api/(session|table|sheet/(mine|events)|state|health)\z");
     private static readonly Regex Submissions = new Regex(@"\A/api/(admission|join|logout|party|rolls|market|move|beyond|room|sheet/(build|play|portrait|window|library|companions))\z");

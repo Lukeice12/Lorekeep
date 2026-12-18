@@ -91,6 +91,8 @@ import { bindBeyond } from './beyond-ui.mjs';
 import { recordBattle } from './battle.mjs';
 import { battleActions } from './battle-dm.mjs';
 import { mechanismActions, moveRoutes, mechanismButton } from './mechanisms-dm.mjs';
+import { effects as objectEffects, roomAt as objectAt } from './mechanisms.mjs';
+import { interactionSummary, triggerKinds } from './interiors/object-actions.mjs';
 import * as hostTools from './hosting.mjs';
 import { templates, assistant, clearAssistantDrafts, draftFor, directPrompt, proposal, mapProposal } from './assistant.mjs';
 import { present, receive } from './table.mjs';
@@ -394,6 +396,7 @@ function stoppedPresenting() {
 function builderHost() {
   return {
     remote,
+    approveInteraction,
     mapResized:moveRoutes,
     objectTools:(o,e,plan,floor)=>ui.player?'':mechanismButton(campaign(),plan,floor,o),
     sceneTools:(plan,floor)=>ui.player?'':mechanismButton(campaign(),plan,floor)+(ui.runMode?'':btn('runSession','Play','','','','Run session')),
@@ -699,8 +702,41 @@ const referenceHost = {
 function renderNPCs() {
   if (!ui.player && !tableKey) mountNpcRoster(campaign(),ui);
 }
+function approveInteraction(bid,fid,token) {
+  const c=campaign(), q=token.request, where={bid,fid,source:q.objectId};
+  const {source,floor}=objectAt(c,where);
+  if(!source || q.action!=='interact')throw Error('This object was removed. Decline the request instead.');
+  const action=source.interaction;
+  const trigger=triggerKinds.includes(q.kind) && c.mechanisms?.find(r=>r.id===action?.target);
+  const target=trigger && objectAt(c,trigger).target;
+  const name=c.entries.find(e=>e.id===q.characterId)?.name;
+  const description=trigger?trigger.name+' · '+objectEffects[trigger.effect]+
+    (target?' · '+(target.name||target.asset||target.kind):'')+
+    (trigger.consume?' · Consumes key':''):(action?.title||'');
+  dialog('Approve player action?',
+    '<strong>'+h(name)+'</strong><p>'+h(interactionSummary(floor,token))+'</p>'+
+    (description?'<small>'+h(description)+'</small>':'')+
+    (q.answer?'<p>Submitted combination<br>'+h(q.answer)+'</p>':'')+
+    (trigger?.effect==='show'||target?.hidden?'<p class="import-notice">This trigger can reveal a hidden object or character to the party.</p>':'')+
+    (trigger&&['open','toggle','alarm','harm','loot'].includes(trigger.effect)?
+      '<small>Linked automatic triggers can also run, including any prepared reveals.</small>':'')+
+    (action?.kind==='read'?'<p class="prose">'+h(action.text)+'</p>':''),
+    async()=>{
+      if(savePending)throw Error('A save is already in progress.');
+      savePending=true;
+      try {
+        await roomRequest({action:'approveObject',campaignId:c.id,bid,fid,tokenId:token.id,requestId:q.id});
+        state=await request('/api/state');
+        sheetsChanged();
+        dismiss();
+        draw();
+        notify('Player action approved');
+      } finally {savePending=false;}
+    },'Approve action');
+}
 function sessionHost() {
   return {campaign,ui,dialog,dismiss,go,confirmAction,notify,draw,editEntry,commit,report,remote,camera,renderNPCs,
+    approveInteraction,
     open:(bid,fid)=>builderHost().open(bid,fid),
     checkpoint:label=>request('/api/checkpoints','POST',{action:'save',campaignId:campaign().id,
       revision:state.revision,label:label.slice(0,120)})};
@@ -2210,6 +2246,8 @@ try {
       '#builder/courts': 'Royal courts',
       '#builder/towns': 'Towns',
       '#builder/cities': 'Cities',
+      '#builder/districts': 'Districts',
+      '#builder/inns': 'Inns',
       '#builder/dungeons': 'Dungeons',
       '#builder/towers': 'Towers',
       '#builder/encounters': 'Encounters',

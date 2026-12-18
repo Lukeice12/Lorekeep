@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import {workshopSession} from './workshop-session.mjs';
+import {catalog,shape} from '../public/interiors/model.mjs';
+
+await workshopSession('Furnish',level=>{
+  level.objects=[shape('room',14,10,19,15,0,{style:'oak'})];
+},async({p,q,edit,read,change,place,point,shot})=>{
+  const dc=key=>q('[data-dc="'+key+'"]').first().click();
+  const field=name=>q('.decor-window select[name="'+name+'"]');
+  await shot('decor-sidebar');
+  const size=await q('.build-sidebar').boundingBox();
+  await q('.dc-resize').press('ArrowRight');
+  assert.ok((await q('.build-sidebar').boundingBox()).width>size.width);
+  await edit('decor');
+  const cards=q('.dc-cards article');
+  assert.equal(await cards.count(),48);
+  assert.equal(await q('.dc-total').textContent(),catalog.size.toLocaleString('en-US')+' objects');
+  await q('[data-dc=page][data-key="1"]').click();
+  await dc('clear');
+  await field('culture').selectOption('elven');
+  await q('[data-dc=view][data-key=culture-elven-table]').click();
+  await field('paint-wear').selectOption('overgrown');
+  await shot('decor-library');
+  await field('collection').selectOption('new');
+  await q('.dc-edit input').fill('Canopy inn');
+  await q('.dc-edit form button[type=submit]').click();
+  assert.ok((await q('.dc-shortcuts').textContent()).includes('Canopy inn'));
+  await dc('rotate');
+  await dc('place');
+  await change(()=>place());
+  let o=read().at(-1);
+  assert.equal(o.angle,90);assert.equal(o.wear,'overgrown');assert.equal(o.asset,'culture-elven-table');
+  await p.keyboard.press('Escape');
+  await edit('directory');
+  await edit('find',o.id);
+  await edit('decorEdit');
+  await field('sibling').selectOption('culture-beastfolk-table');
+  await field('paint-wear').selectOption('frozen');
+  await change(()=>dc('apply'));
+  assert.equal(read().at(-1).asset,'culture-beastfolk-table');
+  assert.equal(read().at(-1).wear,'frozen');
+  await change(()=>edit('undo'));
+  assert.equal(read().at(-1).asset,'culture-elven-table');
+  await edit('recent');
+  assert.ok(await q('[data-w=prop][data-id=culture-elven-table]').count());
+  await edit('decor');
+  await dc('clear');
+  await field('biome').selectOption('autumn');
+  await p.setViewportSize({width:1280,height:768});
+  await shot('decor-woods');
+  for(const key of ['.decor-window','.dc-head','.dc-body','.dc-detail','.dc-rail','.dc-middle','.dc-cards']) {
+    assert.ok(await q(key).evaluate(e=>e.scrollWidth<=e.clientWidth+1),key+' fits');
+  }
+  await dc('close');
+  await edit('side','terrain');
+  await edit('terrainMode','path');
+  await q('#paint-edge').selectOption('rail');
+  await edit('land','cobble');
+  await change(async()=>{
+    await p.mouse.move(...await point(-95,-80));
+    await p.mouse.down();
+    await p.mouse.move(...await point(140,90),{steps:17});
+    await p.mouse.up();
+  });
+  assert.equal(read().at(-1).pathEdge,'rail');
+  await p.reload();
+  await edit('directory');
+  await edit('find',read().at(-1).id);
+  await change(()=>q('#stroke-edge').selectOption('runes'));
+  assert.equal(read().at(-1).pathEdge,'runes');
+});
+console.log('PASS paged library, filters, collection, preview, placement, variants, recent decorations, undo, rail and rune path edges.');
