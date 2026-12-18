@@ -1614,7 +1614,7 @@ function mapForm(edit) {
     edit ? 'Save map' : 'Create map',
   );
 }
-// The host checks for signed private releases. Progress messages must leave
+// The host checks for signed public releases. Progress messages must leave
 // the rest of the workspace and any open editor intact.
 const downloadPage = 'https://github.com/Lukeice12/Lorekeep-Downloads';
 let appUpdates;
@@ -1632,7 +1632,6 @@ function showUpdateStatus() {
     downloading: `Downloading Lorekeep ${next} · ${progress.value}%`,
     ready: `Lorekeep ${next} is ready and will install when you close the app.`,
     current: 'Lorekeep is up to date.',
-    auth: 'Sign in with Git for Windows using an account with access to Lorekeep-Downloads, or connect a read-only token.',
     limited: 'GitHub temporarily limited update requests. Try again later.',
     error: 'Couldn’t update Lorekeep. Try again later.',
     portable: 'Portable version. Install Lorekeep with the Windows installer (.msi) to get automatic updates.',
@@ -1643,14 +1642,12 @@ function showUpdateStatus() {
   if (controls.hidden) return controls.replaceChildren();
   if (!controls.childElementCount)
     controls.innerHTML = `${check('automaticUpdates', 'Automatic updates', automatic)}
-      <div class="row wrap">${btn('updateCheck', 'RefreshCw', 'Check now')}${btn('updateConnect', 'Link2', 'Connect GitHub', '', 'gold')}${btn('updateForget', 'Trash2', 'Remove old GitHub token')}</div>`;
+      <div class="row wrap">${btn('updateCheck', 'RefreshCw', 'Check now')}${btn('updateForget', 'Trash2', 'Remove old GitHub token')}</div>`;
   $('[name=automaticUpdates]', controls).checked = automatic;
   const checkNow = $('[data-do=updateCheck]', controls);
   checkNow.disabled = state === 'checking' || state === 'downloading';
   checkNow.hidden = state === 'ready';
-  const connect = $('[data-do=updateConnect]', controls);
-  connect.hidden = checkNow.disabled || checkNow.hidden;
-  connect.textContent = appUpdates.savedToken ? 'Manage GitHub access' : 'Connect GitHub';
+
   $('[data-do=updateForget]', controls).hidden = !appUpdates.legacyAccess;
 }
 function requestUpdate(command) {
@@ -1732,7 +1729,7 @@ function settings(c) {
  <div class="row wrap spread"><h3 id="updates-heading">App updates</h3><span class="muted" data-version></span></div>
  <p class="row wrap muted"><span role="status">Reading update settings…</span><progress class="grow" aria-label="Download progress" max="100" hidden></progress></p>
  <div class="row wrap spread" data-update-controls hidden></div>
- <div class="row wrap spread"><p class="muted">This private link requires GitHub access to Lorekeep-Downloads. It gives no access to your campaign.</p>
+ <div class="row wrap spread"><p class="muted">Anyone with the link can download Lorekeep. Joining your campaign still requires your approval or an invitation.</p>
  ${btn('copyDownload', 'Link2', 'Copy download link')}</div></section>` : ''}
  <section class="panel"><h3>At the table</h3><p class="muted">Player view hides private entries and notes on this screen. Share only the map window. Anyone controlling this computer can exit player view.</p>
  <p><kbd>Ctrl K</kbd> Search your campaign &nbsp; <kbd>D</kbd> Roll dice &nbsp; <kbd>Esc</kbd> Close or cancel</p></section></article>`;
@@ -1879,7 +1876,6 @@ Object.assign(actions, {
   },
   useLibrary: () => desktop?.postMessage?.('choose-library'),
   updateCheck: () => requestUpdate('updates-check'),
-  updateConnect: () => requestUpdate('updates-connect'),
   updateForget: () => requestUpdate('updates-forget'),
   copyDownload: async () => {
     try {

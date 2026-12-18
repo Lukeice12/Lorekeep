@@ -10,14 +10,14 @@ import { publishDownloads } from '../desktop/publish.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
-// Exercise the real private-download renaming and publication path against
+// Exercise the real public-download renaming and publication path against
 // a local request callback. Only the resulting four-asset response reaches
 // the native client. The callback has no connection to a GitHub account.
-async function privateRelease(installer, signature) {
+async function publicRelease(installer, signature) {
   const me = { login: 'Lukeice12', id: 1 };
   const repo = { id: 1501297009, full_name: 'Lukeice12/Lorekeep-Downloads', owner: me,
-    private: true, visibility: 'private', default_branch: 'main', permissions: { push: true } };
-  const head = { object: { type: 'commit', sha: 'f6c4f1e97825285ee6d3ba7a933ee0f854c2b094' } };
+    private: false, visibility: 'public', default_branch: 'main', permissions: { push: true } };
+  const head = { object: { type: 'commit', sha: '609d8132ce150012d9c017c97baedd1c675971d1' } };
   const base = '/repos/' + repo.full_name, path = base + '/releases';
   const version = '1.2.3', tag = 'v' + version;
   const zip = Buffer.from('offline archive');
@@ -64,7 +64,7 @@ async function privateRelease(installer, signature) {
   return { latest, uploads };
 }
 
-test('Windows updater checks authenticated private releases with isolated asset redirects and validates signed and cached installers offline', {
+test('Windows updater checks anonymous public releases with isolated asset redirects and validates signed and cached installers offline', {
   skip: process.platform !== 'win32'
 }, async t => {
   const root = mkdtempSync(join(tmpdir(), 'lorekeep-update-test-'));
@@ -83,7 +83,7 @@ test('Windows updater checks authenticated private releases with isolated asset 
     Buffer.from(`Lorekeep-windows-x64\n${version}\n${installer.length}\n${digest}\n`), privateKey);
 
   const name = 'Lorekeep-Setup-x64.msi';
-  const { latest: release, uploads } = await privateRelease(installer, signature('1.2.3'));
+  const { latest: release, uploads } = await publicRelease(installer, signature('1.2.3'));
   write('payload.bin', uploads.get(name));
   write('valid.sig', uploads.get(name + '.sig'));
   write('wrong-version.sig', signature('1.2.2'));

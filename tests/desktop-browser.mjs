@@ -462,7 +462,7 @@ try{
     await page.keyboard.press('Escape');
     await manual.waitFor({state:'hidden'});
   } finally {await page.evaluate(()=>{delete navigator.clipboard;delete window.copiedDownload;});}
-  console.log('PASS Sharing copies only the private download page and works without clipboard permission');
+  console.log('PASS Sharing copies only the public download page and works without clipboard permission');
   await page.locator('[data-do=backup]').click();
   await page.locator('dialog[open]').getByText('Backup saved').waitFor();
   assert(readdirSync(join(folder,'data','backups')).some(s=>s.endsWith('.json')));

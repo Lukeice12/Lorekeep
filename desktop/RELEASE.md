@@ -1,8 +1,8 @@
 ## Lorekeep for Windows x64
 
-### Private updates and the new desktop tools
+### Automatic updates without a GitHub sign-in
 
-If your Windows installation is on 0.1.10 or 0.1.11, use the MSI once to connect to the private update channel. For later versions, check **Settings → App updates**. You can play offline. The portable ZIP needs manual updates.
+Windows now checks for signed updates without a GitHub account. If 0.1.12 asks for GitHub access, close Lorekeep and run the MSI once. The installed app then checks at startup and every four hours, and upgrades after you close it. The portable ZIP updates manually.
 
 - **Rules library** in the sidebar opens before you have a character. Search by source and edition, start a build from a rule or create homebrew. Use **D&D Beyond** to review options from a public sheet or a list of names.
 - Players can send a saved entry to their DMs. **For review** lets a DM keep a private copy, share it with this campaign or decline. Use **Saved → Export** and **Shared at table → Export shared** to back up both lists separately from your campaign.
@@ -19,7 +19,7 @@ Codes expire in 15 minutes. **Lock** and **New code** dismiss pending requests a
 
 ### Share Lorekeep with your group
 
-Use **Settings → App updates → Copy download link** for [private downloads](https://github.com/Lukeice12/Lorekeep-Downloads). Only people with access to the downloads repository can use this link. You can also send your friend the installer directly. Joining a campaign still needs host approval or an invitation.
+Use **Settings → App updates → Copy download link** to share [the public installer page](https://github.com/Lukeice12/Lorekeep-Downloads). Joining a campaign still needs host approval or an invitation.
 
 ### See your imported background
 
@@ -61,9 +61,9 @@ Choose **Cast** beside a spell to spend a slot. Use the boxes on an action to tr
 
 AI starts off. To use the optional assistant, check your Codex sign-in and enable it under **Settings → AI features** on the host. The rest of Lorekeep works without it.
 
-Download **Lorekeep-0.1.12-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
+Download **Lorekeep-0.1.13-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
 
-For the portable version, extract **Lorekeep-0.1.12-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
+For the portable version, extract **Lorekeep-0.1.13-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
 
 ### Automatic updates
 
@@ -71,7 +71,7 @@ The installed app checks for stable releases on startup and every four hours. It
 
 Go to **Settings → App updates** to see your version, check now or turn automatic updates off. Offline play still works when GitHub is unavailable.
 
-The installer reads signed releases from the private [Lorekeep-Downloads](https://github.com/Lukeice12/Lorekeep-Downloads) repository. Versions 0.1.10 and 0.1.11 need the new MSI once because they check anonymously. Sign in with an authorized account in Git for Windows or use **Settings → App updates → Connect GitHub** with your own fine-grained token restricted to read-only Contents for that repository. Keep your token private. Campaign access is separate.
+The installed app checks the public [Lorekeep-Downloads](https://github.com/Lukeice12/Lorekeep-Downloads) releases anonymously and verifies the installer signature before applying an update.
 
 - Windows 10 or 11 x64 with .NET Framework 4.8 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) is required. Lorekeep offers the Microsoft download page if the runtime is missing.
 - The updater verifies the attached **.msi.sig** automatically. The installer has no Windows Authenticode certificate, so Windows may show an unknown publisher warning on manual installation. You can compare the download's SHA-256 with the attached checksum file using `Get-FileHash` in PowerShell.

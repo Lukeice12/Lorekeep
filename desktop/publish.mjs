@@ -10,7 +10,7 @@ const owner = 'Lukeice12', slug = owner + '/Lorekeep', repoPath = '/repos/' + sl
 const downloadSlug = owner + '/Lorekeep-Downloads', downloadPath = '/repos/' + downloadSlug;
 // The pinned download commit contains only the download README. No private Git refs are copied.
 const downloadRepoId = 1501297009;
-const downloadCommit = 'f6c4f1e97825285ee6d3ba7a933ee0f854c2b094';
+const downloadCommit = '609d8132ce150012d9c017c97baedd1c675971d1';
 const gitHome = 'C:\\Program Files\\Git';
 
 function check(ok, message) {
@@ -101,8 +101,8 @@ async function verifyRepository(request, me, downloads) {
   check(me.login === owner && Number.isSafeInteger(me.id), 'Unexpected GitHub account.');
   const repo = await request(downloads ? downloadPath : repoPath);
   const target = downloads ? downloadSlug : slug;
-  const visibility = 'private';
-  check(repo.full_name === target && repo.owner.id === me.id && repo.private === true &&
+  const visibility = 'public';
+  check(repo.full_name === target && repo.owner.id === me.id && repo.private === false &&
     repo.visibility === visibility && repo.default_branch === 'main' && repo.permissions?.push &&
     (!downloads || repo.id === downloadRepoId), 'Expected the ' + visibility + ' ' + target + ' repository with push permission.');
   if (downloads) {
@@ -112,8 +112,8 @@ async function verifyRepository(request, me, downloads) {
   }
 }
 
-// Check both destinations before pushing anything. Only the private origin receives source.
-export async function assertPrivateOrigin() {
+// Check both destinations before pushing anything. Only the source repository receives the app source.
+export async function assertPublicRepositories() {
   const request = github();
   const me = await request('/user');
   await verifyRepository(request, me, false);
@@ -149,14 +149,14 @@ export function publishDraft(release, commit, notes, request, resume = false) {
   return publishTarget(release, commit, notes, request, false, resume);
 }
 
-// This entry point accepts no target, commit, file path or release text from the private checkout.
+// This entry point accepts no target, commit, file path or release text from the source checkout.
 export function publishDownloads(release, request, resume = false) {
   const files = downloadRelease(release);
   const link = 'https://github.com/' + downloadSlug + '/releases/download/v' + files.version + '/';
   const notes = [
     '## Lorekeep for Windows 10 and 11 (x64)',
     '[**Download the Windows installer**](' + link + files.assets[0].name + ') · [Portable ZIP](' + link + files.assets[2].name + ')',
-    'Close Lorekeep before upgrading. Updates require GitHub access to Lorekeep-Downloads. For versions 0.1.10 and 0.1.11, install this update once to reconnect. To update a portable copy, download and extract the ZIP.',
+    'Windows updates are automatic and require no GitHub account. If version 0.1.12 asks you to connect GitHub, close Lorekeep and run the installer once. Future updates install when you close the app. Portable copies update manually.',
     ...(files.version === '0.1.12' ? ['### Rules library and shared character tools',
       'Open **Rules library** in the sidebar to search by edition, create homebrew and review a character link. Players can offer one saved option to a DM. **Shared at table** lists the rules a DM has approved.',
       'Explore **Inventory → Browse equipment** for magic items and charges, **Extras** for companions and Wild Shape, and **Manage** for earlier classes, revised classes and Blood Hunter. Choose a sheet and dice style beside Manage.',

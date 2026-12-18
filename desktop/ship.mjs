@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertPrivateOrigin } from './publish.mjs';
+import { assertPublicRepositories } from './publish.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const origin = 'https://github.com/Lukeice12/Lorekeep.git';
@@ -126,7 +126,7 @@ async function ship(retry) {
   node('desktop/publish.mjs','--verify-only');
   ready();
   writeFileSync(stamp,commit);
-  await assertPrivateOrigin();
+  await assertPublicRepositories();
   git('push','origin',commit+':refs/heads/main');
   node('desktop/publish.mjs',...(retry?['--resume']:[]));
   const receipt={commit,version:current,

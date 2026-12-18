@@ -12,7 +12,6 @@ using System.Threading.Tasks;
 
 // The Node test runs this executable in a fresh directory with synthetic fixtures.
 internal static class UpdateClientTest {
-    private const string Token = "offline-test-token";
     private const string Api = "https://api.github.com/repos/Lukeice12/Lorekeep-Downloads/releases/";
     private const string Storage = "https://release-assets.githubusercontent.com/download?ticket=temporary";
     private const string SignatureStorage = "https://objects.githubusercontent.com/signature?ticket=temporary";
@@ -52,7 +51,6 @@ internal static class UpdateClientTest {
         internal string Metadata = "release.json";
         internal string Signature = "valid.sig";
         internal byte[] Payload = File.ReadAllBytes("payload.bin");
-        internal string Credential = Token;
         internal string ReleaseRedirect;
         internal string SignatureRedirect;
         internal string Redirect;
@@ -67,13 +65,13 @@ internal static class UpdateClientTest {
             Assert(request.Headers.UserAgent.ToString() == "Lorekeep-Windows/1", "Unexpected client identity");
             string url = request.RequestUri.AbsoluteUri;
             if (url == Storage || url == SignatureStorage) {
-                Assert(request.Headers.Authorization == null && !request.ToString().Contains(Token), "Token leaked to storage");
+                Assert(request.Headers.Authorization == null, "Credentials sent to storage");
                 Assert(request.Headers.Accept.Count == 0, "API headers leaked to storage");
                 if (StorageRedirect != null) return Found(StorageRedirect);
                 return Bytes(url == Storage ? Payload : File.ReadAllBytes(Signature));
             }
             Assert(url.StartsWith(Api, StringComparison.Ordinal), "Unexpected destination " + url);
-            Assert(request.Headers.Authorization != null && request.Headers.Authorization.ToString() == "Bearer " + Token, "Missing private download access");
+            Assert(request.Headers.Authorization == null, "Public downloads must not send GitHub credentials");
             if (Status != HttpStatusCode.OK && url == Api + FailAt) {
                 var error = new HttpResponseMessage(Status);
                 if (Remaining != null) error.Headers.Add("X-RateLimit-Remaining", Remaining);
@@ -106,7 +104,7 @@ internal static class UpdateClientTest {
         internal Version Check(string folder, Version current, Action<Version, int> progress = null,
             CancellationToken cancel = default(CancellationToken)) {
             using (var updates = new GitHubUpdates(this)) {
-                return updates.Check(Credential, current, folder, progress ?? delegate {}, cancel)
+                return updates.Check(current, folder, progress ?? delegate {}, cancel)
                     .GetAwaiter().GetResult();
             }
         }
@@ -169,8 +167,6 @@ internal static class UpdateClientTest {
     private static void Run() {
         Assert(Environment.Is64BitProcess && Current == new Version("1.2.2"), "Unexpected native version or architecture");
         Assert(!UpdatePackage.IsInstallation(Assembly.GetExecutingAssembly().Location), "Fixture must remain portable");
-        RejectRelease<UpdateAccessException>(new GitHub { Credential = null }, 0);
-        RejectRelease<UpdateAccessException>(new GitHub { Credential = "   " }, 0);
         DownloadAndRecheck();
         foreach (var installed in new [] { Next, new Version("2.0.0") }) {
             var github = new GitHub();
@@ -178,10 +174,10 @@ internal static class UpdateClientTest {
             Assert(!Directory.Exists("unchanged"), "Staged an unnecessary update");
         }
         foreach (var status in new [] { HttpStatusCode.Unauthorized, HttpStatusCode.NotFound, HttpStatusCode.Forbidden })
-            RejectRelease<UpdateAccessException>(new GitHub { Status = status }, 1);
-        RejectRelease<UpdateAccessException>(new GitHub { Status = HttpStatusCode.Forbidden, Remaining = "42" }, 1);
-        RejectRelease<UpdateAccessException>(new GitHub { FailAt = "assets/4294967308", Status = HttpStatusCode.NotFound }, 2);
-        RejectRelease<UpdateAccessException>(new GitHub { FailAt = "assets/4294967307", Status = HttpStatusCode.Unauthorized }, 3);
+            RejectRelease<HttpRequestException>(new GitHub { Status = status }, 1);
+        RejectRelease<HttpRequestException>(new GitHub { Status = HttpStatusCode.Forbidden, Remaining = "42" }, 1);
+        RejectRelease<HttpRequestException>(new GitHub { FailAt = "assets/4294967308", Status = HttpStatusCode.NotFound }, 2);
+        RejectRelease<HttpRequestException>(new GitHub { FailAt = "assets/4294967307", Status = HttpStatusCode.Unauthorized }, 3);
         RejectRelease<UpdateLimitException>(new GitHub { FailAt = "assets/4294967307", Status = HttpStatusCode.Forbidden, Remaining = "0" }, 3);
         RejectRelease<UpdateLimitException>(new GitHub { Status = (HttpStatusCode)429 }, 1);
         RejectRelease<UpdateLimitException>(new GitHub { Status = HttpStatusCode.Forbidden, Remaining = "0" }, 1);

@@ -53,7 +53,7 @@ test('publishing resumes a verified draft and refuses conflicting GitHub metadat
   const assets = ['msi', 'sig', 'zip', 'txt'].map(name => ({ name, bytes: Buffer.from(name), sha: hash(name) }));
   const local = { version: '0.1.2', assets }, commit = 'a'.repeat(40);
   const me = { login: 'Lukeice12', id: 1 };
-  const repo = { full_name: 'Lukeice12/Lorekeep', owner: me, private: true, visibility: 'private', default_branch: 'main', permissions: { push: true } };
+  const repo = { full_name: 'Lukeice12/Lorekeep', owner: me, private: false, visibility: 'public', default_branch: 'main', permissions: { push: true } };
   const url = '/repos/' + repo.full_name, path = url + '/releases';
   const main = { object: { type: 'commit', sha: commit } };
   let release, tag, interrupt = true;
@@ -87,9 +87,9 @@ test('publishing resumes a verified draft and refuses conflicting GitHub metadat
     assert.fail('Unexpected GitHub request ' + method + ' ' + endpoint);
   }
   const publish = () => publishDraft(local, commit, 'notes', github);
-  repo.private = false;
-  await assert.rejects(publish(), /private/);
   repo.private = true;
+  await assert.rejects(publish(), /public/);
+  repo.private = false;
   tag = { object: { type: 'commit', sha: 'b'.repeat(40) } };
   await assert.rejects(publish(), /target/);
   assert.deepEqual(writes, []);
@@ -112,11 +112,11 @@ test('publishing resumes a verified draft and refuses conflicting GitHub metadat
   assert.equal(writes.length, 7);
 });
 
-test('private download releases pin the README, upload only the four download files and recover from an interruption', async () => {
+test('public download releases pin the README, upload only the four download files and recover from an interruption', async () => {
   const me = { login: 'Lukeice12', id: 1 };
-  const repo = { id: 1501297009, full_name: 'Lukeice12/Lorekeep-Downloads', owner: me, private: true,
-    visibility: 'private', default_branch: 'main', permissions: {push: true} };
-  const head = 'f6c4f1e97825285ee6d3ba7a933ee0f854c2b094';
+  const repo = { id: 1501297009, full_name: 'Lukeice12/Lorekeep-Downloads', owner: me, private: false,
+    visibility: 'public', default_branch: 'main', permissions: {push: true} };
+  const head = '609d8132ce150012d9c017c97baedd1c675971d1';
   const main = { object: {type: 'commit', sha: head} };
   const base = '/repos/' + repo.full_name, path = base + '/releases';
   const assets = ['-win-x64.msi', '-win-x64.msi.sig', '-win-x64.zip', '-SHA256.txt'].map((suffix, index) => {
@@ -175,10 +175,10 @@ test('private download releases pin the README, upload only the four download fi
   assert.throws(() => publishDownloads({...local, assets: [...assets, {name: 'notes.txt'}]}, github), /Unexpected download/);
   assert.throws(() => publishDownloads({...local, assets: [{...assets[0], bytes: Buffer.from('tampered')}, ...assets.slice(1)]}, github), /Invalid download/);
   assert.throws(() => publishDownloads({...local, assets: [...assets.slice(0, 3), {name: 'notes.txt'}]}, github), /Unexpected download/);
-  for (const [key, bad] of Object.entries({id: 42, visibility: 'public', private: false, owner: {id: 5}, full_name: 'Lukeice12/Lorekeep'})) {
+  for (const [key, bad] of Object.entries({id: 42, visibility: 'private', private: true, owner: {id: 5}, full_name: 'Lukeice12/Lorekeep'})) {
     const good = repo[key];
     repo[key] = bad;
-    await assert.rejects(publish(), /Expected the private/);
+    await assert.rejects(publish(), /Expected the public/);
     repo[key] = good;
   }
   main.object.sha = local.commit;
