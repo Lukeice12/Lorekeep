@@ -157,6 +157,12 @@ export function publishDownloads(release, request, resume = false) {
     '## Lorekeep for Windows 10 and 11 (x64)',
     '[**Download the Windows installer**](' + link + files.assets[0].name + ') · [Portable ZIP](' + link + files.assets[2].name + ')',
     'Windows updates are automatic and require no GitHub account. If version 0.1.12 asks you to connect GitHub, close Lorekeep and run the installer once. Future updates install when you close the app. Portable copies update manually.',
+    ...(files.version === '0.1.15' ? [
+      "### Age of Steam maps and DM daylight",
+      "- All 152 premade Age of Steam maps now use regional scenery and lighting across 646 floors. Explore the departure hall in Kana, the crystal court in Graindonedain and the canals of the Holy City. New district expansions inherit local furnishings, too.",
+      "- Daytime maps open clearly for the DM. Use **Explore → Preview player fog on my map** to check hidden squares, or use the fog brushes for a temporary preview. Close **Fog preview** to return to the clear view. Players still see only what their vision and exploration allow.",
+      "- The host saves **Before Age of Steam redecoration** under **Settings → Local data → Checkpoints** before refreshing eligible old maps. Your party, exploration and hand-edited pieces stay in place. Restoring that checkpoint restores the campaign as it was before the upgrade."
+    ] : []),
     ...(files.version === '0.1.14' ? [
       "### Decoration and mapping",
       "- Open **World builder → Furnish → Browse decorations** for 1,967 new drawn objects and 34 ambient effects. Filter by culture, location or trade. Adjust materials, fabrics and condition, align groups and save favourites.",

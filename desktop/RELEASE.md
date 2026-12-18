@@ -1,5 +1,11 @@
 ## Lorekeep for Windows x64
 
+### Age of Steam maps and DM daylight
+
+- All 152 premade Age of Steam maps now use regional scenery and lighting across 646 floors. Explore the departure hall in Kana, the crystal court in Graindonedain and the canals of the Holy City. New district expansions inherit local furnishings, too.
+- Daytime maps open clearly for the DM. Use **Explore → Preview player fog on my map** to check hidden squares, or use the fog brushes for a temporary preview. Close **Fog preview** to return to the clear view. Players still see only what their vision and exploration allow.
+- The host saves **Before Age of Steam redecoration** under **Settings → Local data → Checkpoints** before refreshing eligible old maps. Your party, exploration and hand-edited pieces stay in place. Restoring that checkpoint restores the campaign as it was before the upgrade.
+
 ### Decoration and mapping
 
 - Open **World builder → Furnish → Browse decorations** for 1,967 new drawn objects and 34 ambient effects. Filter by culture, location or trade. Adjust materials, fabrics and condition, align groups and save favourites.
@@ -69,9 +75,9 @@ Choose **Cast** beside a spell to spend a slot. Use the boxes on an action to tr
 
 AI starts off. To use the optional assistant, check your Codex sign-in and enable it under **Settings → AI features** on the host. The rest of Lorekeep works without it.
 
-Download **Lorekeep-0.1.14-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
+Download **Lorekeep-0.1.15-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
 
-For the portable version, extract **Lorekeep-0.1.14-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
+For the portable version, extract **Lorekeep-0.1.15-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
 
 ### Automatic updates
 

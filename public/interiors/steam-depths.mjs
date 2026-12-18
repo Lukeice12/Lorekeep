@@ -1,6 +1,7 @@
 import { floor, makePlan } from './model.mjs';
 import { drawing, polar, regular } from './reaches-drawing.mjs';
 import { buildTower } from './steam-depth-tower.mjs';
+import { dressSteamDepths } from './steam-dress-depths.mjs';
 import { buildEye } from './steam-depth-eye.mjs';
 
 // Each level has its own editable geometry. The two shafts share a centreline
@@ -40,7 +41,7 @@ function drawLevel(level, ground, brief) {
   return { ...d, level, key, gate, hall, drum, span, inlay };
 }
 
-export function makeSteamDungeon(slug, locationId, name) {
+export function makeSteamDungeon(slug, locationId, name, {decorate=true}={}) {
   const sky = slug === 'sky-tower';
   if (!sky && slug !== 'drowned-eye') throw Error('Unknown dungeon ' + slug);
   const {plan} = makePlan('blank', name || (sky ? 'The Sky Tower' : 'The Drowned Eye'), side, side, locationId, false);
@@ -61,5 +62,6 @@ export function makeSteamDungeon(slug, locationId, name) {
   plan.floors.length = 0;
   if (sky) buildTower(deck, passage);
   else buildEye(deck, passage);
+  if (decorate) dressSteamDepths(plan,slug,'steam-'+slug);
   return plan;
 }

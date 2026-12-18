@@ -173,12 +173,10 @@ export function playableMap(c, e, key) {
     throw Error('This map does not belong to this location.');
   const saved = savedMap(c, e, key);
   if (saved) return saved;
-  if (place.steam && key===e.atlasKey) return buildSteamMap(place.slug,e);
+  if (place.steam) return buildSteamMap(place.slug,e,key);
   if (place.region && key===e.atlasKey) return buildReachMap(place,e);
   const { plan } = makePlan(key, key === e.atlasKey ? e.name : '', ...mapSize(key), e.id, false);
   plan.atlasTemplate = key;
-  if(place.steam && key.startsWith('realm-quarter-'))
-    for(const f of plan.floors)f.exploration??={mode:'party',radius:8,movement:'ask',remember:true};
   return plan;
 }
 

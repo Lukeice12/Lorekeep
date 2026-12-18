@@ -9,7 +9,7 @@ export function explorationButton(level, button) {
   const fog = floorRules(level).mode !== 'open';
   return button('explore', pending ? 'Footprints' : fog ? 'EyeOff' : 'Eye',
     pending ? 'Requests · ' + pending : 'Explore', '', pending ? 'move-alert' : fog ? 'lit' : '',
-    'Exploration · Fog, sight and player movement');
+    fog ? 'Player fog is on · Manage sight, movement and the DM preview' : 'Exploration · Fog, sight and player movement');
 }
 export function explorationDialog(host, level, people, view, button, save) {
   const rules = floorRules(level);
@@ -58,7 +58,8 @@ export function explorationDialog(host, level, people, view, button, save) {
             ${button('paintFog', 'EyeOff', 'Cover', 'cover')}
             ${button('paintFog', 'Eraser', 'Clear marks', 'restore')}
           </div>
-          ${check('showFog', 'Shade unseen squares on my map', view.showFog !== false)}
+          ${check('showFog', 'Preview player fog on my map', !!view.previewFog)}
+          <small>Your map stays clear by default. Painting fog previews it temporarily. Player visibility is unchanged by this preview.</small>
           ${rules.reveal?.length || rules.cover?.length ? check('resetFog', 'Remove all reveal and cover marks on this floor', false) : ''}
         </div>` +
       select('movement', 'Movement and unlocked doors', choices({

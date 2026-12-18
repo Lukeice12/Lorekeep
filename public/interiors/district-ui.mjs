@@ -7,7 +7,8 @@ import { hit, makePlan, shape } from './model.mjs';
 import { propURI } from './render.mjs';
 import { floorRules } from './explore.mjs';
 import { chooseTravellers } from './workshop-ui.mjs';
-import { districtTypes, makeDistrict } from './district-plans.mjs';
+import { districtTypes } from './district-plans.mjs';
+import { makeExpansion } from './steam-dress-expansion.mjs';
 import { bearings, directions, corners, coord, districtsOf, neighbour, attachDistricts, detachDistrict, travelDistrict } from './districts.mjs';
 
 const kind=k=>districtTypes.find(t=>t.key===k);
@@ -268,7 +269,7 @@ function design(host,plan,level,dir,back) {
     build();
   }
   function build(){
-    if(source==='new')draft=makeDistrict(chosen.key,{seed:id()});
+    if(source==='new')draft=makeExpansion(c,plan,chosen.key,{seed:id()});
     else if(source==='saved')draft=saved[0];
     else {
       draft=makePlan('blank',edge.name+' Ward',128,96,'',false).plan;
@@ -347,7 +348,7 @@ function grow(host,plan,open,back) {
       const taken=names(c);
       const additions=selected().map(dir=>{
         const type=kind(choices.get(dir));
-        return {dir,kind:type.key,plan:makeDistrict(type.key,{name:uniqueName(taken,type.title),seed:seed+dir})};
+        return {dir,kind:type.key,plan:makeExpansion(c,plan,type.key,{name:uniqueName(taken,type.title),seed:seed+dir})};
       });
       await host.commit(draft=>attachDistricts(draft,plan.id,additions),'Town expanded',()=>host.open(plan.id));
     },'Add districts',{cls:'district-dialog dq-grow'});
@@ -367,7 +368,7 @@ function grow(host,plan,open,back) {
       if(row.dataset.preview===key)continue;
       row.dataset.preview=key;
       const canvas=$('canvas',row);
-      const sample=field?(key?makeDistrict(key,{seed:seed+dir,overviewOnly:true}):null):fixed.get(dir);
+      const sample=field?(key?makeExpansion(c,plan,key,{seed:seed+dir,overviewOnly:true}):null):fixed.get(dir);
       if(sample)preview(canvas,{plan:sample,entries:field?[]:c.entries});
       else {canvas.preview=null;canvas.width=canvas.width;}
       row.classList.toggle('free',!sample);

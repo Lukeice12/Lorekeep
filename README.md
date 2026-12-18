@@ -17,7 +17,7 @@ In the desktop app, use the campaign menu to **Explore the Age of Steam** and th
 [Open The Age of Steam](http://127.0.0.1:4173/#steam) while Lorekeep is running. On a new installation the link offers to create the campaign. To add the atlas alongside a different campaign’s existing map, open the map menu and choose **Add the Age of Steam**.
 
 - Click a city anywhere within its streets to preview its editable local map. **Boundaries** shows where clicks will land. Zoom in for 27 building shortcuts. For example, select **Grand Terminus** in Kana, then **Open map** to enter the station.
-- **Explore** searches names, landmarks and local maps. Each city has its own street plan. Across the 17 cities there are 265 entrances. Most use furnished rooms from the existing library.
+- **Explore** searches names, landmarks and local maps. Each city has its own street plan. The 17 cities have 265 entrances leading to 365 regionally furnished floors. All 152 Age of Steam maps include local scenery and lighting. Read the [map guide](MAPPING-UPDATE.md#exploring-the-redecorated-age-of-steam) for highlights, district expansions and saved campaign checkpoints.
 - The northern gatehouse in Kana has a passage to **The Sky Tower**. **The Drowned Eye** lies offshore northwest of Vernie. Each dungeon has seven floors.
 - The map starts hidden. In **Travel**, set the party’s starting point to reveal a patch of terrain. Share discovered locations separately. City maps, DM leads and the complete painting stay private.
 - Only Kana and its linked tower are saved at the start. Other plans are created when entered. Building edits persist on local maps. The landscape painting stays fixed. Moving a pin moves its travel point and disables the old clickable footprint for that location.
@@ -98,6 +98,8 @@ Click the **Night** moon in the top right of the atlas or the bottom right of th
 In the builder, open **Furnish → Lighting** to place a lamp, candles or a fire. Light follows the object as you move it. Walls and closed doors block it. Magical objects such as portals cast coloured light. Select one or more sources and choose **Turn off light** or **Turn on light** to change the scene. You can undo that edit. The sun button controls subtle daytime glow on the DM's own screen. Select a light and open **Edit → Light** for bright and dim distances, colour, shadows, flicker, room bounce, direction and night-only switching. A grand chandelier reaches 90 feet before any changes to its settings or scale.
 
 ## Party travel and fog of war
+
+The DM sees a clear daytime map by default. Choose **Explore → Preview player fog on my map** to shade unseen squares temporarily. The **Fog preview** close button leaves player discovery and movement rules alone.
 
 Each atlas starts dark for players, including older campaigns with previously visible pins. DMs see the full atlas. The party shares one saved trail per map.
 

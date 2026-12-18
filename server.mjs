@@ -319,7 +319,7 @@ export async function createCampaignServer(store, directory = PUBLIC, assistant 
 if (import.meta.main) {
   const port = Number(process.env.PORT ?? 4173);
   check(Number.isInteger(port) && port >= 0 && port <= 65535, 'Invalid PORT.');
-  const store = await openStore();
+  const store = await openStore({refreshSteam:true});
   const server = await createCampaignServer(store);
   server.once('error', error => {
     console.error(error.code === 'EADDRINUSE' ? `Port ${port} is already in use.` : error);

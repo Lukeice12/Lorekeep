@@ -8,7 +8,32 @@
 4. Select a fixture and choose **Edit → Light**. Set **Room bounce** and preview the room at night. A large chandelier in the middle of a hall gives broader light than candles on the tables.
 5. Give a prop a purpose under **Interaction → Add player action**. Set up a letter, a seat or a group of lamps. Preview the floor with the players’ sight settings before publishing it.
 
-## The fifteen parts of this update
+## Exploring the redecorated Age of Steam
+
+All 152 premade maps have new regional details and lighting. The 646 floors include the 17 original city streets, 365 linked interior floors, both seven-storey dungeons, the Great Scar, 100 side destinations, 17 additional quarters and 15 venues. Click a roof, use the floor selector or open the location from the atlas. You can select and edit the individual pieces.
+
+| Where to go | What to look for |
+| --- | --- |
+| Kana | Check the departures clock and ticket counter at Grand Terminus, then visit the model gallery and the prototype at Aeroplane Works. |
+| Graindonedain and Zenopolitan | Compare the Branch Council’s moonstone and silver leaves with the banyan canopy, jade and fireflies of the Tree Folk’s Moot. |
+| The Holy City | Follow White Clay Quay into the Cathedral of the Sun. The high crystal lights the crossing. The stacks and reading desks in the side aisle have their own lamps. |
+| Lilium | The Chapel of Petals has a moonwell and drifting petals. The Dark Tower uses black stone and a violet dial. |
+| Leinum and Xinagaom | Warm timber and firefly light cross the snow line into paper screens and wartime repair shops. |
+| Sky Tower, Drowned Eye and Great Scar | Follow the passage machinery, submerged shrines and chasm crossings. Decoration does not change the exits. |
+
+When adding a district with the edge arrows, the 12 stock district types use the parent city's culture. A blank expansion stays blank. Other atlases and maps created directly from the general library keep their original designs.
+
+### Daylight and player fog
+
+The DM's daytime view starts clear. **Explore → Preview player fog on my map** shows the shaded squares for that floor. **Reveal**, **Cover** and **Clear marks** show their effect while you paint. Press **Esc** to put the brush away. The **Fog preview** close button clears only your preview. The **Night** switch, intentional darkness on an individual floor and what your players have discovered are separate.
+
+### Existing campaigns
+
+On the first host launch with eligible maps, Lorekeep saves the entire affected campaign to **Settings → Local data → Checkpoints → Before Age of Steam redecoration**. It updates matching stock pieces and preserves your own changes, doors, stairs, player positions and fog history. A changed floor can receive fewer new decorations. Substantially rebuilt or resized maps may stay as they are.
+
+To return to the old campaign, close the live table and restore that checkpoint. Restoring it also rolls back play since the upgrade. Lorekeep saves a second checkpoint of your current campaign first. The same automatic pass will leave the restored version alone.
+
+## The fifteen parts of the decoration update
 
 | Part | Where to start | What you can do |
 | --- | --- | --- |
@@ -63,4 +88,4 @@ Use an assigned character on the published floor. With the object visible and wi
 - **Operate**, **Use a key**, **Enter a combination** and **Search** connect to dungeon mechanisms. A player sees only the permitted choices and result.
 - In an inn or bar, the DM’s **Bar tab** prices the local drink and meal. The rumour and explanation are private. The calculator leaves character balances alone.
 
-The update does not replace existing campaign maps. Open a new district or create a copy from the library to get a new layout. Decorations, rooms, lighting and interactions work with AI disabled.
+Open a new district or create a copy from the library to try a different layout. Decorations, rooms, lighting and interactions work with AI disabled.

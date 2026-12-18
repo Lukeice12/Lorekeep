@@ -171,6 +171,8 @@ export function builderState(bid = '', fid = '') {
     snap: true, snapStep:.5,turnStep:15,surfaceSnap:true,wallSnap:true,
     names: false,
     lighting: true,
+    previewFog: false,
+    showFog: false,
     selected: new Set(),
     undo: [],
     redo: [],
@@ -210,9 +212,14 @@ export function mountBuilder(host, v) {
   v.bid = plan.id;
   const getFloor = () => plan.floors.find((f) => f.id === v.fid) || plan.floors[0];
   let level = getFloor();
-  // Preview a new quarter at full brightness for the DM. Only the server's
-  // fog-filtered floor is sent to player screens.
-  if (!player && plan.district && plan.district.kind!=='centre') v.showFog ??= false;
+  // Player fog lives on the server projection (level.sight). The DM's
+  // shading is a local preview only. Never carry it into a different floor.
+  if (!player && v.fogFloor !== level.id) {
+    v.fogFloor = level.id;
+    v.previewFog = false;
+    v.showFog = false;
+    v.sight = undefined;
+  }
   const town = () => !player && !demo && isTown(plan);
   const onStreet = () => level===plan.floors[0];
   const districtCount = () => districtsOf(host.campaign(),plan).length;
@@ -420,7 +427,11 @@ export function mountBuilder(host, v) {
     mapTools?.refresh?.();
     if (player) return;
     districtEdges();
-    if (fogLevel !== level || fogEye !== v.visionId || fogNight!==v.night) {
+    v.showFog = floorRules(level).mode !== 'open' && (v.previewFog || paintTool(v.tool));
+    if (!v.showFog) {
+      fogLevel = undefined;
+      v.sight = undefined;
+    } else if (fogLevel !== level || fogEye !== v.visionId || fogNight!==v.night) {
       fogLevel = level;
       fogEye = v.visionId;
       fogNight = v.night;
@@ -453,6 +464,8 @@ export function mountBuilder(host, v) {
     const venue = host.venueTools?.(plan);
     if (venue) nav.insertAdjacentHTML('beforeend', venue);
     nav.insertAdjacentHTML('beforeend', explorationButton(level, button));
+    if (v.showFog) nav.insertAdjacentHTML('beforeend',
+      button('endFogPreview', 'X', 'Fog preview', '', 'lit', 'End DM fog preview. Player vision is unchanged.'));
     if (!demo) nav.insertAdjacentHTML('beforeend',host.sceneTools?.(plan,level)||'');
     const box = $('.build-toolbar');
     const prompt = sorted.find((o) => o.kind === 'floor' && o.name === promptName && o.note);
@@ -1394,7 +1407,8 @@ export function mountBuilder(host, v) {
     await write({ ...plan, floors }, [], [], after);
   }
   async function configureSight(values, tool) {
-    const rules = { ...floorRules(level), mode: values.sightMode, radius: +values.sightRadius,
+    const current = floorRules(level);
+    const rules = { ...current, mode: values.sightMode, radius: +values.sightRadius,
       movement: values.movement };
     if (values.nightSight) rules.nightSight = true;
     else delete rules.nightSight;
@@ -1405,10 +1419,21 @@ export function mountBuilder(host, v) {
       delete rules.reveal;
       delete rules.cover;
     }
-    await saveRules(rules, () => {
+    const preview = () => {
       v.visionId = values.visionId;
-      v.showFog = !!values.showFog || !!tool;
-    });
+      v.previewFog = rules.mode !== 'open' && !!values.showFog;
+    };
+    // These are shallow copies. Keep remembered tiles and reveal marks
+    // by reference and leave the table revision alone for a local preview.
+    const changed = rules.mode !== current.mode || rules.radius !== current.radius ||
+      rules.movement !== current.movement || !!rules.remember !== !!current.remember ||
+      !!rules.nightSight !== !!current.nightSight || rules.memory !== current.memory ||
+      rules.reveal !== current.reveal || rules.cover !== current.cover;
+    if (changed) await saveRules(rules, preview);
+    else {
+      preview();
+      host.dismiss();
+    }
     setTool(tool || 'select');
   }
   function resolveMove(id, allow) {
@@ -1454,6 +1479,11 @@ export function mountBuilder(host, v) {
     },
     districts, districtEdge:districts,
     explore: () => explorationDialog(host, level, people, v, button, configureSight),
+    endFogPreview: () => {
+      v.previewFog = false;
+      if (paintTool(v.tool)) setTool('select');
+      else refresh();
+    },
     paintFog: (tool) => {
       const form = $('form', modal);
       if (form.reportValidity() && paintTool(tool)) return configureSight(Object.fromEntries(new FormData(form)), tool);
@@ -1746,7 +1776,7 @@ export function mountBuilder(host, v) {
    <p>Draw rooms and walls by dragging. Click to set a door or window. Select objects to edit size, add private notes, hide, lock or duplicate them.</p>
    <p>Click a room, then Select room &amp; contents to move, copy or hide the group. Ctrl C copies a layout without people. Paste it with Ctrl V or Build, even on another floor in this campaign. Edit doors or stairs to link them to another floor.</p>
    <p>R rotates, Ctrl D duplicates, Delete removes a selection, and Ctrl Z / Ctrl Y undo or redo edits. Removing a token leaves the person in the codex.</p>
-   <p>Open Explore to set fog, sight distance and movement permissions on this floor. Drag to reveal or cover an area. Select a door to open, close or lock it. Linked stairs can take the party to a new floor.</p>
+   <p>Open Explore to set fog, sight distance and movement permissions on this floor. Your DM view starts clear. Choose Preview player fog or use the reveal and cover brushes to see the fog. Close Fog preview to return to a clear view without changing what players can see. Select a door to open, close or lock it. Linked stairs can take the party to a new floor.</p>
    <p>Player view excludes hidden objects and people whose records are private. Hiding a room also hides objects centred inside it, even with fog off.</p>`,
       ),
   };

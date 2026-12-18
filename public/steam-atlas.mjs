@@ -5,6 +5,9 @@ import { makePlan, mapSize } from './interiors/model.mjs';
 import { realmQuarterKey } from './interiors/realm-maps.mjs';
 import { makeSteamCity } from './interiors/steam-cities.mjs';
 import { makeSteamDungeon } from './interiors/steam-depths.mjs';
+import { dressSteamDepths } from './interiors/steam-dress-depths.mjs';
+import { dressSteamQuarter } from './interiors/steam-dress-quarters.mjs';
+import { dressSteamExcursion } from './interiors/steam-dress-excursions.mjs';
 import { connectMaps } from './interiors/workshop.mjs';
 
 export const steamName = 'The Age of Steam';
@@ -65,11 +68,26 @@ export function steamGuides(templates) {
   }));
 }
 
-export function buildSteamMap(slug,e) {
-  const plan=slug===scar ? makePlan('scarlet-rift',e.name,...mapSize('scarlet-rift'),e.id,false).plan
-    : dungeon(slug) ? makeSteamDungeon(slug,e.id,e.name) : makeSteamCity(slug,e.id,e.name);
-  plan.atlasTemplate=e.atlasKey;
-  for (const f of plan.floors) f.exploration ??= {mode:'party',radius:8,movement:'ask',remember:true};
+// The original layouts remain reproducible for comparing previously opened
+// floors with the stock pieces they were created from. Ordinary callers
+// always get the dressed plan, including optional maps at this stop.
+export const steamDecorVersion=1;
+export function buildSteamMap(slug,e,key=e.atlasKey||'steam-'+slug,{decorate=true}={}) {
+  const main=key==='steam-'+slug;
+  const source=main?'scarlet-rift':key;
+  const plan=!main||slug===scar ? makePlan(source,main?e.name:'',...mapSize(source),e.id,false).plan
+    : dungeon(slug) ? makeSteamDungeon(slug,e.id,e.name,{decorate}) : makeSteamCity(slug,e.id,e.name,{decorate});
+  plan.atlasTemplate=key;
+  if(decorate){
+    if(!main||slug===scar){
+      if(slug===scar||dungeon(slug))dressSteamDepths(plan,slug,key);
+      else if(key.startsWith('realm-quarter-')||(venues[slug]||[]).includes(key))dressSteamQuarter(plan,slug,key);
+      else dressSteamExcursion(plan,slug,key);
+    }
+    plan.steamDecor=steamDecorVersion;
+  }
+  if(main||key.startsWith('realm-quarter-'))
+    for(const f of plan.floors)f.exploration??={mode:'party',radius:8,movement:'ask',remember:true};
   return plan;
 }
 

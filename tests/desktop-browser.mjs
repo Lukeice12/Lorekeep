@@ -372,6 +372,63 @@ async function checkEncounters(page){
   for(const text of [scene.title,scene.hook,scene.field,scene.tactics,scene.twist])assert(notes.includes(text));
   console.log('PASS Native DM bestiary, styled encounter pack preview, 2014 roster addition, private actors and DM-only battle notes');
 }
+// Launch the actual packaged server on old, generated campaign data in a
+// separate test library. This catches missing lazy imports in a Windows
+// build and exercises the same startup path as the MSI update.
+async function checkSteamUpgrade(){
+  const {steamCampaign,buildSteamMap}=await import('../public/steam-atlas.mjs');
+  const previous=steamCampaign();
+  const old=slug=>{
+    const location=previous.entries.find(e=>e.atlasKey==='steam-'+slug);
+    return buildSteamMap(slug,location,location.atlasKey,{decorate:false});
+  };
+  previous.interiors=['kana','sky-tower','leinum','zenopolitan','great-scar','graindonedain','holy-city','purlpurn'].map(old);
+  const city=previous.interiors.find(b=>b.atlasTemplate==='steam-holy-city');
+  const first=city.floors[0];
+  const item=first.objects.find(o=>o.kind==='prop'&&!o.toFloor);
+  item.name='Personal test detail';
+  const file=join(folder,'original steam','campaigns.sqlite');
+  const legacy=await openStore({file,seed:()=>previous});
+  try { assert.equal(legacy.revision(),1); } finally {legacy.close();}
+  writeFileSync(join(folder,'library.txt'),file);
+  const page=await run();
+  await page.locator('.atlas.steam').waitFor();
+  const current=await snapshot(page);
+  assert.equal(current.campaigns[0].id,previous.id);
+  assert.equal(current.revision,2);
+  const maps=current.campaigns[0].interiors;
+  assert.equal(maps.length,8);
+  assert(maps.every(b=>b.steamDecor===1));
+  const levels=maps.flatMap(p=>p.floors);
+  assert.equal(levels.length,194);
+  assert(levels.every(f=>f.objects.some(o=>o.light?.radius)));
+  const street=levels.find(f=>f.id===first.id);
+  assert.equal(street.objects.find(o=>o.id===item.id).name,item.name);
+  assert.deepEqual(street.exploration,first.exploration);
+  await page.locator('.pin[aria-label="The Holy City"]').click();
+  await page.locator('[data-do=enterSite]').click();
+  const canvas=page.locator('.stage canvas[tabindex]');
+  await canvas.waitFor();
+  await wait(()=>canvas.evaluate(el=>{
+    const g=el.getContext('2d'),w=Math.floor(el.width*.45),h=Math.floor(el.height*.36);
+    if(w<100||h<80)return false;
+    const {data}=g.getImageData((el.width-w)/2,(el.height-h)/2,w,h);
+    let sum=0;
+    for(let i=0;i<data.length;i+=40)sum+=data[i]*.21+data[i+1]*.72+data[i+2]*.07;
+    return sum/Math.ceil(data.length/40)>90;
+  }),'unshaded daytime map');
+  await shot(page,'steam-upgrade');
+  assert.equal(await page.locator('[data-w=endFogPreview]').count(),0);
+  await page.locator('header [data-do=nav][data-id=atlas]').click();
+  await page.locator('.atlas.steam').waitFor();
+  await page.locator('[data-do=campaigns]').first().click();
+  await page.locator('[data-do=nav][data-id=settings]:visible').last().click();
+  await page.locator('[data-do=checkpoints]').first().click();
+  await page.getByText('Before Age of Steam redecoration',{exact:true}).waitFor();
+  await stop();
+  console.log('PASS Windows save upgrade, 194 floors, DM changes, White Clay Quay daylight and recovery checkpoint');
+}
+
 async function run(){
   child=start();
   await wait(()=>fetch(origin+'/json/version').then(r=>r.ok).catch(()=>false),'test WebView');
@@ -506,6 +563,7 @@ try{
     assert.deepEqual(store.shelves.read(JSON.stringify(['host'])).entries,[{link:'spell:14:Cure Wounds'}]);
   } finally {store.close();}
   console.log('PASS Clean shutdown, existing library selection and saved campaigns after reopening');
+  await checkSteamUpgrade();
 } catch(err) {
   console.error(err.message);
   if(browser) console.error(await Promise.all(browser.contexts().flatMap(c=>c.pages()).map(async p=>[p.url().split('#')[0],(await p.locator('body').innerText({timeout:1000}).catch(()=>'-')).slice(-250)])));
