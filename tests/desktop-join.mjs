@@ -173,9 +173,9 @@ async function playerAssets(table) {
       assert.match(type,/image\/png/);
     }
   }
-  const blocked=await table.run(`Promise.all(['/art/reaches-cover.png','/art/steam-world.png','/art/frontier.png','/bestiary.mjs',
+  const blocked=await table.run(`Promise.all(['/art/reaches-cover.png','/art/steam-world.png','/art/frontier.png','/art/frontier-6.png','/art/frontier-10.png','/bestiary.mjs',
     '/guest/unavailable.mjs','/api/state'].map(async path=>(await fetch(path)).status))`);
-  assert.deepEqual(blocked,[403,403,403,403,403,403]);
+  assert.deepEqual(blocked,[403,403,403,403,403,403,403,403]);
   const leaked=await table.run(`(async()=>{
     const matches=/Secret Ruler|PRIVATE LORE|GM ONLY|SECRET CURSE|PRIVATE ALIAS|PRIVATE FIRE|SECRET AMULET|COVERED BOX/;
     const snapshots=await Promise.all(['/api/table','/api/sheet/mine'].map(async path=>{
@@ -533,6 +533,9 @@ try {
     await table.click('[data-do=maps]');
     await table.visible('[data-do=map]:not([data-id=main])');
     await table.click('[data-do=map]:not([data-id=main])');
+    await table.visible('.frontier .frontier-stop');
+    assert.equal(await table.run('document.querySelectorAll(".frontier-site").length'),54);
+    await table.click('[data-do=frontierView][data-id=political]');
     await table.visible('.frontier .frontier-name[data-id=rosemere]');
     assert.equal(await table.run('document.querySelector(".frontier .sheet img").decode().then(()=>document.querySelector(".frontier .sheet img").naturalWidth)'),1672);
     await table.click('[data-do=frontierEdit]');

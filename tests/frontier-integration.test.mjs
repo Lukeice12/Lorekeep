@@ -41,6 +41,7 @@ for (const primary of [true, false]) {
 }
 
 test('The desktop guest bundle excludes the DM atlas generator, boundaries, editor and pack selector', () => {
-  for (const path of ['/frontier.mjs', '/frontier-boundaries.mjs', '/frontier-coasts.mjs', '/frontier-layer.mjs', '/frontier-editor.mjs', '/app.mjs'])
+  for (const path of ['/frontier.mjs', '/frontier-boundaries.mjs', '/frontier-coasts.mjs', '/frontier-layer.mjs', '/frontier-editor.mjs', '/frontier-atlas.mjs', '/frontier-guides.mjs',
+    '/frontier-rails.mjs', '/frontier-sites.mjs','/interiors/frontier-settlements.mjs', '/app.mjs'])
     assert.equal(guestModule(path), null, path);
 });

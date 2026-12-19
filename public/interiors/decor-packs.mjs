@@ -12,6 +12,7 @@ import { tradeArt } from './art-trades.mjs';
 import { realmArt } from './art-realms.mjs';
 import { transportArt } from './art-transport.mjs';
 import { cityArt } from './art-city.mjs';
+import { westernArt } from './art-western.mjs';
 export const decorPacks = [
   glowArt,
   culturalArt,
@@ -25,4 +26,5 @@ export const decorPacks = [
   realmArt,
   transportArt,
   cityArt,
+  westernArt,
 ];

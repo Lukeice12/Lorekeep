@@ -392,6 +392,7 @@ async function checkFrontier(){
   await checkFrontierView(reopened,c.map);
   const saved=(await snapshot(reopened)).campaigns.find(row=>row.id===c.id);
   assert.deepEqual(saved.frontierSurvey,{rosemere:[1211,487]});
+  await reopened.locator('[data-do=frontierView][data-id=political]').click();
   await reopened.locator('.frontier-name[data-id=rosemere]').click();
   await reopened.getByRole('heading',{name:'Rosemere',exact:true}).waitFor();
   await stop();

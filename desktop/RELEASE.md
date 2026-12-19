@@ -1,10 +1,17 @@
 ## Lorekeep for Windows x64
 
-### The Long Divide
+### The Long Divide · Cities and railways
+
+- Open **The Long Divide** to explore 20 cities and 34 towns across all ten kingdoms. Click a settlement to visit its streets and furnished interiors, or use **Explore** to find a landmark. The map becomes editable the first time you enter.
+- Choose **Stations → All lines** to trace any of the seven railways. Click a depot to preview its interior and look up connecting stops. Sixteen cities and nine towns have rail service. Sawyer’s Bend, Sundown, Goldenrod and Gator’s Rest are off the rail network.
+- Furnish your own streets with 19 new Western decorations. Look for the swinging saloon doors, saddled horse, storefronts and signs.
+- Existing Long Divide maps gain settlements on first launch with a checkpoint named **Before Long Divide settlements**. Custom replacement artwork stays untouched. **Terrain** hides towns and tracks, and players still need the DM to reveal a location.
+
+### Starting a Western campaign
 
 - Open the campaign menu and choose **Explore the Long Divide** to start a new Western campaign. The 3,600-mile atlas has two continents and ten kingdoms. Wintermark holds the snowy north in the west. A lake surrounds Rosemere, the largest kingdom in the east.
 - Switch between **Atlas**, **Territories** and **Terrain**. Click a kingdom to review or rename it. Use **Edit borders** to move labels and shared boundaries, undo changes and save your map.
-- Start with open country. Cities, tracks and stations are left for you to place later. Players see only the terrain revealed through **Travel**. Kingdom details and borders stay with the DMs.
+- Use **Travel** to reveal terrain. Share each discovered pin when the party learns about the location. Kingdom details, train lines and the full atlas stay with the DMs.
 
 ### Faster maps and room changes
 
@@ -89,9 +96,9 @@ Choose **Cast** beside a spell to spend a slot. Use the boxes on an action to tr
 
 AI starts off. To use the optional assistant, check your Codex sign-in and enable it under **Settings → AI features** on the host. The rest of Lorekeep works without it.
 
-Download **Lorekeep-0.1.18-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
+Download **Lorekeep-0.1.19-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
 
-For the portable version, extract **Lorekeep-0.1.18-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
+For the portable version, extract **Lorekeep-0.1.19-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
 
 ### Automatic updates
 

@@ -57,7 +57,7 @@ async function checkPlayer(c) {
   for (const path of ['/frontier.mjs', '/frontier-boundaries.mjs', '/frontier-coasts.mjs', '/frontier-layer.mjs', '/frontier-editor.mjs',
     '/app.mjs', '/kingdoms.mjs', '/heraldry.mjs', '/api/state'])
     assert.equal((await request(player, path)).status(), 403, path);
-  for (const path of ['/art/frontier.png', c.map])
+  for (const path of ['/art/frontier.png','/art/frontier-1.png','/art/frontier-10.png', c.map])
     assert.equal((await request(player, path)).status(), 404, path);
 }
 
@@ -78,7 +78,8 @@ try {
   await checkFrontierView(host, first.map);
   const [updated] = campaigns();
   const [attached] = updated.maps;
-  assert.deepEqual({ ...updated, maps: [] }, original, 'Attaching leaves the original map and records untouched');
+  assert.equal(updated.entries.filter(e=>e.mapId===attached.id).length,54);
+  assert.deepEqual({ ...updated, entries: updated.entries.filter(e=>e.mapId!==attached.id), maps: [] }, original, 'Attaching leaves the original map and records untouched');
   assert.equal(attached.atlasPack, 'frontier');
   assert.equal(attached.kingdoms.length, 10);
   assert.equal(attached.exploration, undefined);
@@ -104,7 +105,8 @@ try {
   await checkFrontierView(host, first.map);
   const latest = () => campaigns().at(-1);
   assert.equal(latest().region, 'The two shores');
-  assert.deepEqual(latest().entries, []);
+  assert.equal(latest().entries.length, 54);
+  assert(latest().entries.every(e=>!e.visible));
   await act(host, 'nav', 'players');
   await host.locator('[name=address]').selectOption('127.0.0.1');
   await host.locator('[name=scene]').selectOption('1');
@@ -124,7 +126,7 @@ try {
   await dm.locator('dialog[open]').waitFor({state:'hidden'});
   assert.deepEqual(latest().frontierSurvey, {rosemere:[1209,487]});
   await checkPlayer(latest());
-  for (const path of ['/frontier.mjs', '/art/frontier.png', first.map])
+  for (const path of ['/frontier.mjs', '/art/frontier.png', '/art/frontier-1.png', '/art/frontier-10.png', first.map])
     assert.equal((await request(dm, path)).status(), 200, path);
   await act(dm, 'travel');
   const box = await dm.locator('div.atlas .sheet').boundingBox();

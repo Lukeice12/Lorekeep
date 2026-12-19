@@ -60,6 +60,9 @@ import {
 } from './reaches.mjs';
 import { steamName, steamArt, steamCampaign, addSteam, findSteam, isSteam } from './steam-atlas.mjs';
 import { frontierName, frontierArt, frontierCampaign, addFrontier, findFrontier, isFrontier } from './frontier.mjs';
+import { frontierLines } from './frontier-rails.mjs';
+import { frontierLayer, frontierPin } from './frontier-atlas.mjs';
+import { frontierOption, frontierIntro, frontierDoors, savedFrontierFloor, rememberFrontierFloor } from './frontier-guides.mjs';
 import { steamLayer, steamPin } from './steam-layer.mjs';
 import { reachRoute, reachLayer } from './reaches-roads.mjs';
 import { siteGuide, guideDirectory } from './atlas-guide.mjs';
@@ -141,6 +144,7 @@ const ui = {
   politicalLayer,
   reachLayer,
   steamLayer, steamPin,
+  frontierLayer, frontierPin,
   atlasImage,
   siteFor,
   page: 'atlas',
@@ -465,6 +469,7 @@ function builderHost() {
     },
     newNPC: (locationId) => editEntry(null, { type: 'npc', locationId }),
     publish: () => {
+      if (!ui.player) rememberFrontierFloor(campaign(), ui.builder);
       broadcast?.refresh(campaign(), state.revision);
       renderNPCs();
     },
@@ -524,7 +529,10 @@ function draw(keepScroll = true) {
   if (ui.page === 'builder') {
     page.innerHTML = '';
     builderAPI = mountBuilder(builderHost(), ui.player ? ui.playerBuild : ui.builder);
-    if (!ui.player) localStorage.setItem('lorekeep.interior.' + c.id, ui.builder.bid);
+    if (!ui.player) {
+      localStorage.setItem('lorekeep.interior.' + c.id, ui.builder.bid);
+      rememberFrontierFloor(c, ui.builder);
+    }
   } else if (ui.page === 'atlas') {
     if (!ui.player) localStorage.setItem('lorekeep.map.' + c.id, ui.mapId);
     page.innerHTML = atlas(c, ui);
@@ -603,8 +611,10 @@ function go(name) {
 }
 function choose(k) {
   localStorage.setItem('lorekeep.campaign', k);
+  const bid = localStorage.getItem('lorekeep.interior.' + k);
+  const target = state.campaigns.find(c => c.id === k);
   Object.assign(ui, {
-    builder: builderState(localStorage.getItem('lorekeep.interior.' + k)),
+    builder: builderState(bid, target && savedFrontierFloor(target, bid)),
     world: {}, treasury: {}, atmosphere: {}, cartographer: {}, rolls: {}, runMode:false,runTab:'table',
     campaign: k,
     mapId: localStorage.getItem('lorekeep.map.' + k) || 'main',
@@ -966,10 +976,10 @@ const actions = {
   layers: (_, b) =>
     pop(
       b,
-      `<div class="menu-title caps">Map layers</div>${[['pins', 'Location pins'], ['labels', 'Names'], ['grid', 'Square grid'], ...(ui.player ? [] : [['hidden', 'Hide DM-only pins'],...(ui.cam.political?[['influence','Influence'],['disputes','Contested sites']]:[])])].map(([key, title]) => btn('layer', (ui.cam[key]??['influence','disputes'].includes(key)) ? 'SquareCheck' : 'Square', title, key)).join('')}`,
+      `<div class="menu-title caps">Map layers</div>${[['pins', 'Location pins'], ['labels', 'Names'], ['grid', 'Square grid'], ...(ui.player ? [] : [['hidden', 'Hide DM-only pins'],...(isFrontier(campaign(),ui.mapId) && !groundRecord(campaign(),ui.mapId).customArtwork ? [['frontierRails','Tracks and stations']] : []),...(ui.cam.political?[['influence','Influence'],['disputes','Contested sites']]:[])])].map(([key, title]) => btn('layer', (ui.cam[key]??['influence','disputes','frontierRails'].includes(key)) ? 'SquareCheck' : 'Square', title, key)).join('')}`,
     ),
   layer: (key) => {
-    ui.cam[key] = !(ui.cam[key] ?? ['influence','disputes'].includes(key));
+    ui.cam[key] = !(ui.cam[key] ?? ['influence','disputes','frontierRails'].includes(key));
     if (key === 'hidden' && ui.cam.hidden && ui.cam.journey)
       ui.cam.journey = ui.cam.journey.filter((id) => knownToParty(campaign(), entry(id)));
     if ((guidedAtlas() || ui.cam.political) && !ui.player) draw();
@@ -1074,6 +1084,25 @@ const actions = {
     const e=entry(key), site=siteFor(e);
     if (!ui.player && site?.steam) siteGuide(dialog, campaign(), e, e.atlasKey, b.dataset.door);
   },
+  frontierServices: (_,b) => {
+    if (ui.player || !isFrontier(campaign(),ui.mapId)) return;
+    pop(b,`<div class="menu-title caps">Railways</div>`+
+      btn('frontierRail',ui.cam.frontierLine?'Route':'Check','All lines')+
+      frontierLines.map(line=>btn('frontierRail',ui.cam.frontierLine===line.name?'Check':'Route',line.name,line.id)).join(''));
+  },
+  frontierRail: key => {
+    if (ui.player || !isFrontier(campaign(),ui.mapId)) return;
+    const line=frontierLines.find(line=>line.id===key);
+    Object.assign(ui.cam,{category:'Stations',pins:true,frontierRails:true,frontierLine:line?.name || ''});
+    draw();
+  },
+  frontierDoor: (key, b) => {
+    const e = entry(key);
+    const mapId = b.dataset.map || ui.mapId;
+    if (ui.player || !siteFor(e)?.frontier || !held(e) || (e.mapId || 'main') !== mapId) return;
+    siteGuide(dialog, campaign(), e, e.atlasKey, b.dataset.door);
+  },
+  frontierEnter: (key, b) => actions.enterSite(key, b),
   reachRoute: (key) => {
     const start=entry(key);
     if(ui.player || !start || !held(start))return;
@@ -1102,6 +1131,8 @@ const actions = {
   },
   atlasCategory: (key) => {
     ui.cam.category = key;
+    delete ui.cam.frontierLine;
+    if (key==='Stations') ui.cam.frontierRails=true;
     delete ui.cam.focusSite;
     ui.cam.pins = true;
     draw();
@@ -1166,24 +1197,38 @@ const actions = {
   },
   enterSite: async (key, b) => {
     const e = entry(key);
-    if (ui.player || !siteFor(e)) return;
+    const site = siteFor(e);
+    if (ui.player || !site) return;
     const scene = b.dataset.key;
-    const selected = Number($('#site-floor')?.value) || 0;
     const plan = playableMap(campaign(), e, scene);
+    const selected = site.frontier && b.dataset.door
+      ? frontierDoors(site, plan).find(d => d.key === b.dataset.door)?.floor
+      : plan.floors[Number($('#site-floor')?.value) || 0];
+    if (!selected) return notify('That floor is no longer available.');
     const enter = () => {
       if (held(e) && ((e.mapId || 'main') !== ui.mapId || ui.page !== 'atlas')) {
         ui.mapId = e.mapId || 'main';
+        if (site.frontier) localStorage.setItem('lorekeep.map.' + ui.campaign, ui.mapId);
         ui.cam = { ...camera(), fit: true, cx: e.x / 100, cy: e.y / 100, zoom: 1.75 };
       }
-      builderHost().open(plan.id, plan.floors[selected]?.id);
+      builderHost().open(plan.id, selected.id);
     };
     if (savedMap(campaign(), e, scene)) return enter();
+    // Two DMs may be previewing the same unopened settlement. Fresh plans
+    // have independent IDs, so a plain merge could keep two competing maps.
+    const verify = latest => {
+      const location = latest?.entries.find(row => row.id === e.id);
+      if (!location || location.atlasKey !== scene || (location.mapId || 'main') !== (e.mapId || 'main') ||
+          savedMap(latest, location, scene))
+        throw Error('This settlement changed in another window. Reopen its guide to use the latest map.');
+    };
     await commit(
       (c) => {
         (c.interiors ??= []).push(plan);
       },
       'Saved ' + plan.name + ' at ' + e.name,
       enter,
+      site.frontier ? verify : null,
     );
   },
   bars: () => {
@@ -1192,7 +1237,7 @@ const actions = {
   },
   directory: () => {
     if (!ui.player && guidedAtlas())
-      return guideDirectory(dialog, campaign(), locations(campaign(), ui), ui.cam);
+      return guideDirectory(dialog, campaign(), locations(campaign(), ui), ui.cam, ui.cam.category, ui.mapId);
     const loc = locations(campaign(), ui).filter((e) => e.visible || !ui.cam.hidden);
     dialog('Locations', loc.map((e) => mini(e, 'locate')).join('') || '<p>No locations on this map yet.</p>');
   },
@@ -1556,14 +1601,14 @@ const upload = () =>
     'Map image · PNG, JPEG or WebP up to 12 MB',
     '<input type="file" name="image" accept="image/png,image/webp,image/jpeg">',
   );
-const guidedAtlas = () => isSteam(campaign(),ui.mapId) || isEmbersea(campaign(),ui.mapId) || isReaches(campaign(),ui.mapId);
+const guidedAtlas = () => isFrontier(campaign(),ui.mapId) || isSteam(campaign(),ui.mapId) || isEmbersea(campaign(),ui.mapId) || isReaches(campaign(),ui.mapId);
 // Keep the campaign menu, map menu, starting map picker and deep links in sync.
 const atlasPacks = {
   frontier: {
     name: frontierName, art: frontierArt, find: findFrontier, create: frontierCampaign, add: addFrontier,
-    explore: 'frontier', attach: 'addFrontier', option: '10 kingdoms, no settlements',
+    explore: 'frontier', attach: 'addFrontier', option: frontierOption,
     alt: 'The two continents of the Long Divide',
-    intro: 'Ten kingdoms span two continents in this early Western setting. The map stretches 3,600 miles and starts without settlements or pins.',
+    intro: frontierIntro,
   },
   steam: {
     name: steamName, art: steamArt, find: findSteam, create: steamCampaign, add: addSteam,
@@ -2269,7 +2314,8 @@ try {
     state = await request('/api/state');
     ui.campaign = campaign().id;
     ui.mapId = localStorage.getItem('lorekeep.map.' + ui.campaign) || 'main';
-    ui.builder = builderState(localStorage.getItem('lorekeep.interior.' + ui.campaign));
+    const bid = localStorage.getItem('lorekeep.interior.' + ui.campaign);
+    ui.builder = builderState(bid, savedFrontierFloor(campaign(), bid));
     const librarySection = {
       '#builder/interiors': 'Interiors',
       '#builder/houses': 'Houses',

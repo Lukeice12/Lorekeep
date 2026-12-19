@@ -145,6 +145,7 @@ try {
     const d = await sheet.locator('[data-realm='+id+']').getAttribute('d');
     assert(d.includes(saved['359-331'].join(',')));
   }
+  await click('frontierView','political');
   assert.equal(await sheet.getByRole('button',{name:'Rose & Ranch'}).count(),1);
   await edit();
   await dialog.locator('[data-survey=reset]').click();
@@ -158,7 +159,7 @@ try {
   await dialog.locator('[name=name]').waitFor();
   await close();
   if (await page.locator('[data-do=cancelPlace]').count()) await click('cancelPlace');
-  assert.deepEqual(current().entries,[]);
+  assert.deepEqual(current().entries,c.entries);
   console.log('PASS Long Divide geography, hit areas, rename, pan, three views, editing, validation, reload and placement');
   assert.deepEqual(errors,[]);
 } finally {

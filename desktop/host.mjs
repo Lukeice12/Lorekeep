@@ -7,7 +7,7 @@ import { createCampaignServer } from '../server.mjs';
 import { openStore } from '../lib/state.mjs';
 
 const key = randomBytes(32).toString('hex');
-const store = await openStore({refreshSteam:true});
+const store = await openStore({refreshSteam:true,refreshFrontier:true});
 const root = fileURLToPath(new URL('../shell/', import.meta.url));
 const server = await createCampaignServer(store, undefined, undefined, { desktop:{ root, key } });
 let closing = false;

@@ -9,6 +9,8 @@ import { preview } from './interiors/gallery.mjs';
 import { isAddress } from './interiors/large-towns.mjs';
 import { kingdomLink, tavernPanel, bindMenu } from './kingdom-guide.mjs';
 import { kingdomsFor } from './kingdoms.mjs';
+import { isFrontier } from './frontier.mjs';
+import { frontierDetails, frontierDoors, frontierIndex, savedFrontierFloor } from './frontier-guides.mjs';
 
 const glyphs = {
   Cities: 'Castle', Villages:'House', Treehouses:'Trees', Farms:'Fence', Castles:'Castle',
@@ -38,7 +40,7 @@ export function siteGuide(dialog, c, e, selectedKey, door) {
   const saved = savedMap(c, e, targetKey);
   const plan = playableMap(c, e, targetKey);
   const choices = plan.floors.filter((f) => !building || f.addressKey === m.key);
-  const title = building?.name || saved?.name || m.name;
+  const title = building?.name || saved?.name || (site.frontier ? e.name : m.name);
   const local = (c.interiors || []).filter(
     (p) => p.locationId === e.id && !site.maps.some((m) => savedMap(c, e, m.key) === p),
   );
@@ -47,22 +49,23 @@ export function siteGuide(dialog, c, e, selectedKey, door) {
       const existing = savedMap(c, e, t.key);
       const address = addressAt(c, e, t.key);
       return `<button type="button" class="site-row" data-do="siteScene" data-id="${e.id}" data-key="${h(t.key)}" aria-pressed="${m === t}">
-      ${icon(glyphs[t.category])}<span><b>${h(address?.name || existing?.name || t.name)}</b><small>${h(descriptor(t))} · ${floors(t===m ? choices.length : existing?.floors.length || t.count)}${address ? ' · In town' : existing ? ' · Saved' : ''}</small></span>${icon(m === t ? 'Check' : 'ChevronRight', 15)}</button>`;
+      ${icon(glyphs[t.category])}<span><b>${h(address?.name || existing?.name || (site.frontier ? e.name : t.name))}</b><small>${h(descriptor(t))} · ${floors(t===m ? choices.length : existing?.floors.length || t.count)}${address ? ' · In town' : existing ? ' · Saved' : ''}</small></span>${icon(m === t ? 'Check' : 'ChevronRight', 15)}</button>`;
     })
     .join('');
   dialog(
     e.name,
-    `<div class="site-head row spread"><span class="caps">${icon('Compass', 15)} ${h(site.province)}</span>
+    `<div class="site-head row spread"><span class="caps">${icon('Compass', 15)} ${h(site.frontier ? [site.kind, site.trade].join(' · ') : site.province)}</span>
       ${discovered ? btn('siteVisibility', shared ? 'Eye' : 'Lock', shared ? 'Shared pin' : 'Reveal pin', e.id, '', shared ? 'Hide pin from players' : 'Reveal pin and description to players') : `<small class="row">${icon('Lock', 13)} DM only</small>`}</div>
     ${kingdomLink(c, e)}
     <p class="site-lead">${h(e.summary)}</p>
     <div class="site-preview">
-      <canvas width="840" height="476" aria-label="${h(m.name)} preview"></canvas>
+      <canvas width="840" height="476" aria-label="${h(title)} preview"></canvas>
       <div class="row spread"><b>${h(title)}</b><select aria-label="Preview floor" id="site-floor"></select></div>
     </div>
     <div class="row site-play">${btn('enterSite', 'ArrowRight', building ? 'Enter building' : saved ? 'Open map' : 'Enter map', e.id, 'gold').replace('data-do=', `data-key="${h(targetKey)}" data-section="${h(m.key)}" data-do=`)}${held(e) ? btn('locate', 'LocateFixed', 'Locate', e.id) : ''}${btn('siteEntry', 'BookOpen', 'Codex', e.id)}</div>
     <small>${building ? (saved ? 'Opens this building inside your saved town.' : 'First entry saves the entire town without NPCs.') : saved ? 'Opens your saved map on the selected floor.' : 'First entry saves an editable copy of all floors without NPCs.'}</small>
     ${site.steam ? steamDetails(c,e,site) : ''}
+    ${site.frontier ? frontierDetails(c, e, site, plan) : ''}
     ${site.region ? connections(c,e) : ''}
     ${tavernPanel(m.key)} 
     <div class="site-collection"><div class="row spread"><small class="caps">Local maps · ${site.maps.length + local.length}</small>${btn('newInterior', 'Plus', 'Add map', e.id, 'subtle')}</div>
@@ -75,6 +78,12 @@ export function siteGuide(dialog, c, e, selectedKey, door) {
   bindMenu();
   const field = $('#site-floor');
   field.innerHTML = choices.map((f) => opt(String(plan.floors.indexOf(f)), f.name, '')).join('');
+  if (site.frontier) {
+    const fid = door ? frontierDoors(site, plan).find(d => d.key === door)?.floor.id
+      : saved && savedFrontierFloor(c, saved.id);
+    const level = plan.floors.findIndex(f => f.id === fid);
+    if (level >= 0) field.value = String(level);
+  }
   if (site.steam && door && site.landmarks.includes(door)) {
     const entrance=plan.floors[0].objects.find(o=>o.name===door && o.toFloor);
     const level=entrance && plan.floors.findIndex(f=>f.id===entrance.toFloor);
@@ -95,22 +104,29 @@ function steamDetails(c,e,site) {
     </section>`;
 }
 
-export function guideDirectory(dialog, c, points, cam, initialKind = cam.category) {
-  const owners = new Map(
-    kingdomsFor(c, points[0]?.mapId || 'main').flatMap((k) => k.sites.map((s) => [s, k.name])),
-  );
+export function guideDirectory(dialog, c, points, cam, initialKind = cam.category, mapId = points[0]?.mapId || 'main') {
+  const kingdoms = kingdomsFor(c, mapId);
+  const owners = new Map(kingdoms.flatMap(k => k.sites.map(id => [id, k])));
+  const frontier = isFrontier(c, mapId);
   const reaches = points.some(e=>siteFor(e)?.region);
   const steam = points.some(e=>siteFor(e)?.steam);
-  const regions = steam ? steamRegions.map(name=>({name})) : reaches ? reachRegions : provinces;
-  const kinds = steam ? ['Cities','Districts','Dungeons','Landmarks','Wilderness','Interiors','Encounters','Bars','Inns','Royal courts'] : ['Cities','Towns', ...(reaches ? ['Villages','Farms','Treehouses','Districts','Bridges','Castles',
+  const regions = frontier ? kingdoms : steam ? steamRegions.map(name=>({name})) : reaches ? reachRegions : provinces;
+  const kinds = frontier ? ['Cities','Towns','Stations','Landmarks'] : steam ? ['Cities','Districts','Dungeons','Landmarks','Wilderness','Interiors','Encounters','Bars','Inns','Royal courts'] : ['Cities','Towns', ...(reaches ? ['Villages','Farms','Treehouses','Districts','Bridges','Castles',
     'Camps','Convoys','Stations','Waterways','Industry','Landmarks'] : ['Coasts','Districts']),
     'Dungeons','Wilderness','Interiors','Encounters','Bars','Inns','Royal courts'];
   const available = points.filter((e) => !cam.hidden || e.visible);
+  const index = new Map();
+  for (const e of available) {
+    const site = siteFor(e);
+    if (site?.frontier)
+      index.set(e.id, frontierIndex(c, e, site, savedMap(c, e, e.atlasKey), owners.get(e.id)));
+  }
+  const regionKey = p => frontier ? p.id : p.name;
   dialog(
     cam.journey ? 'Add a stop' : 'Explore the atlas',
-    `<input id="site-find" type="search" autofocus placeholder="Search sites, local maps, encounters…" aria-label="Search the atlas">
-    <div class="row site-filters"><select id="site-province" aria-label="Province">
-      <option value="">All provinces</option>${regions.map((p) => opt(p.name, p.name, '')).join('')}</select>
+    `<input id="site-find" type="search" autofocus placeholder="${frontier ? 'Search settlements, buildings, rail lines…' : 'Search sites, local maps, encounters…'}" aria-label="Search the atlas">
+    <div class="row site-filters"><select id="site-province" aria-label="${frontier ? 'Kingdom' : 'Province'}">
+      <option value="">${frontier ? 'All kingdoms' : 'All provinces'}</option>${regions.map((p) => opt(regionKey(p), p.name, '')).join('')}</select>
     <select id="site-kind" aria-label="Site type"><option value="">All sites</option>${kinds.map((name) => opt(name, name, initialKind)).join('')}</select></div>
     <div class="site-index"></div>`,
     null,
@@ -120,6 +136,7 @@ export function guideDirectory(dialog, c, points, cam, initialKind = cam.categor
   const search = $('#site-find'),
     province = $('#site-province'),
     kind = $('#site-kind');
+  if (frontier && initialKind==='Stations' && cam.frontierLine) search.value=cam.frontierLine;
   function filter() {
     const terms = search.value.toLowerCase().trim().split(/\s+/);
     const matches = [];
@@ -128,13 +145,13 @@ export function guideDirectory(dialog, c, points, cam, initialKind = cam.categor
       const quarter=kind.value==='Districts'&&!reaches;
       const venue = ['Bars', 'Inns', 'Royal courts'].includes(kind.value);
       if (
-        (province.value && province.value !== site?.province) ||
-        (kind.value && !venue && !quarter && (site?.region
+        (province.value && province.value !== (frontier ? owners.get(e.id)?.id : site?.province)) ||
+        (kind.value && !site?.frontier && !venue && !quarter && (site?.region
           ? site.maps[0].category!==kind.value
           : !site?.maps.some(m=>m.category===kind.value)))
       )
         continue;
-      const base = [e.name, e.summary, ...e.tags, site?.province, ...(site?.aliases||[]), ...(site?.landmarks||[]), owners.get(e.id)].join(' ').toLowerCase();
+      const base = [e.name, e.summary, ...e.tags, site?.province, ...(site?.aliases||[]), ...(site?.frontier ? [] : site?.landmarks||[]), owners.get(e.id)?.name].join(' ').toLowerCase();
       // Building names take priority over town keywords. Every address in the
       // street plan is searchable, including buildings outside the shortlist.
       const options = site
@@ -185,6 +202,19 @@ export function guideDirectory(dialog, c, points, cam, initialKind = cam.categor
           });
         }
       }
+      if (site?.frontier) {
+        const query = terms.join(' ');
+        for (const row of index.get(e.id)(kind.value, query, cam.journey)) {
+          const action = cam.journey ? 'journeyStop' : row.door ? 'frontierDoor' : 'siteScene';
+          const sub = [row.sub, owners.get(e.id)?.name, !e.visible && 'DM only'].filter(Boolean).join(' · ');
+          matches.push({
+            rank: row.rank, name: row.name,
+            html: `<button type="button" class="site-row" data-do="${action}" data-id="${h(e.id)}" data-key="${h(e.atlasKey)}"${row.door ? ` data-door="${h(row.door)}"` : ''}>
+              ${icon(row.badge)}<span><b>${h(row.name)}</b><small>${h(sub)}</small></span>${icon('ChevronRight', 15)}</button>`,
+          });
+        }
+        continue;
+      }
       const named=m=>matchesTerms([preferredName(m),m.name].join(' ').toLowerCase());
       const tagged=m=>matchesTerms([m.name,m.type,m.theme,m.category,m.buildings ? '' : m.tags].join(' ').toLowerCase());
       const result=options.find(named)||options.find(tagged);
@@ -206,14 +236,14 @@ export function guideDirectory(dialog, c, points, cam, initialKind = cam.categor
         });
       }
     }
-    const p = regions.find((p) => p.name === province.value);
+    const p = regions.find((p) => regionKey(p) === province.value);
     $('.site-index').innerHTML =
       (p?.summary ? `<p class="site-lead">${h(p.summary)}</p>` : '') +
       `<small class="caps">${matches.length} ${matches.length === 1 ? 'result' : 'results'}</small>` +
       (matches
         .sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name))
         .map((m) => m.html)
-        .join('') || '<p>Try a different name or province.</p>');
+        .join('') || `<p>Try a different name or ${frontier ? 'kingdom' : 'province'}.</p>`);
     $('.site-index').scrollTop = 0;
   }
   search.oninput = province.onchange = kind.onchange = filter;

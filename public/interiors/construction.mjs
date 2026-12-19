@@ -4,7 +4,7 @@ import { props } from './props.mjs';
 import { inContour } from './terrain.mjs';
 import { isGround, onStroke, groundSize, surfaceLayer } from './outdoors.mjs';
 
-const artLayers = new Map(props.map(p => [p.id, p.layer]));
+const artLayers = new Map(props.map(p => [p.id, p.layerId ?? p.layer]));
 const defaults = [
   ['ground','Ground'], ['terrain','Terrain'], ['path','Paths'], ['floors','Rooms & floors'],
   ['rug','Rugs'], ['prop','Furniture'], ['walls','Walls'], ['openings','Doors & windows'],

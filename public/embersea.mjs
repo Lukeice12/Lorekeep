@@ -3,6 +3,8 @@ import { templates, makePlan, mapSize } from './interiors/model.mjs';
 import { townsWithInteriors } from './interiors/large-towns.mjs';
 import { provinces } from './meridian-lore.mjs';
 import { steamGuides, buildSteamMap } from './steam-atlas.mjs';
+import { frontierGuides } from './frontier-guides.mjs';
+import { makeFrontierSettlement } from './interiors/frontier-settlements.mjs';
 import { reachGuides, linkedKeep, buildReachMap } from './reaches.mjs';
 
 export const worldName = 'The Embersea';
@@ -157,7 +159,7 @@ export const gazetteer = new Map(
 );
 const reaches = reachGuides(atlasTemplates, addresses);
 const steam = steamGuides(atlasTemplates);
-export const siteFor = e => e?.type === 'location' && (gazetteer.get(e.atlasKey) || reaches.get(e.atlasKey) || steam.get(e.atlasKey));
+export const siteFor = e => e?.type === 'location' && (gazetteer.get(e.atlasKey) || reaches.get(e.atlasKey) || steam.get(e.atlasKey) || frontierGuides.get(e.atlasKey));
 export const savedMap = (c, e, key) =>
   c.interiors?.find((p) => p.locationId === e.id && p.atlasTemplate === key) ||
   (key===e.atlasKey ? linkedKeep(c,e) : undefined);
@@ -173,6 +175,7 @@ export function playableMap(c, e, key) {
     throw Error('This map does not belong to this location.');
   const saved = savedMap(c, e, key);
   if (saved) return saved;
+  if (place.frontier) return makeFrontierSettlement(place, e.id, e.name);
   if (place.steam) return buildSteamMap(place.slug,e,key);
   if (place.region && key===e.atlasKey) return buildReachMap(place,e);
   const { plan } = makePlan(key, key === e.atlasKey ? e.name : '', ...mapSize(key), e.id, false);

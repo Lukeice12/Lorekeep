@@ -157,6 +157,13 @@ export function publishDownloads(release, request, resume = false) {
     '## Lorekeep for Windows 10 and 11 (x64)',
     '[**Download the Windows installer**](' + link + files.assets[0].name + ') · [Portable ZIP](' + link + files.assets[2].name + ')',
     'Windows updates are automatic and require no GitHub account. If version 0.1.12 asks you to connect GitHub, close Lorekeep and run the installer once. Future updates install when you close the app. Portable copies update manually.',
+    ...(files.version === '0.1.19' ? [
+      "### The Long Divide · Cities and railways",
+      "- Open **The Long Divide** to explore 20 cities and 34 towns across all ten kingdoms. Click a settlement to visit its streets and furnished interiors, or use **Explore** to find a landmark. The map becomes editable the first time you enter.",
+      "- Choose **Stations → All lines** to trace any of the seven railways. Click a depot to preview its interior and look up connecting stops. Sixteen cities and nine towns have rail service. Sawyer’s Bend, Sundown, Goldenrod and Gator’s Rest are off the rail network.",
+      "- Furnish your own streets with 19 new Western decorations. Look for the swinging saloon doors, saddled horse, storefronts and signs.",
+      "- Existing Long Divide maps gain settlements on first launch with a checkpoint named **Before Long Divide settlements**. Custom replacement artwork stays untouched. **Terrain** hides towns and tracks, and players still need the DM to reveal a location.",
+    ] : []),
     ...(files.version === '0.1.18' ? [
       "### The Long Divide",
       "- Open the campaign menu and choose **Explore the Long Divide** to start a new Western campaign. The 3,600-mile atlas has two continents and ten kingdoms. Wintermark holds the snowy north in the west. A lake surrounds Rosemere, the largest kingdom in the east.",

@@ -8,7 +8,7 @@ import { politicalLayer } from '../public/heraldry.mjs';
 import { playerAtlas } from '../public/exploration.mjs';
 import { createCampaign } from '../public/shared.mjs';
 
-test('Long Divide land, labels and coastlines line up with the terrain before placing any sites', () => {
+test('Long Divide settlements, labels and coastlines line up with the terrain', () => {
   const c=frontierCampaign();
   const file=readFileSync(new URL('../public/art/frontier.png',import.meta.url));
   assert.deepEqual(plate, [file.readUInt32BE(16),file.readUInt32BE(20)]);
@@ -16,11 +16,15 @@ test('Long Divide land, labels and coastlines line up with the terrain before pl
   assert.equal(c.kingdoms.length,10);
   assert.deepEqual(c.kingdoms.map(k=>k.id),Object.keys(records));
   for (const k of c.kingdoms) {
-    assert.equal(k.capital,'');
-    assert.deepEqual(k.sites,[]);
+    assert(k.sites.includes(k.capital));
+    assert([5,6].includes(k.sites.length));
+    for (const id of k.sites) {
+      const e=c.entries.find(e=>e.id===id);
+      assert.equal(territoryAt(records,[e.x*plate[0]/100,e.y*plate[1]/100]),k.id,e.name);
+    }
     assert.equal(territoryAt(records,records[k.id].anchor),k.id);
   }
-  assert.deepEqual(c.entries,[]);
+  assert.equal(c.entries.length,54);
   assert.deepEqual(c.interiors ?? [],[]);
   assert(handles.every(({point})=>landAt(point)));
   // Sample all land, not the underlying bounding rectangles over water.
@@ -85,5 +89,5 @@ test('Renaming kingdoms changes the survey, but terrain replacement and player p
   assert.equal(overlay.match(/class="royal-seal"/g).length,10);
   assert.doesNotMatch(JSON.stringify(playerAtlas(c,'main')),/Snow|frontier|rosemere|kingdoms/);
   c.customArtwork=true;
-  assert.doesNotMatch(politicalLayer(c,'main',{political:true}),/frontier|rosemere/);
+  assert.doesNotMatch(politicalLayer(c,'main',{political:true}),/frontier-|data-realm=/);
 });
