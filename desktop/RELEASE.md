@@ -1,5 +1,11 @@
 ## Lorekeep for Windows x64
 
+### The Long Divide
+
+- Open the campaign menu and choose **Explore the Long Divide** to start a new Western campaign. The 3,600-mile atlas has two continents and ten kingdoms. Wintermark holds the snowy north in the west. A lake surrounds Rosemere, the largest kingdom in the east.
+- Switch between **Atlas**, **Territories** and **Terrain**. Click a kingdom to review or rename it. Use **Edit borders** to move labels and shared boundaries, undo changes and save your map.
+- Start with open country. Cities, tracks and stations are left for you to place later. Players see only the terrain revealed through **Travel**. Kingdom details and borders stay with the DMs.
+
 ### Faster maps and room changes
 
 - Pan across dense streets and move tokens without redrawing every building. Trees still fade when someone steps underneath, and detailed roofs keep their shadows as you zoom.
@@ -83,9 +89,9 @@ Choose **Cast** beside a spell to spend a slot. Use the boxes on an action to tr
 
 AI starts off. To use the optional assistant, check your Codex sign-in and enable it under **Settings → AI features** on the host. The rest of Lorekeep works without it.
 
-Download **Lorekeep-0.1.17-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
+Download **Lorekeep-0.1.18-win-x64.msi** to install or upgrade from an earlier version. Close Lorekeep before running the installer. It adds a **Lorekeep** icon to your desktop and keeps the Start menu shortcut.
 
-For the portable version, extract **Lorekeep-0.1.17-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
+For the portable version, extract **Lorekeep-0.1.18-win-x64.zip** and open **Lorekeep.exe** inside the extracted folder. Keep the files together. The ZIP leaves your desktop unchanged and does not install updates.
 
 ### Automatic updates
 

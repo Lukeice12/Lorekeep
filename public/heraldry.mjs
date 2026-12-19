@@ -1,4 +1,7 @@
 import { h, held } from './shared.mjs';
+import { groundRecord } from './atlas-scale.mjs';
+import { charted, regions } from './frontier-boundaries.mjs';
+import { frontierLayer } from './frontier-layer.mjs';
 import { knownToParty } from './exploration.mjs';
 import { kingdomsFor, mapSites, seatFor } from './kingdoms.mjs';
 
@@ -137,6 +140,10 @@ function borders(pins, realms) {
 }
 export function politicalLayer(c, mapId, cam = {}) {
   const kingdoms = kingdomsFor(c, mapId);
+  const record = groundRecord(c, mapId);
+  const surveyed = charted(record);
+  const sheet = surveyed ? frontierLayer(record, kingdoms, {livery,crest,political:cam.political}) : '';
+  if (surveyed && !cam.political) return sheet;
   const sites = mapSites(c, mapId).filter((e) => held(e) && (!cam.hidden || knownToParty(c, e)));
   const owner = new Map(kingdoms.flatMap((k) => k.sites.map((s) => [s, k.id])));
   const pins = new Map();
@@ -150,6 +157,7 @@ export function politicalLayer(c, mapId, cam = {}) {
       ? ''
       : kingdoms
           .map((k) => {
+            if (surveyed && Object.hasOwn(regions,k.id)) return '';
             const members = sites.filter((e) => owner.get(e.id) === k.id);
             const seat = seatFor(k, members);
             if (!seat || (cam.hidden && k.capital && k.capital !== seat.id)) return '';
@@ -179,5 +187,5 @@ export function politicalLayer(c, mapId, cam = {}) {
     const span=3+band.strength*.22;
     return `<div class="sim-influence${band.contested?' contested':''}" style="top:${site.y}%;left:${site.x}%;width:${span}%;--ink:${colour}"><span>${h((realm||faction).name)} · ${band.contested?'Disputed':band.strength+'%'}</span></div>`;
   }).join('');
-  return borders([...pins.values()], kingdoms) + zones + dots + seals;
+  return (surveyed ? sheet : borders([...pins.values()], kingdoms)) + zones + dots + seals;
 }

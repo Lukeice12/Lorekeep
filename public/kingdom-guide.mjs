@@ -2,6 +2,8 @@ import { $, h, id, btn, icon, area, input, select, opt, held, check } from './sh
 import { siteFor, savedMap } from './embersea.mjs';
 import { mapSites, kingdomsFor, saveKingdom, relation, diplomacy, taprooms } from './kingdoms.mjs';
 import { liveries, devices, crest, livery } from './heraldry.mjs';
+import { groundRecord } from './atlas-scale.mjs';
+import { charted, regions } from './frontier-boundaries.mjs';
 
 const drawer = { cls: 'drawer realm-guide' };
 const badge = (k) => `<i class="realm-badge" style="--house:${livery(k)[1]}">${crest(k)}</i>`;
@@ -58,6 +60,23 @@ export function bindMenu() {
 export function realmActions({ campaign, ui, dialog, draw, commit, confirmAction, dismiss, go, camera }) {
   const all = () => kingdomsFor(campaign(), ui.mapId);
   const sites = () => mapSites(campaign(), ui.mapId);
+  const survey = () => charted(groundRecord(campaign(), ui.mapId));
+  const continent = k => {
+    if (!survey() || !Object.hasOwn(regions,k.id)) return '';
+    return regions[k.id][0]==='west' ? 'Western continent' : 'Eastern continent';
+  };
+  function frontierIndex(list,points) {
+    return ['Western continent','Eastern continent','Other kingdoms'].map(title => {
+      const group = list.filter(k => (continent(k)||'Other kingdoms')===title);
+      if (!group.length) return '';
+      return `<section class="realm-list">${heading(title,'Compass')}${group.map(k => {
+        const capital = points.find(e => e.id===k.capital);
+        const description = capital?.name || (k.sites.length ? k.sites.length+' locations' : '');
+        return `<button type="button" class="site-row" data-do="kingdom" data-id="${h(k.id)}">${badge(k)}
+          <span><b>${h(k.name)}</b>${description ? `<small>${h(description)}</small>` : ''}</span>${icon('ChevronRight',16)}</button>`;
+      }).join('')}</section>`;
+    }).join('') + btn('frontierEdit','Pencil','Edit borders and labels');
+  }
   function index() {
     const list = all(),
       points = sites();
@@ -65,7 +84,7 @@ export function realmActions({ campaign, ui, dialog, draw, commit, confirmAction
       'Kingdoms',
       `<div class="row spread"><small>${icon('Lock', 14)} DM only</small>${btn('kingdomNew', 'Plus', 'New kingdom', '', 'gold')}</div>
     ${
-      list.length
+      survey() && list.length ? frontierIndex(list,points) : list.length
         ? `<div class="realm-list">${list
             .map((k) => {
               const capital = points.find((e) => e.id === k.capital);
@@ -75,7 +94,7 @@ export function realmActions({ campaign, ui, dialog, draw, commit, confirmAction
     <small>${points.filter(held).length > 300 ? 'Large maps show royal seats only.' : 'Borders show the influence of the nearest mapped site. Assign locations to a kingdom to move its borders.'}</small>`
         : '<p>Create a kingdom, choose its crest and assign locations on this map. The capital will carry its banner.</p>'
     }
-    ${ui.cam.political || !list.length ? '' : btn('realmLayer', 'Map', 'Show borders')}`,
+    ${ui.cam.political || !list.length ? '' : btn('realmLayer', 'Map', survey() ? 'Show territories' : 'Show borders')}`,
       null,
       '',
       drawer,
@@ -100,17 +119,18 @@ export function realmActions({ campaign, ui, dialog, draw, commit, confirmAction
       (p) => p.venueTemplate && members.some((e) => e.id === p.locationId),
     );
     const ties = kingdoms.filter((r) => r.id !== k.id);
+    const land = continent(k);
     dialog(
       k.name,
       `
       <div class="row spread">${btn('kingdomIndex', 'ChevronLeft', 'Kingdoms', '', 'subtle')}${btn('kingdomEdit', 'Pencil', 'Edit', key)}</div>
       <section class="realm-banner" style="--house:${livery(k)[1]}">
        ${crest(k)}
-       <div><small>${h(k.court || 'Royal court')}</small><strong>${h(k.ruler || 'Vacant throne')}</strong>${k.motto ? `<em>“${h(k.motto)}”</em>` : ''}</div>
+       <div><small>${h(k.court || (land && !k.ruler ? 'Kingdom' : 'Royal court'))}</small><strong>${h(k.ruler || land || 'Vacant throne')}</strong>${k.motto ? `<em>“${h(k.motto)}”</em>` : ''}</div>
       </section>
       ${k.summary ? `<p class="prose">${h(k.summary)}</p>` : ''}
       ${k.trade ? `<div class="realm-trade">${icon('Scale', 16)} <span>${h(k.trade)}</span></div>` : ''}
-      <section class="realm-list">
+      ${land && !capital && !venues.length && !savedVenues.length ? '' : `<section class="realm-list">
        ${heading('Capital and venues', 'Crown')}
        ${capital ? siteRow(capital, null, capital.name, 'Capital', 'Castle') : '<small>No capital assigned</small>'}
        ${venues.map(({ e, m }) => siteRow(e, m, savedMap(campaign(), e, m.key)?.name || m.name, e.name + ' · ' + (m.type === 'Inns' ? 'Inn' : m.type === 'Bars' ? 'Bar' : 'Royal court'), taprooms.has(m.key) ? 'Beer' : 'Crown')).join('')}
@@ -122,7 +142,7 @@ export function realmActions({ campaign, ui, dialog, draw, commit, confirmAction
        ${btn('newVenue', 'Crown', 'Add court', capital.id).replace('data-do=', 'data-section="Royal courts" data-do=')}</div>`
            : ''
        }
-      </section>
+      </section>`}
       ${k.notes ? `<section class="realm-secret">${heading('DM notes', 'Lock')}<p class="prose">${h(k.notes)}</p></section>` : ''}
       ${
         ties.length
@@ -169,7 +189,7 @@ export function realmActions({ campaign, ui, dialog, draw, commit, confirmAction
       ${select('capital', 'Capital', opt('', 'No capital', k.capital) + assignable.map((e) => opt(e.id, e.name + (claims.has(e.id) ? ' · ' + claims.get(e.id).name : ''), k.capital)).join(''))}
       ${input('ruler', 'Ruler', k.ruler, 'maxlength="180"')}${input('court', 'Court or government', k.court, 'maxlength="180"')}${input('motto', 'Motto', k.motto, 'maxlength="250"')}
       ${input('trade', 'Trade and resources', k.trade, 'maxlength="500"')}
-      ${area('summary', 'Customs and laws', k.summary)}${area('notes', 'Private DM notes', k.notes)}
+      ${area('summary', continent(k) ? 'Land and customs' : 'Customs and laws', k.summary)}${area('notes', 'Private DM notes', k.notes)}
       <details class="realm-edit-group" open><summary>Territory</summary>
       <small>Claiming a site transfers it from its previous kingdom. Other capitals stay with their rulers.</small>
       ${assignable.length ? `<input type="search" class="claim-search" aria-label="Filter locations" placeholder="Find a location…"><div class="claim-options">${assignable.map((e, i) => check('claim' + i, e.name + (claims.has(e.id) ? ' · ' + claims.get(e.id).name : ''), k.sites.includes(e.id))).join('')}</div>` : '<p>Place locations on the atlas to claim them.</p>'}</details>
@@ -232,10 +252,22 @@ export function realmActions({ campaign, ui, dialog, draw, commit, confirmAction
     seat();
   }
   return {
+    frontierView: key => {
+      if (ui.player || !survey()) return;
+      ui.cam.political = key==='political';
+      ui.cam.frontierTerrain = key==='terrain';
+      draw();
+    },
+    frontierEdit: async () => {
+      if (ui.player || !survey()) return;
+      const { editFrontier } = await import('./frontier-editor.mjs');
+      if (!ui.player && survey()) editFrontier({ campaign, mapId:ui.mapId, dialog, commit });
+    },
     realmLayer: () => {
       if (ui.player) return;
       dismiss();
       ui.cam.political = !ui.cam.political;
+      if (survey()) ui.cam.frontierTerrain = false;
       if (ui.cam.political)
         Object.assign(ui.cam, { travel: null, journey: null, zoom: 1, fit: true, cx: 0.5, cy: 0.5 });
       if (ui.page === 'atlas') draw();

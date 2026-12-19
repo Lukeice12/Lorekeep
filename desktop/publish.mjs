@@ -157,6 +157,12 @@ export function publishDownloads(release, request, resume = false) {
     '## Lorekeep for Windows 10 and 11 (x64)',
     '[**Download the Windows installer**](' + link + files.assets[0].name + ') · [Portable ZIP](' + link + files.assets[2].name + ')',
     'Windows updates are automatic and require no GitHub account. If version 0.1.12 asks you to connect GitHub, close Lorekeep and run the installer once. Future updates install when you close the app. Portable copies update manually.',
+    ...(files.version === '0.1.18' ? [
+      "### The Long Divide",
+      "- Open the campaign menu and choose **Explore the Long Divide** to start a new Western campaign. The 3,600-mile atlas has two continents and ten kingdoms. Wintermark holds the snowy north in the west. A lake surrounds Rosemere, the largest kingdom in the east.",
+      "- Switch between **Atlas**, **Territories** and **Terrain**. Click a kingdom to review or rename it. Use **Edit borders** to move labels and shared boundaries, undo changes and save your map.",
+      "- Start with open country. Cities, tracks and stations are left for you to place later. Players see only the terrain revealed through **Travel**. Kingdom details and borders stay with the DMs.",
+    ] : []),
     ...(files.version === '0.1.17' ? [
       "### Faster maps and room changes",
       "- Pan across dense streets and move tokens without redrawing every building. Trees still fade when someone steps underneath, and detailed roofs keep their shadows as you zoom.",

@@ -94,6 +94,13 @@ function travelControls(travel, fog, reaches) {
     <div class="travel-buttons"><button type="button" class="gold" data-do="travelCommit" ${travel.point ? '' : 'disabled'}>${icon('Navigation', 16)}${active ? 'Move here' : 'Start here'}</button>
     ${active ? btn('travelUndo', 'Undo2', 'Undo', '', '', 'Undo last move') + btn('travelClear', 'RotateCcw', '', '', '', 'Reset exploration') : ''}</div></div>`;
 }
+function frontierViews(cam) {
+  const view = cam.political ? 'political' : cam.frontierTerrain ? 'terrain' : 'atlas';
+  const options = [['atlas','Atlas','Map'],['political','Territories','Crown'],['terrain','Terrain','Mountain']];
+  return `<div class="world-filters controls frontier-switch" role="group" aria-label="Atlas view">${options.map(
+    ([key,label,glyph]) => `<button type="button" data-do="frontierView" data-id="${key}" aria-pressed="${view===key}">${icon(glyph,16)}<span>${label}</span></button>`
+  ).join('')}</div>`;
+}
 export function atlas(c, ui) {
   if (ui.player && !(c.id === 'table' && c.fogged === true))
     return atlas(playerAtlas(c, ui.mapId), { ...ui, mapId: 'main' });
@@ -106,20 +113,22 @@ export function atlas(c, ui) {
   const record=groundRecord(c,ui.mapId);
   const reaches=!ui.player && record?.atlasPack==='reaches';
   const steam=!ui.player && record?.atlasPack==='steam';
+  const frontier = !ui.player && record?.atlasPack === 'frontier';
   const plate=steam && !record.customArtwork;
   const travel = !ui.player && cam.travel;
   const fog = fogFor(c, ui.mapId);
   const party = ui.player ? c.party : partyAt(fog);
   const expanded=atlasWidth(c,ui.mapId)===reachesWidth;
   const political = !ui.player && !placing && !travel && !cam.journey && cam.political;
+  const surveying = frontier && !record.customArtwork && !placing && !travel && !cam.journey;
   const exploring = world && !ui.player && !placing && !travel && !political;
   const measuring = exploring && cam.journey;
   const stops = measuring ? cam.journey.map((key) => points.find((e) => e.id === key)).filter(Boolean) : [];
   const eligible = points.filter((e) => visiblePoint(e, ui)).length;
-  return `<div class="atlas ${reaches ? 'reaches' : steam ? 'steam' : ''} ${c.night ? 'night' : ''} ${political ? 'political' : ''} ${world ? 'world-sheet' : ''} ${placing ? 'placing' : ''} ${travel ? 'travelling' : ''} ${ui.player ? 'veiled' : ''}" tabindex="0" aria-label="Interactive atlas. Drag to pan, scroll to zoom, or use the arrow keys.">
+  return `<div class="atlas ${reaches ? 'reaches' : steam ? 'steam' : frontier ? 'frontier' : ''} ${c.night ? 'night' : ''} ${political ? 'political' : ''} ${world ? 'world-sheet' : ''} ${placing ? 'placing' : ''} ${travel ? 'travelling' : ''} ${ui.player ? 'veiled' : ''}" tabindex="0" aria-label="Interactive atlas. Drag to pan, scroll to zoom, or use the arrow keys.">
  <div class="sheet ${map.image ? '' : 'blank'}">${map.image ? `<img draggable="false" alt="" src="${h(artwork)}">` : ''}${c.night ? '<div class="moonlight"></div>' : ''}${plate ? ui.steamLayer?.(points,cam) || '' : ''}<div class="gridlayer" hidden></div>
  ${reaches && exploring ? ui.reachLayer?.(points,cam,record.customArtwork) || '' : ''}
- ${political ? ui.politicalLayer?.(c, ui.mapId, cam) || '' : ''}
+ ${political || (surveying && !cam.frontierTerrain) ? ui.politicalLayer?.(c, ui.mapId, cam) || '' : ''}
  ${travel ? '<canvas class="fog-overlay"></canvas>' : ''}
  ${expanded && party && ui.player ? `<div class="sight-ring" style="left:${party.x}%;top:${party.y}%;width:${party.radius*200/reachesWidth}%">
    <span>N</span><span>E</span><span>S</span><span>W</span></div>` : ''}
@@ -146,15 +155,19 @@ export function atlas(c, ui) {
    .join('')}</div>
  </div>
  <div class="map-controls ${world ? 'world-controls' : ''}">
- ${world || ui.player || travel || political ? '' : rose}
+ ${world || frontier || ui.player || travel || political ? '' : rose}
  ${expanded && !placing && !measuring && !political ? '<div class="mileage"><span></span><i></i></div>' : ''}
- ${political ? `<div class="royal-tools controls">${btn('kingdomIndex', 'Crown', 'Kingdoms')}${btn('kingdomNew', 'Plus', '', '', '', 'New kingdom')}</div>` : ''}
+ ${surveying ? frontierViews(cam) : political ? `<div class="royal-tools controls">${btn('kingdomIndex', 'Crown', 'Kingdoms')}${btn('kingdomNew', 'Plus', '', '', '', 'New kingdom')}</div>` : ''}
  ${ui.player && !party ? `<div class="uncharted">${icon('Compass', 32)}<strong>Uncharted territory</strong><small>Waiting for the DM to place the party</small></div>` : ''}
  ${travel ? travelControls(travel, fog, expanded) : ''}
  ${exploring ? `<div class="world-filters controls" aria-label="Filter atlas sites">${reaches ? btn('reachRegions','Compass','Regions','','reach-regions','Zoom to a region') : ''}${(steam?steamCategories:reaches?reachCategories:categories).map(([key, label, glyph]) => `<button type="button" data-do="atlasCategory" data-id="${key}" title="${label}" aria-label="${label}" aria-pressed="${key === cam.category}">${icon(glyph, 16)}<span>${label}</span></button>`).join('')}${plate ? `<button type="button" data-do="steamLimits" title="Show city boundaries. Zoom in for buildings." aria-label="Boundaries" aria-pressed="${!!cam.limits}">${icon('MapPinned',16)}<span>Boundaries</span></button>` : ''}</div>` : ''}
  ${measuring ? itinerary(points, cam, atlasWidth(c,ui.mapId), fog?.aspect || (plate ? 1672/941 : 1.5)) : ''}
  <div class="map-top controls">${!ui.player && !placing && !measuring && !travel ? btn('travel', 'Footprints', 'Travel', '', 'travel-toggle', 'Move the party and reveal terrain') : ''}${ui.player ? '' : nightToggle(c)}${btn('layers', 'Layers', '', '', '', 'Map layers')}${btn('expand', ui.full ? 'Minimize' : 'Maximize', '', '', '', ui.full ? 'Exit full screen' : 'Full screen')}</div>
- <div class="map-bottom controls" ${travel ? 'hidden' : ''}>${political ? btn('realmLayer', 'ArrowLeft', 'Sites') + (world ? btn('bars', 'Beer', 'Bars') : '') : exploring ? btn('directory', 'Search', 'Explore · ' + eligible, '', '', 'Search sites and maps') + (measuring ? '' : btn('journey', 'Route', 'Plot route', '', '', 'Plot route')) : btn('directory', 'MapPin', points.length + ' location' + (points.length === 1 ? '' : 's')) + btn('directory', 'ChevronUp', '', '', '', 'List locations')}${!ui.player && !political && !travel && !placing && !measuring ? btn('realmLayer', 'Crown', 'Kingdoms', '', 'kingdom-toggle', 'Kingdoms') : ''}</div>
+ <div class="map-bottom controls" ${travel ? 'hidden' : ''}>${surveying ?
+   btn('kingdomIndex','Crown','Kingdoms · ' + (record.kingdoms?.length || 0),'','kingdom-toggle') +
+   btn('frontierEdit','Pencil','Edit borders') +
+   (points.length ? btn('directory','MapPin',points.length+' location'+(points.length===1?'':'s')) : '') :
+   political ? btn('realmLayer', 'ArrowLeft', 'Sites') + (world ? btn('bars', 'Beer', 'Bars') : '') : exploring ? btn('directory', 'Search', 'Explore · ' + eligible, '', '', 'Search sites and maps') + (measuring ? '' : btn('journey', 'Route', 'Plot route', '', '', 'Plot route')) : btn('directory', 'MapPin', points.length + ' location' + (points.length === 1 ? '' : 's')) + btn('directory', 'ChevronUp', '', '', '', 'List locations')}${!surveying && !ui.player && !political && !travel && !placing && !measuring ? btn('realmLayer', 'Crown', 'Kingdoms', '', 'kingdom-toggle', 'Kingdoms') : ''}</div>
  <div class="map-tools"><div class="controls vertical">${btn('zoom', 'Plus', '', 'in', '', 'Zoom in')}${btn('zoom', 'Minus', '', 'out', '', 'Zoom out')}</div>
  <div class="controls">${btn('fit', 'Scan', '', '', '', 'Fit entire map')}</div></div>
  ${placing ? `<div class="placebar">${icon('MapPin')}${place.id ? 'Choose the new position' : 'Click the map to add a location'}${btn('cancelPlace', 'X', '', '', '', 'Cancel placement')}</div>` : ''}
@@ -181,6 +194,7 @@ export function bindAtlas(c, ui, onPoint, notify) {
   const world = worldView(c, ui, points);
   const reaches=el.classList.contains('reaches');
   const steam=el.classList.contains('steam');
+  const frontier=el.classList.contains('frontier');
   const miles=atlasWidth(c,ui.mapId), scale=miles/defaultAtlasWidth;
   // At world scale show the five hubs and four crossings. Major settlements
   // come into view before the small sites, with explicit filters taking priority.
@@ -190,10 +204,10 @@ export function bindAtlas(c, ui, onPoint, notify) {
     if(['city','castle','town','convoy'].includes(site.kind))return 1;
     return 2;
   });
-  if (world && !cam.fit && cam.zoom === 1 && cam.cx === 0.5 && cam.cy === 0.5)
-    cam.fit = reaches || steam || el.clientWidth >= el.clientHeight;
+  if ((world || frontier) && !cam.fit && cam.zoom === 1 && cam.cx === 0.5 && cam.cy === 0.5)
+    cam.fit = frontier || reaches || steam || el.clientWidth >= el.clientHeight;
   // Leave the northern passes clear of the floating filters in the full overview.
-  const inset = (h) => steam ? Math.min(h*.15,59) : (world && !ui.player ? Math.max(0, 79 - 0.078 * h) : 0);
+  const inset = (h) => frontier ? Math.min(h*.16,100) : steam ? Math.min(h*.15,59) : (world && !ui.player ? Math.max(0, 79 - 0.078 * h) : 0);
   if (ui.player && c.party) {
     const stamp = [c.party.x, c.party.y, c.party.radius].join('/');
     if (cam.follow !== stamp)
@@ -410,6 +424,7 @@ export function bindAtlas(c, ui, onPoint, notify) {
     const p = pos(e);
     touches.set(e.pointerId, p);
     start = p;
+    if (frontier && !ui.place && !travel) start.realm = e.target.closest('[data-realm]')?.dataset.realm;
     if (steam && !ui.place) start.site = e.target.closest('[data-site]')?.dataset.site;
     moved = touches.size > 1;
   };
@@ -435,6 +450,10 @@ export function bindAtlas(c, ui, onPoint, notify) {
     if (!touches.delete(e.pointerId) || touches.size) return;
     el.classList.remove('dragging');
     if (e.type === 'pointercancel' || moved) return;
+    if (start.realm) {
+      sheet.querySelector(`.frontier-name[data-id="${CSS.escape(start.realm)}"]`)?.click();
+      return;
+    }
     if (start.site) {
       // Trigger the same travel, route or detail action as the label. This
       // also works when panning across an outlying quarter at street zoom.

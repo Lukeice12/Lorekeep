@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { openStore } from '../lib/state.mjs';
+import { createFrontierByMouse, checkFrontierView } from './frontier-integration-flow.mjs';
 import { core } from '../public/creator/catalog.mjs';
 import { encounterPacks } from '../public/encounter-packs.mjs';
 
@@ -370,6 +371,33 @@ async function checkEncounters(page){
 // Launch the actual packaged server on old, generated campaign data in a
 // separate test library. This catches missing lazy imports in a Windows
 // build and exercises the same startup path as the MSI update.
+async function checkFrontier(){
+  const file=join(folder,'new frontier','campaigns.sqlite');
+  const library=await openStore({file});
+  library.close();
+  writeFileSync(join(folder,'library.txt'),file);
+  const page=await run();
+  const c=await createFrontierByMouse(page);
+  await page.locator('[data-do=frontierView][data-id=political]').click();
+  assert.equal(await page.locator('.frontier-name .royal-seal').count(),10);
+  await shot(page,'long-divide');
+  await page.locator('[data-do=frontierEdit]').click();
+  const draft=page.locator('dialog[open] .frontier-draft');
+  await draft.locator('img').evaluate(img=>img.decode());
+  await draft.locator('[data-node="rosemere"]').press('ArrowRight');
+  await page.locator('dialog[open] [type=submit]').click();
+  await draft.waitFor({state:'hidden'});
+  await stop();
+  const reopened=await run();
+  await checkFrontierView(reopened,c.map);
+  const saved=(await snapshot(reopened)).campaigns.find(row=>row.id===c.id);
+  assert.deepEqual(saved.frontierSurvey,{rosemere:[1211,487]});
+  await reopened.locator('.frontier-name[data-id=rosemere]').click();
+  await reopened.getByRole('heading',{name:'Rosemere',exact:true}).waitFor();
+  await stop();
+  console.log('PASS Windows Long Divide campaign creation, ten territories, border editor, restart and kingdom details');
+}
+
 async function checkSteamUpgrade(){
   const {steamCampaign,buildSteamMap}=await import('../public/steam-atlas.mjs');
   const previous=steamCampaign();
@@ -571,6 +599,7 @@ try{
   } finally {store.close();}
   console.log('PASS Clean shutdown, existing library selection and saved campaigns after reopening');
   await checkSteamUpgrade();
+  await checkFrontier();
 } catch(err) {
   console.error(err.message);
   if(browser) console.error(await Promise.all(browser.contexts().flatMap(c=>c.pages()).map(async p=>[p.url().split('#')[0],(await p.locator('body').innerText({timeout:1000}).catch(()=>'-')).slice(-250)])));

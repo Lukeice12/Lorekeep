@@ -12,6 +12,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { openStore } from '../lib/state.mjs';
 import { seedTable } from './table-fixture.mjs';
 import { parseJoin } from '../public/table-code.mjs';
+import { addFrontier } from '../public/frontier.mjs';
 
 const {chromium}=createRequire(import.meta.url)('playwright');
 const online=process.argv.includes('--online');
@@ -32,6 +33,7 @@ async function start(dm,app={}) {
   if(dm) {
     const seed=()=>{
       const campaign=seedTable();
+      if (!online) addFrontier(campaign);
       if(!online)campaign.interiors[0].floors[0].objects.push(
         {id:'postbox',kind:'prop',asset:'culture-elven-chest',x:13,y:5.5,w:1,h:.84,angle:0,
           note:'PRIVATE INK',interaction:{kind:'read',approval:false,title:'The post',text:'Ferry leaves at sunset.'}},
@@ -171,9 +173,9 @@ async function playerAssets(table) {
       assert.match(type,/image\/png/);
     }
   }
-  const blocked=await table.run(`Promise.all(['/art/reaches-cover.png','/art/steam-world.png','/bestiary.mjs',
+  const blocked=await table.run(`Promise.all(['/art/reaches-cover.png','/art/steam-world.png','/art/frontier.png','/bestiary.mjs',
     '/guest/unavailable.mjs','/api/state'].map(async path=>(await fetch(path)).status))`);
-  assert.deepEqual(blocked,[403,403,403,403,403]);
+  assert.deepEqual(blocked,[403,403,403,403,403,403]);
   const leaked=await table.run(`(async()=>{
     const matches=/Secret Ruler|PRIVATE LORE|GM ONLY|SECRET CURSE|PRIVATE ALIAS|PRIVATE FIRE|SECRET AMULET|COVERED BOX/;
     const snapshots=await Promise.all(['/api/table','/api/sheet/mine'].map(async path=>{
@@ -526,6 +528,17 @@ try {
     assert.equal(await table.run('document.body.dataset.guest'),'dm');
     assert.equal(await table.run('document.querySelectorAll("aside [data-id=settings],[data-do=joinGame],#app-updates").length'),0);
     assert.equal(await table.run('fetch("/api/state").then(r=>r.status)'),200);
+    await table.click('aside [data-do=nav][data-id=atlas]');
+    await table.visible('[data-do=maps]');
+    await table.click('[data-do=maps]');
+    await table.visible('[data-do=map]:not([data-id=main])');
+    await table.click('[data-do=map]:not([data-id=main])');
+    await table.visible('.frontier .frontier-name[data-id=rosemere]');
+    assert.equal(await table.run('document.querySelector(".frontier .sheet img").decode().then(()=>document.querySelector(".frontier .sheet img").naturalWidth)'),1672);
+    await table.click('[data-do=frontierEdit]');
+    await table.visible('dialog.frontier-editor [data-node=wintermark]');
+    await table.click('dialog.frontier-editor [data-do=close]');
+    console.log('PASS Windows co-DM opens the Long Divide, the full painting and the boundary editor');
     await table.click('aside [data-do=nav][data-id=players]');
     await table.visible('[data-room=leave]');
     assert.equal(await table.run('document.querySelectorAll("[data-group-code],[data-room=invite],[data-room=review]").length'),0);
@@ -542,6 +555,7 @@ try {
     await table.visible('.guest-nav [data-id=sheet]');
     await table.visible('.sheet-welcome');
     assert.equal(await table.run('fetch("/api/state").then(r=>r.status)'),403);
+    assert.equal(await table.run('fetch("/art/frontier.png").then(r=>r.status)'),403);
     assert.equal(await table.run('document.querySelectorAll("aside [data-id=builder]").length'),0);
     assert.doesNotMatch(await table.run('document.body.innerText'),/Secret Ruler|PRIVATE LORE|GM ONLY/);
     await table.click('.sheet-welcome [data-do=edit]:last-child');

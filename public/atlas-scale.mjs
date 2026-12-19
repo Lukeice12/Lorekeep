@@ -9,7 +9,7 @@ export function atlasWidth(c, key = 'main') {
   // Player projections carry a numeric scale, never the source map record.
   if (record?.id === 'table' && record.fogged === true && record.mapWidth === reachesWidth)
     return reachesWidth;
-  return ['reaches','steam'].includes(record?.atlasPack) ? reachesWidth : defaultAtlasWidth;
+  return ['reaches','steam','frontier'].includes(record?.atlasPack) ? reachesWidth : defaultAtlasWidth;
 }
 
 export function atlasDistance(a, b, width = defaultAtlasWidth, aspect = 1.5) {

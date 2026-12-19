@@ -31,6 +31,7 @@ import {pictureFile} from './hero-editor.mjs';
 import {sheetLocation,listenToSheets,sheetsChanged} from './hero-runtime.mjs';
 import { openDice, sheetThrow } from './dice-tray.mjs';
 import { camera, locations, atlas, bindAtlas } from './atlas.mjs';
+import { atlasWidth, reachesWidth } from './atlas-scale.mjs';
 import {
   knownToParty,
   shareLocation,
@@ -45,6 +46,7 @@ import {
   emberseaCampaign,
   isEmbersea,
   findEmbersea,
+  worldName,
   atlasArt,
   atlasTemplates,
   atlasImage,
@@ -57,6 +59,7 @@ import {
   reachesCampaign, addReaches, reachRegions,
 } from './reaches.mjs';
 import { steamName, steamArt, steamCampaign, addSteam, findSteam, isSteam } from './steam-atlas.mjs';
+import { frontierName, frontierArt, frontierCampaign, addFrontier, findFrontier, isFrontier } from './frontier.mjs';
 import { steamLayer, steamPin } from './steam-layer.mjs';
 import { reachRoute, reachLayer } from './reaches-roads.mjs';
 import { siteGuide, guideDirectory } from './atlas-guide.mjs';
@@ -345,7 +348,8 @@ function hostLobby(info) {
 function sidebar(c) {
   // The atlas image is an authenticated campaign upload even on hosts
   // that predate the separate Four Reaches cover.
-  const picture = remote && isReaches(c,ui.mapId) && mapOf(c,ui.mapId).image;
+  const frontier = isFrontier(c,ui.mapId);
+  const picture = (frontier || (remote && isReaches(c,ui.mapId))) && mapOf(c,ui.mapId).image;
   const backdrop = picture && /^\/api\/assets\/[0-9a-f]{64}\.(png|jpg|webp)$/.test(picture)
     ? ` style="--atlas-backdrop:url('${picture}')"` : '';
   const nav = (keys) =>
@@ -357,7 +361,7 @@ function sidebar(c) {
       })
       .join('');
   return `<div class="brand"><img src="/mark.svg" alt="" width="34"><b>Lorekeep</b>${btn('sidebar', 'X', '', '', 'on-mobile subtle', 'Close menu')}</div>
- <div class="scroll"><button type="button" class="cover${isReaches(c,ui.mapId) ? ' cover-reaches' : isSteam(c,ui.mapId) ? ' cover-steam' : ''}"${backdrop} data-do="${remote ? 'nav' : 'campaigns'}" data-id="players"><div><small class="caps">${remote ? 'Co-DM' : 'Campaign'}</small><strong>${h(c.name)}</strong></div>${icon('ChevronsUpDown', 16)}</button>
+ <div class="scroll"><button type="button" class="cover${frontier ? ' cover-frontier' : isReaches(c,ui.mapId) ? ' cover-reaches' : isSteam(c,ui.mapId) ? ' cover-steam' : ''}"${backdrop} data-do="${remote ? 'nav' : 'campaigns'}" data-id="players"><div><small class="caps">${remote ? 'Co-DM' : 'Campaign'}</small><strong>${h(c.name)}</strong></div>${icon('ChevronsUpDown', 16)}</button>
  <nav>${btn('runSession','Play',c.run?.started?'Resume session':'Run session','','run-start')}
  ${desktop ? btn('joinGame','DoorOpen','Join game','','nav-join') : ''}
  ${nav('atlas character')}${btn('beyond','FileUp','Import character','','nav-import')}${nav('players combat')}${btn('dice', 'Dices', 'Dice tray')}
@@ -583,7 +587,7 @@ function go(name) {
   if (remote && ['assistant','studio', 'settings'].includes(name)) return;
   if (
     !tableKey &&
-    (routes.includes(name) || routes.includes(location.hash.slice(1)) || ['#embersea','#reaches','#steam'].includes(location.hash))
+    (routes.includes(name) || routes.includes(location.hash.slice(1)) || Object.hasOwn(atlasPacks,location.hash.slice(1)))
   )
     window.history.replaceState(
       null,
@@ -926,7 +930,7 @@ const actions = {
   campaigns: (_, b) =>
     pop(
       b,
-      `<div class="menu-title caps">Campaigns</div>${state.campaigns.map((c) => btn('choose', c.id === ui.campaign ? 'Check' : 'BookOpen', c.name, c.id)).join('')}<hr>${!remote && !state.campaigns.some(c=>findSteam(c)) ? btn('steam','Compass','Explore the Age of Steam') : ''}${!remote && !state.campaigns.some(c=>findReaches(c)) ? btn('reaches','Compass','Explore the Four Reaches') : ''}${!state.campaigns.some((c) => findEmbersea(c)) ? btn('world', 'Compass', 'Explore the Embersea') : ''}${btn('project', 'Plus', 'New campaign')}${btn('nav', 'Settings', 'Manage campaigns', 'settings')}`,
+      `<div class="menu-title caps">Campaigns</div>${state.campaigns.map((c) => btn('choose', c.id === ui.campaign ? 'Check' : 'BookOpen', c.name, c.id)).join('')}<hr>${atlasButtons(false)}${btn('project', 'Plus', 'New campaign')}${btn('nav', 'Settings', 'Manage campaigns', 'settings')}`,
     ),
   choose,
   maps: (_, b) =>
@@ -936,7 +940,7 @@ const actions = {
         .map((m) => btn('map', m.id === ui.mapId ? 'Check' : 'Map', m.name, m.id))
         .join(
           '',
-        )}${ui.player ? '' : '<hr>' + btn('mapNew', 'Plus', 'New map') + (!remote && !findSteam(campaign()) ? btn('addSteam','Compass','Add the Age of Steam') : '') + (!remote && !findReaches(campaign()) ? btn('addReaches','Compass','Add the Four Reaches') : '') + (!remote && !findEmbersea(campaign()) ? btn('addWorld', 'Compass', 'Add the Embersea') : '') + btn('mapEdit', 'Settings2', 'Map settings') + btn('publishCurrent', 'MonitorUp', 'Share with players')}`,
+        )}${ui.player ? '' : '<hr>' + btn('mapNew', 'Plus', 'New map') + atlasButtons(true) + btn('mapEdit', 'Settings2', 'Map settings') + btn('publishCurrent', 'MonitorUp', 'Share with players')}`,
     ),
   map: (key) => {
     ui.mapId = key;
@@ -1025,7 +1029,7 @@ const actions = {
       category: '',
       hidden: false,
     });
-    if(isReaches(campaign(),ui.mapId) || isSteam(campaign(),ui.mapId))
+    if(atlasWidth(campaign(),ui.mapId) === reachesWidth)
       Object.assign(ui.cam,{cx:e.x/100,cy:e.y/100,fit:false,zoom:7});
     go('atlas');
   },
@@ -1062,8 +1066,6 @@ const actions = {
       () => saveTravel([], 'Exploration reset'),
       'Reset fog',
     ),
-  steam: () => openWorld('steam'),
-  addSteam: () => worldDialog(true,'steam'),
   steamLimits: () => {
     ui.cam.limits=!ui.cam.limits;
     draw();
@@ -1072,9 +1074,6 @@ const actions = {
     const e=entry(key), site=siteFor(e);
     if (!ui.player && site?.steam) siteGuide(dialog, campaign(), e, e.atlasKey, b.dataset.door);
   },
-  addWorld: () => worldDialog(true),
-  reaches: () => openWorld(true),
-  addReaches: () => worldDialog(true,true),
   reachRoute: (key) => {
     const start=entry(key);
     if(ui.player || !start || !held(start))return;
@@ -1101,7 +1100,6 @@ const actions = {
       cx:place?place.x/100:0.5,cy:place?place.y/100:0.5,category:'',pins:true,focusSite:place?.id});
     draw();
   },
-  world: () => openWorld(),
   atlasCategory: (key) => {
     ui.cam.category = key;
     delete ui.cam.focusSite;
@@ -1204,7 +1202,7 @@ const actions = {
     ui.mapId = e.mapId || 'main';
     ui.cam = { ...camera(), cx: e.x / 100, cy: e.y / 100, zoom: 1.75 };
     if(privateFocus===true)ui.cam.privateFocus=true;
-    if (!ui.player && (isReaches(campaign(),ui.mapId) || isSteam(campaign(),ui.mapId)))
+    if (!ui.player && atlasWidth(campaign(),ui.mapId) === reachesWidth)
       Object.assign(ui.cam,{zoom:3.75,focusSite:e.id});
     else if (siteFor(e)) ui.cam.category = siteFor(e).maps[0].category;
     go('atlas');
@@ -1559,49 +1557,79 @@ const upload = () =>
     '<input type="file" name="image" accept="image/png,image/webp,image/jpeg">',
   );
 const guidedAtlas = () => isSteam(campaign(),ui.mapId) || isEmbersea(campaign(),ui.mapId) || isReaches(campaign(),ui.mapId);
-function openWorld(reaches=false) {
-  const find=reaches==='steam'?findSteam:reaches?findReaches:findEmbersea;
+// Keep the campaign menu, map menu, starting map picker and deep links in sync.
+const atlasPacks = {
+  frontier: {
+    name: frontierName, art: frontierArt, find: findFrontier, create: frontierCampaign, add: addFrontier,
+    explore: 'frontier', attach: 'addFrontier', option: '10 kingdoms, no settlements',
+    alt: 'The two continents of the Long Divide',
+    intro: 'Ten kingdoms span two continents in this early Western setting. The map stretches 3,600 miles and starts without settlements or pins.',
+  },
+  steam: {
+    name: steamName, art: steamArt, find: findSteam, create: steamCampaign, add: addSteam,
+    explore: 'steam', attach: 'addSteam', option: '17 cities and two dungeons',
+    alt: 'The railways of Kana, the glacial north and the inland sea',
+    intro: 'Ride the rails from Kana, cross the Great Scar or dive into the Drowned Eye. Explore 17 cities and two seven-floor dungeons across 3,600 miles.',
+  },
+  reaches: {
+    name: reachesName, art: reachesArt, cover: reachesCover, find: findReaches, create: reachesCampaign, add: addReaches,
+    explore: 'reaches', attach: 'addReaches', option: `${reachesCount} sites across 3,600 miles`,
+    alt: 'The four bridges to Wintercrown',
+    intro: `Cross the ice to Wintercrown, climb the rope walks of the Elderweald or follow the fireflies east. Explore ${reachesCount} locations across 3,600 miles. Zoom in for smaller sites.`,
+  },
+  embersea: {
+    name: worldName, art: atlasArt, find: findEmbersea, create: emberseaCampaign, add: addEmbersea,
+    explore: 'world', attach: 'addWorld', option: `60 sites and ${atlasTemplates.size} local maps`,
+    alt: 'Five provinces around the Embersea',
+    intro: `Five kingdoms, 60 locations and ${atlasTemplates.size} linked maps.`,
+  },
+};
+for (const pack of Object.values(atlasPacks)) {
+  actions[pack.explore] = () => openWorld(pack);
+  actions[pack.attach] = () => worldDialog(pack, true);
+}
+const atlasTitle = (pack, attach) => (attach ? 'Add ' : 'Explore ') + pack.name.replace(/^The /, 'the ');
+function atlasButtons(attach) {
+  if (remote) return '';
+  return Object.values(atlasPacks)
+    .filter(pack => attach ? !pack.find(campaign()) : !state.campaigns.some(c => pack.find(c)))
+    .map(pack => btn(attach ? pack.attach : pack.explore, 'Compass', atlasTitle(pack, attach))).join('');
+}
+function openWorld(pack) {
+  const {find} = pack;
   const target=state.campaigns.find(c=>find(c)==='main') || state.campaigns.find(c=>find(c));
   if (target) {
     localStorage.setItem('lorekeep.map.' + target.id, find(target));
     return choose(target.id);
   }
-  if (!remote) worldDialog(false,reaches);
+  if (!remote) worldDialog(pack, false);
 }
-async function worldArt(path=atlasArt) {
+async function worldArt(path) {
   const response = await fetch(path);
   if (!response.ok) throw Error('Atlas artwork unavailable.');
   return asFile(new File([await response.blob()], path.split('/').pop(), { type: 'image/png' }));
 }
-function worldDialog(attach,reaches=false) {
+function worldDialog(pack, attach) {
   if (remote || ui.player) return;
-  const steam=reaches==='steam';
-  const title=steam?'the Age of Steam':reaches?'the Four Reaches':'the Embersea';
-  const introduction=steam
-    ? `<img class="atlas-cover" alt="The railways of Kana, the glacial north and the inland sea" src="${steamArt}">
-      <p>Ride the rails from Kana, cross the Great Scar or dive into the Drowned Eye. Explore 17 cities and two seven-floor dungeons across 3,600 miles.</p>`
-    : reaches
-    ? `<img class="atlas-cover" alt="The four bridges to Wintercrown" src="${reachesCover}">
-      <p>Cross the ice to Wintercrown, climb the rope walks of the Elderweald or follow the fireflies east. Explore ${reachesCount} locations across 3,600 miles. Zoom in for smaller sites.</p>`
-    : `<img class="atlas-cover" alt="Five provinces around the Embersea" src="${atlasArt}">
-      <p>Five kingdoms, 60 locations and ${atlasTemplates.size} linked maps.</p>`;
   dialog(
-    (attach?'Add ':'Explore ')+title,
-    introduction+`<p>Players start with a hidden map. Use Travel to reveal terrain and choose which pins to share. No NPCs are added.</p>
-  <small>${attach ? 'Adds a map and locations to ' + h(campaign().name) + '. Your existing maps stay in place.' : 'Creates a separate campaign. Your current campaign stays intact.'}</small>`,
+    atlasTitle(pack, attach),
+    `<img class="atlas-cover" alt="${h(pack.alt)}" src="${pack.cover || pack.art}">
+    <p>${h(pack.intro)}</p>
+    <p>Players start with a hidden map. Use Travel to reveal terrain and choose which pins to share. No NPCs are added.</p>
+    <small>${attach ? 'Adds this atlas to ' + h(campaign().name) + '. Your existing maps stay in place.' : 'Creates a separate campaign. Your current campaign stays intact.'}</small>`,
     async () => {
-      const image = await worldArt(steam?steamArt:reaches?reachesArt:atlasArt);
+      const image = await worldArt(pack.art);
       if (attach) {
         let mapId;
         return commit(
           (c) => {
-            mapId = steam ? addSteam(c,image) : reaches ? addReaches(c,image) : addEmbersea(c, image);
+            mapId = pack.add(c, image);
           },
           'Atlas added',
           () => actions.map(mapId),
         );
       }
-      const fresh = steam ? steamCampaign(image) : reaches ? reachesCampaign(image) : emberseaCampaign(image);
+      const fresh = pack.create(image);
       return commit(
         (_, s) => s.campaigns.push(fresh),
         'Atlas ready',
@@ -1859,23 +1887,18 @@ Object.assign(actions, {
           'base',
           'Starting map',
           '<option value="">Empty grid</option><option value="/art/coast.png">Illustrated coast without pins</option>' +
-            (remote
-              ? ''
-              : `<option value="steam">${steamName} · 17 cities and two dungeons</option><option value="reaches">${reachesName} · ${reachesCount} sites across 3,600 miles</option><option value="embersea">The Embersea · 60 sites and ${atlasTemplates.size} local maps</option>`),
+            (remote ? '' : Object.entries(atlasPacks)
+              .map(([key, pack]) => opt(key, pack.name + ' · ' + pack.option)).join('')),
         ) +
         upload() +
-        '<p class="muted">Your image overrides the starting map. The three world atlases include locations and local maps without NPCs.</p>',
+        '<p class="muted">Your image overrides the starting map. The illustrated atlases start without NPCs.</p>',
       async (v) => {
         if (!v.region) throw Error('Give the map a name.');
         const image = await asFile(v.image);
-        const fresh =
-          !image && v.base === 'steam'
-            ? steamCampaign(await worldArt(steamArt),v.name)
-            : !image && v.base === 'reaches'
-            ? reachesCampaign(await worldArt(reachesArt),v.name)
-            : !image && v.base === 'embersea'
-            ? emberseaCampaign(await worldArt(), v.name)
-            : createCampaign(v.name, v.region, image || v.base);
+        const pack = !image && Object.hasOwn(atlasPacks, v.base) && atlasPacks[v.base];
+        const fresh = pack
+          ? pack.create(await worldArt(pack.art), v.name)
+          : createCampaign(v.name, v.region, image || v.base);
         if (fresh.atlasPack && v.region !== 'World map') fresh.region = v.region;
         await commit(
           (_, s) => s.campaigns.push(fresh),
@@ -2282,16 +2305,13 @@ try {
       });
       desktop.postMessage('updates-status');
     }
-    if (location.hash === '#embersea') openWorld();
-    if (location.hash === '#steam') openWorld('steam');
-    if (location.hash === '#reaches') openWorld(true);
+    if (Object.hasOwn(atlasPacks, location.hash.slice(1))) openWorld(atlasPacks[location.hash.slice(1)]);
     if (location.hash === '#kingdoms') actions.realmLayer();
     window.addEventListener('hashchange', () => {
       if (location.hash === '#run' && !modal.open && !ui.player) actions.runSession();
       if (Object.hasOwn(workspaces, location.hash.slice(1)) && !modal.open) go(location.hash.slice(1));
-      if (location.hash === '#embersea' && !modal.open && !ui.player) openWorld();
-      if (location.hash === '#steam' && !modal.open && !ui.player) openWorld('steam');
-      if (location.hash === '#reaches' && !modal.open && !ui.player) openWorld(true);
+      if (Object.hasOwn(atlasPacks, location.hash.slice(1)) && !modal.open && !ui.player)
+        openWorld(atlasPacks[location.hash.slice(1)]);
       if (location.hash === '#bestiary' && !modal.open && !ui.player) go('bestiary');
       if (location.hash === '#kingdoms' && !modal.open && !ui.player && !ui.cam.political)
         actions.realmLayer();
